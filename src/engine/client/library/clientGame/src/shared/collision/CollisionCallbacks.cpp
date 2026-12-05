@@ -79,7 +79,7 @@ void CollisionCallbacks::install()
 	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, miningAsteroidStatic);
 	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, miningAsteroidDynamic);
 
-//CollisionCallbackManager::registerDoCollisionWithTerrainFunction(CollisionCallbacksNamespace::onDoCollisionWithTerrain);
+	CollisionCallbackManager::registerDoCollisionWithTerrainFunction(CollisionCallbacksNamespace::onDoCollisionWithTerrain);
 
 	{
 		CrcLowerString const name("clienteffect/space_collision.cef");
@@ -250,7 +250,9 @@ bool CollisionCallbacksNamespace::onHitDoCollisionWithPOBShipElseDoVisualsOnly(O
 
 bool CollisionCallbacksNamespace::onDoCollisionWithTerrain(Object * const object)
 {
-	if (ms_ignoreCollision)
+	// Atmospheric ships use the space flight controller in a ground scene.
+	// Keep the dormant terrain response out of normal space flight.
+	if (ms_ignoreCollision || Game::isSpace())
 	{
 		return false;
 	}
