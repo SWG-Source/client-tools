@@ -68,6 +68,16 @@ void CollisionCallbacks::install()
 	int const asteroid = static_cast<int>(SharedObjectTemplate::GOT_misc_asteroid);
 	int const miningAsteroidStatic = static_cast<int>(SharedObjectTemplate::GOT_ship_mining_asteroid_static);
 	int const miningAsteroidDynamic = static_cast<int>(SharedObjectTemplate::GOT_ship_mining_asteroid_dynamic);
+	int const building = static_cast<int>(SharedObjectTemplate::GOT_building);
+	int const buildingMunicipal = static_cast<int>(SharedObjectTemplate::GOT_building_municipal);
+	int const buildingPlayer = static_cast<int>(SharedObjectTemplate::GOT_building_player);
+	int const buildingFactional = static_cast<int>(SharedObjectTemplate::GOT_building_factional);
+	int const installation = static_cast<int>(SharedObjectTemplate::GOT_installation);
+	int const installationFactory = static_cast<int>(SharedObjectTemplate::GOT_installation_factory);
+	int const installationGenerator = static_cast<int>(SharedObjectTemplate::GOT_installation_generator);
+	int const installationHarvester = static_cast<int>(SharedObjectTemplate::GOT_installation_harvester);
+	int const installationTurret = static_cast<int>(SharedObjectTemplate::GOT_installation_turret);
+	int const installationMinefield = static_cast<int>(SharedObjectTemplate::GOT_installation_minefield);
 
 	CollisionCallbackManager::registerNoHitFunction(CollisionCallbacksNamespace::onNoHit, shipFighter);
 
@@ -78,6 +88,16 @@ void CollisionCallbacks::install()
 	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, asteroid);
 	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, miningAsteroidStatic);
 	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, miningAsteroidDynamic);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, building);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, buildingMunicipal);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, buildingPlayer);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, buildingFactional);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, installation);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, installationFactory);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, installationGenerator);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, installationHarvester);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, installationTurret);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, installationMinefield);
 
 	CollisionCallbackManager::registerDoCollisionWithTerrainFunction(CollisionCallbacksNamespace::onDoCollisionWithTerrain);
 
