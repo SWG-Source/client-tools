@@ -83,6 +83,21 @@ namespace PlayerShipControllerNamespace
 	float ms_deadZone = 4.f;
 
 	void remove();
+	void applyShipTransform(ShipObject & ship, Transform const & transform)
+	{
+		// Atmospheric flight uses the space controller in a ground scene.  Do
+		// not let ordinary ground portal transitions attach the ship (and its
+		// cockpit camera) to a building cell when it crosses a portal boundary.
+		if (!Game::isSpace() && Game::getConstPlayerPilotedShip() == &ship)
+		{
+			CellProperty::setPortalTransitionsEnabled(false);
+				ship.setParentCell(CellProperty::getWorldCellProperty());
+				ship.setTransform_o2p(transform);
+			CellProperty::setPortalTransitionsEnabled(true);
+		}
+		else
+			ship.setTransform_o2p(transform);
+	}
 
 	float const c_throttleAcceleration = 0.015f;
 	float const c_throttleAccelerationBase = 0.002f;
@@ -254,7 +269,7 @@ void PlayerShipController::receiveTransform(ShipUpdateTransformCollisionMessage 
 		m_shipDynamicsModel->setTransform(shipUpdateTransformMessage.getTransform());
 		m_shipDynamicsModel->setVelocity(shipUpdateTransformMessage.getVelocity());
 
-		owner->setTransform_o2p(m_shipDynamicsModel->getTransform());
+		applyShipTransform(*owner, m_shipDynamicsModel->getTransform());
 
 		// here the server is authoritative so we need to store position
 		CollisionProperty * const collision = owner->getCollisionProperty();
@@ -759,7 +774,7 @@ float PlayerShipController::realAlter(float const elapsedTime)
 	}
 
 	//-- Update ship
-	owner->setTransform_o2p(m_shipDynamicsModel->getTransform());
+	applyShipTransform(*owner, m_shipDynamicsModel->getTransform());
 
 	//-- Fire guns after we've changed to our final transform for this frame
 	{
@@ -853,12 +868,11 @@ void PlayerShipController::handleNetUpdateTransform(MessageQueueDataTransform co
 
 	if (owner && owner->isInitialized() && sequenceNumber >= 0)
 	{
-		if (owner->getAttachedTo())
-			owner->setParentCell(CellProperty::getWorldCellProperty());
-
-		CellProperty::setPortalTransitionsEnabled(false);
+		ShipObject * const shipOwner = dynamic_cast<ShipObject *>(owner);
+		if (shipOwner)
+			applyShipTransform(*shipOwner, message.getTransform());
+		else
 			owner->setTransform_o2p(message.getTransform());
-		CellProperty::setPortalTransitionsEnabled(true);
 
 		CollisionWorld::objectWarped(owner);
 

@@ -52,6 +52,8 @@ namespace CollisionCallbacksNamespace
 	bool onHitDoCollisionWithPOBShipElseDoVisualsOnly(Object * const object, Object * const wasHitByThisObject);
 	bool onDoCollisionWithTerrain(Object * const object);
 	bool intersectAndReflectWithAppearance(Object * const object, Object * const wasHitByThisObject, CollisionCallbackManager::Result & result);
+	bool intersectAndReflectWithNearbyStructure(Object * const object, CollisionCallbackManager::Result & result);
+	bool isStructureType(int gameObjectType);
 	bool respondToCollision(Object * const object, CollisionCallbackManager::Result const & result);
 }
 
@@ -182,6 +184,17 @@ void CollisionCallbacksNamespace::onNoHit(Object * const object)
 
 	if (Game::getConstPlayerPilotedShip() == shipObject)
 	{
+		// A player structure can have useful polygon geometry without a root
+		// collision extent large enough to enter CollisionWorld's broad phase.
+		// When the normal sweep found nothing, use the same world appearance
+		// query used by projectiles and accept only registered structure types.
+		CollisionCallbackManager::Result result;
+		if (!Game::isSpace() && intersectAndReflectWithNearbyStructure(object, result))
+		{
+			IGNORE_RETURN(respondToCollision(object, result));
+			return;
+		}
+
 		ms_isPlayingClientEffect = false;
 	}
 }
@@ -318,6 +331,79 @@ bool CollisionCallbacksNamespace::intersectAndReflectWithAppearance(Object * con
 	result.m_deltaToMoveBack_p = result.m_pointOfCollision_p - end_w;
 	result.m_newReflection_p = result.m_normalOfSurface_p.reflectIncoming(direction_w);
 	return true;
+}
+
+// ----------------------------------------------------------------------
+
+bool CollisionCallbacksNamespace::isStructureType(int const gameObjectType)
+{
+	switch (gameObjectType)
+	{
+	case SharedObjectTemplate::GOT_building:
+	case SharedObjectTemplate::GOT_building_municipal:
+	case SharedObjectTemplate::GOT_building_player:
+	case SharedObjectTemplate::GOT_building_factional:
+	case SharedObjectTemplate::GOT_installation:
+	case SharedObjectTemplate::GOT_installation_factory:
+	case SharedObjectTemplate::GOT_installation_generator:
+	case SharedObjectTemplate::GOT_installation_harvester:
+	case SharedObjectTemplate::GOT_installation_turret:
+	case SharedObjectTemplate::GOT_installation_minefield:
+		return true;
+	default:
+		return false;
+	}
+}
+
+// ----------------------------------------------------------------------
+
+bool CollisionCallbacksNamespace::intersectAndReflectWithNearbyStructure(Object * const object, CollisionCallbackManager::Result & result)
+{
+	ShipObject * const shipObject = dynamic_cast<ShipObject *>(object);
+	if (!shipObject || Game::getConstPlayerPilotedShip() != shipObject)
+		return false;
+
+	CollisionProperty const * const collisionProperty = object->getCollisionProperty();
+	if (!collisionProperty)
+		return false;
+
+	Capsule const queryCapsule_w(collisionProperty->getQueryCapsule_w());
+	float const radius = queryCapsule_w.getRadius();
+	Vector const deltaTraveled_w(queryCapsule_w.getDelta());
+	Vector direction_w(deltaTraveled_w);
+	if (!direction_w.normalize())
+		return false;
+
+	Vector const begin_w(queryCapsule_w.getPointA());
+	Vector const end_w(queryCapsule_w.getPointB() + direction_w * radius);
+	uint16 const collisionFlags = ClientWorld::CF_tangible |
+		ClientWorld::CF_tangibleNotTargetable |
+		ClientWorld::CF_childObjects |
+		ClientWorld::CF_disablePortalCrossing;
+
+	CollideParameters collideParameters;
+	collideParameters.setQuality(CollideParameters::Q_medium);
+
+	ClientWorld::CollisionInfoVector collisionInfoVector;
+	if (!ClientWorld::collide(CellProperty::getWorldCellProperty(), begin_w, end_w, collideParameters, collisionInfoVector, collisionFlags, object))
+		return false;
+
+	for (ClientWorld::CollisionInfoVector::const_iterator i = collisionInfoVector.begin(); i != collisionInfoVector.end(); ++i)
+	{
+		Object const * const collidedObject = i->getObject();
+		Object const * const rootObject = collidedObject ? collidedObject->getRootParent() : 0;
+		ClientObject const * const clientObject = rootObject ? rootObject->asClientObject() : 0;
+		if (!clientObject || !isStructureType(clientObject->getGameObjectType()))
+			continue;
+
+		result.m_pointOfCollision_p = i->getPoint();
+		result.m_normalOfSurface_p = i->getNormal();
+		result.m_deltaToMoveBack_p = result.m_pointOfCollision_p - end_w;
+		result.m_newReflection_p = result.m_normalOfSurface_p.reflectIncoming(direction_w);
+		return true;
+	}
+
+	return false;
 }
 
 // ----------------------------------------------------------------------

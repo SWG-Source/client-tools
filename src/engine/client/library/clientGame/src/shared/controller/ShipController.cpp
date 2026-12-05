@@ -29,6 +29,7 @@
 #include "sharedNetworkMessages/MessageQueueUpdateShipOnCollision.h"
 #include "sharedNetworkMessages/NebulaLightningHitData.h"
 #include "sharedObject/AlterResult.h"
+#include "sharedObject/CellProperty.h"
 #include "sharedObject/NetworkIdManager.h"
 
 
@@ -223,7 +224,15 @@ void ShipController::respondToCollision(Vector const & deltaToMove_p, Vector con
 
 	ShipObject * const owner = getShipOwner();
 	NOT_NULL(owner);
-	owner->setTransform_o2p(transform_p);
+	if (!Game::isSpace() && Game::getConstPlayerPilotedShip() == owner)
+	{
+		CellProperty::setPortalTransitionsEnabled(false);
+			owner->setParentCell(CellProperty::getWorldCellProperty());
+			owner->setTransform_o2p(transform_p);
+		CellProperty::setPortalTransitionsEnabled(true);
+	}
+	else
+		owner->setTransform_o2p(transform_p);
 }
 
 // ----------------------------------------------------------------------
