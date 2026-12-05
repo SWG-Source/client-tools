@@ -723,7 +723,7 @@ bool  SwgCuiHudAction::performAction (const std::string & id, const Unicode::Str
 		if (!player)
 			return true;
 		
-		if (Game::getPlayerContainingShip() == 0)
+		if (!Game::isSpace())
 		{
 			if (!PlanetMapManagerClient::isPlanetaryMapEnabled(Game::getSceneId(), player->getPosition_w()))
 				CuiMediatorFactory::deactivateInWorkspace (CuiMediatorTypes::WS_PlanetMap);
@@ -1436,6 +1436,13 @@ bool  SwgCuiHudAction::performAction (const std::string & id, const Unicode::Str
 		if (Game::isSpace())
 		{
 			getWindowManager().spawnSpaceZoneMap(params);
+		}
+		else if (player && Game::getPlayerContainingShip())
+		{
+			if (!PlanetMapManagerClient::isPlanetaryMapEnabled(Game::getSceneId(), player->getPosition_w()))
+				CuiMediatorFactory::deactivateInWorkspace(CuiMediatorTypes::WS_PlanetMap);
+			else
+				CuiMediatorFactory::toggleInWorkspace(CuiMediatorTypes::WS_PlanetMap);
 		}
 	}
 

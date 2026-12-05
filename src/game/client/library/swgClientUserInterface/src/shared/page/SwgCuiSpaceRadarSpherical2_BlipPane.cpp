@@ -203,13 +203,13 @@ void SwgCuiSpaceRadarSpherical2::BlipPane::renderBlip(ShipObject const * const s
 	NOT_NULL(ship);
 	
 	UNREF(isTargetGroup);
-	UNREF(allowWaypointArrow);
 	UNREF(worldRadius);
 	
 	Vector objectPosition_w(worldPos);
 	float distanceToTarget = Game::getRadarRange();
+	bool const showOutOfRangeWaypoint = allowWaypointArrow && isWaypoint && !Game::isSpace();
 	
-	if (!convertToWidgetSpace(ship, objectPosition_w, true, distanceToTarget))
+	if (!convertToWidgetSpace(ship, objectPosition_w, !showOutOfRangeWaypoint, distanceToTarget))
 	{
 		return;
 	}

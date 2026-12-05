@@ -31,6 +31,7 @@
 #include "clientUserInterface/CuiSounds.h"
 #include "clientUserInterface/CuiWorkspaceIcon.h"
 #include "sharedGame/PlanetMapManager.h"
+#include "sharedTerrain/TerrainObject.h"
 #include "sharedUtility/Callback.h"
 #include "swgClientUserInterface/SwgCuiActions.h"
 #include "swgClientUserInterface/SwgCuiSpaceRadarPlanar.h"
@@ -355,7 +356,16 @@ void  SwgCuiSpaceRadar::updateRadar(const Vector & pos, bool )
 		snprintf(buf, buf_size, "%d", pt.x);
 		m_textLong->SetLocalText(Unicode::narrowToWide(buf));
 		
-		long const y = static_cast<long>(fictionalPos.y);
+		float elevation = fictionalPos.y;
+		if (!Game::isSpace())
+		{
+			TerrainObject const * const terrain = TerrainObject::getConstInstance();
+			float terrainHeight = 0.0f;
+			if (terrain && terrain->getHeight(pos, terrainHeight))
+				elevation = pos.y - terrainHeight;
+		}
+
+		long const y = static_cast<long>(elevation);
 		snprintf(buf, buf_size, "%d", y);
 		m_textHeight->SetLocalText(Unicode::narrowToWide(buf));
 		
