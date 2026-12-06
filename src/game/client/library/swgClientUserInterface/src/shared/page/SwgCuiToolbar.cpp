@@ -2442,11 +2442,14 @@ void SwgCuiToolbar::onCommandAdded (const CreatureObject::Messages::CommandAdded
 	if (cmd.isNull () || cmd.m_visibleToClients < 2)
 		return;
 
-	Unicode::String localizedCommandName;
-	CuiSkillManager::localizeCmdName (Unicode::toLower (commandName), localizedCommandName);
-	Unicode::String result;
-	CuiStringVariablesManager::process (CuiStringIdsSkill::command_acquired_prose, localizedCommandName, Unicode::emptyString, Unicode::emptyString, result);
-	CuiSystemMessageManager::sendFakeSystemMessage (result);
+	if (!payload.first->isSettingBaselines())
+	{
+		Unicode::String localizedCommandName;
+		CuiSkillManager::localizeCmdName (Unicode::toLower (commandName), localizedCommandName);
+		Unicode::String result;
+		CuiStringVariablesManager::process (CuiStringIdsSkill::command_acquired_prose, localizedCommandName, Unicode::emptyString, Unicode::emptyString, result);
+		CuiSystemMessageManager::sendFakeSystemMessage (result);
+	}
 	
 	const std::string & slashCommand = std::string ("/") + commandName;
 
