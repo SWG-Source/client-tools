@@ -48,7 +48,7 @@ public:
 	void setLookAtTarget (NetworkId const & id);
 	void setLookAtTargetSlot (ShipChassisSlotType::Type slot);
 
-	void respondToCollision(Vector const & deltaToMove_p, Vector const & newReflection_p, Vector const & normalOfSurface_p);
+	void respondToCollision(Vector const & deltaToMove_p, Vector const & newReflection_p, Vector const & normalOfSurface_p, bool reportAtmosphericImpact);
 
 	Vector const & getVelocity_p() const;
 

@@ -212,7 +212,7 @@ void ShipController::setLookAtTargetSlot (ShipChassisSlotType::Type slot)
 
 //----------------------------------------------------------------------
 
-void ShipController::respondToCollision(Vector const & deltaToMove_p, Vector const & newReflection_p, Vector const & normalOfSurface_p)
+void ShipController::respondToCollision(Vector const & deltaToMove_p, Vector const & newReflection_p, Vector const & normalOfSurface_p, bool const reportAtmosphericImpact)
 {
 	// this is identical to the server's ShipController::respondToCollision.
 	// the difference it that the server also must call the virtual method
@@ -228,7 +228,7 @@ void ShipController::respondToCollision(Vector const & deltaToMove_p, Vector con
 
 	ShipObject * const owner = getShipOwner();
 	NOT_NULL(owner);
-	if (!Game::isSpace() && Game::getConstPlayerPilotedShip() == owner)
+	if (reportAtmosphericImpact && !Game::isSpace() && Game::getConstPlayerPilotedShip() == owner)
 	{
 		// The client owns atmospheric flight collision detection. Report only the
 		// normal component of the impact; the server decides whether damage is enabled.

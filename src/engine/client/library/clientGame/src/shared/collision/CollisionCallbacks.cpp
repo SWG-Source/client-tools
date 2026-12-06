@@ -54,7 +54,7 @@ namespace CollisionCallbacksNamespace
 	bool intersectAndReflectWithAppearance(Object * const object, Object * const wasHitByThisObject, CollisionCallbackManager::Result & result);
 	bool intersectAndReflectWithNearbyStructure(Object * const object, CollisionCallbackManager::Result & result);
 	bool isStructureType(int gameObjectType);
-	bool respondToCollision(Object * const object, CollisionCallbackManager::Result const & result);
+	bool respondToCollision(Object * const object, CollisionCallbackManager::Result const & result, bool reportAtmosphericImpact);
 }
 
 using namespace CollisionCallbacksNamespace;
@@ -191,7 +191,7 @@ void CollisionCallbacksNamespace::onNoHit(Object * const object)
 		CollisionCallbackManager::Result result;
 		if (!Game::isSpace() && intersectAndReflectWithNearbyStructure(object, result))
 		{
-			IGNORE_RETURN(respondToCollision(object, result));
+			IGNORE_RETURN(respondToCollision(object, result, true));
 			return;
 		}
 
@@ -249,7 +249,7 @@ bool CollisionCallbacksNamespace::onHitDoCollisionWith(Object * const object, Ob
 	CollisionCallbackManager::Result result;
 	if (CollisionCallbackManager::intersectAndReflect(object, wasHitByThisObject, result))
 	{
-		return respondToCollision(object, result);
+		return respondToCollision(object, result, false);
 	}
 	return false;
 }
@@ -269,7 +269,7 @@ bool CollisionCallbacksNamespace::onHitDoCollisionWithStructure(Object * const o
 	CollisionCallbackManager::Result result;
 	if (CollisionCallbackManager::intersectAndReflect(object, wasHitByThisObject, result))
 	{
-		return respondToCollision(object, result);
+		return respondToCollision(object, result, true);
 	}
 
 	// Player structures and installations can expose their useful collision
@@ -279,7 +279,7 @@ bool CollisionCallbacksNamespace::onHitDoCollisionWithStructure(Object * const o
 	// unchanged.
 	if (!Game::isSpace() && intersectAndReflectWithAppearance(object, wasHitByThisObject, result))
 	{
-		return respondToCollision(object, result);
+		return respondToCollision(object, result, true);
 	}
 
 	return false;
@@ -408,7 +408,7 @@ bool CollisionCallbacksNamespace::intersectAndReflectWithNearbyStructure(Object 
 
 // ----------------------------------------------------------------------
 
-bool CollisionCallbacksNamespace::respondToCollision(Object * const object, CollisionCallbackManager::Result const & result)
+bool CollisionCallbacksNamespace::respondToCollision(Object * const object, CollisionCallbackManager::Result const & result, bool const reportAtmosphericImpact)
 {
 	ShipObject * const shipObject = dynamic_cast<ShipObject *>(object);
 	if (!shipObject || Game::getConstPlayerPilotedShip() != shipObject)
@@ -419,7 +419,7 @@ bool CollisionCallbacksNamespace::respondToCollision(Object * const object, Coll
 	ShipController * const shipController = safe_cast<ShipController *>(shipObject->getController());
 	NOT_NULL(shipController);
 
-	shipController->respondToCollision(result.m_deltaToMoveBack_p, result.m_newReflection_p, result.m_normalOfSurface_p);
+	shipController->respondToCollision(result.m_deltaToMoveBack_p, result.m_newReflection_p, result.m_normalOfSurface_p, reportAtmosphericImpact);
 
 	if (!ms_isPlayingClientEffect && ms_shipObjectClientEffectTemplate)
 	{
@@ -470,7 +470,7 @@ bool CollisionCallbacksNamespace::onDoCollisionWithTerrain(Object * const object
 		ShipController * const shipController = safe_cast<ShipController *>(shipObject->getController());
 		NOT_NULL(shipController);
 
-		shipController->respondToCollision(result.m_deltaToMoveBack_p, result.m_newReflection_p, result.m_normalOfSurface_p);
+		shipController->respondToCollision(result.m_deltaToMoveBack_p, result.m_newReflection_p, result.m_normalOfSurface_p, true);
 
 		if (!ms_isPlayingClientEffect && ms_shipObjectClientEffectTemplate)
 		{
