@@ -186,8 +186,7 @@ void SwgCuiWaypointMonitor::refresh (float elapsedTimeToUse)
 		}
 		else
 		{
-			Vector waypointPos = clientWaypoint->getRelativeWaypointPosition();
-			Vector waypointPos_w = waypointLocation_w;
+			Vector waypointPos_w = clientWaypoint->getRelativeWaypointPosition();
 			waypointPos_w.y = cameraPos_w.y;				
 			const float camera_angle  = camera->getObjectFrameK_w ().theta ();
 			const Vector delta_vector = waypointPos_w - cameraPos_w;

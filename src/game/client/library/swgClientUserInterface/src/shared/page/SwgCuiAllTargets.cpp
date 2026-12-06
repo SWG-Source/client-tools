@@ -687,7 +687,9 @@ void SwgCuiAllTargets::update(const Camera & camera)
 				}
 
 				const Appearance * const app = waypoint_world->getAppearance ();
-				const Vector & waypointPos_w = waypoint->getWorldWaypointLocation_w();
+				const Vector waypointPos_w = Game::isHudSceneTypeSpace()
+					? waypoint->getWorldWaypointLocation_w()
+					: waypoint->getRelativeWaypointPosition();
 				Vector targetPos_camera (camera.rotateTranslate_w2o (waypointPos_w));
 				bool isVisible=isWaypointVisible(targetPos_camera, camera, app);
 
