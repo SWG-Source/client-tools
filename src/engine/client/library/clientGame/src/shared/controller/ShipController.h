@@ -62,6 +62,7 @@ protected:
 protected:
 
 	ShipDynamicsModel * const m_shipDynamicsModel;
+	uint32 m_lastAtmosphericCollisionReportTime;
 
 private:
 	
