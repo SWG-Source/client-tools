@@ -43,6 +43,7 @@ namespace SwgCuiHudSpaceNamespace
 	float const c_damagePageOpacityMaximum = 1.0f;
 	float const c_damagePageOpacityDecay = 0.75f;
 	float const c_blinkDecaySeconds = 3.0f;
+	float const c_enterSpaceAltitude = 6000.0f;
 
 	typedef std::multimap<SwgCuiHudSpace::ChassisAndStationPair, SwgCuiHudSpace::ShipPageAndStatusPair> SpaceHudPageStates;
 
@@ -130,6 +131,7 @@ SwgCuiHudSpace::SwgCuiHudSpace(UIPage & page) :
 	// this can be adjusted to toggle specifically for atmospheric flight later 
 	getCodeDataObject(TUIButton, m_enterSpaceButton, "buttonEnterSpace");
 	m_enterSpaceButton->SetVisible(false);
+	registerMediatorObject(*m_enterSpaceButton, true);
 		
 	m_buttonParentPage = NON_NULL(static_cast<UIPage*>(m_exitStationButton->GetParent(TUIPage))); //lint !e1774 // Could dynamic cast.
 	m_buttonParentPage->SetVisible(true);
@@ -156,6 +158,7 @@ SwgCuiHudSpace::~SwgCuiHudSpace()
 
 	m_ejectButton = NULL;
 	m_exitStationButton = NULL;
+	m_enterSpaceButton = NULL;
 	m_buttonParentPage = NULL;
 	m_missileLockOnYouPage = NULL;
 
@@ -237,6 +240,18 @@ void SwgCuiHudSpace::performDeactivate()
 
 //----------------------------------------------------------------------
 
+void SwgCuiHudSpace::OnButtonPressed(UIWidget * const context)
+{
+	if (context == m_enterSpaceButton)
+	{
+		SwgCuiHudWindowManagerSpace * const windowManager = safe_cast<SwgCuiHudWindowManagerSpace *>(getWindowManager());
+		if (windowManager)
+			windowManager->spawnHyperspaceMap();
+	}
+}
+
+//----------------------------------------------------------------------
+
 void  SwgCuiHudSpace::onShipDamaged(CuiDamageManager::Messages::ShipDamage::Payload const &shipDamage)
 {
 	if (m_damagePage != NULL)
@@ -296,11 +311,14 @@ void SwgCuiHudSpace::update(float const updateDeltaSeconds)
 	bool canEject = false;
 	bool canExitStation = false;
 	bool canTutor = false;
+	bool canEnterSpace = false;
 
 	if (player)
 	{
 		// Tutorial on player.
 		canTutor = canTutor || player->hasCondition(TangibleObject::C_inflightTutorial);
+		ShipObject const * const pilotedShip = Game::getPlayerPilotedShip();
+		canEnterSpace = pilotedShip && !Game::isSpace() && pilotedShip->getPosition_w().y >= c_enterSpaceAltitude;
 
 		ShipObject const * const shipObject = Game::getPlayerContainingShip();
 		if(shipObject)
@@ -337,11 +355,18 @@ void SwgCuiHudSpace::update(float const updateDeltaSeconds)
 		m_buttonParentPage->SetPackDirty(true);
 	}
 
+	bool const wasEnterSpaceVisible = m_enterSpaceButton->IsVisible();
+	if (canEnterSpace != wasEnterSpaceVisible) //lint !e731
+	{
+		m_buttonParentPage->SetPackDirty(true);
+	}
+
 	if (s_drawHudSpaceStateDrivenWidgets)
 	{
 		m_exitStationButton->SetVisible(true);
 		m_ejectButton->SetVisible(true);
 		m_tutorialButton->SetVisible(true);
+		m_enterSpaceButton->SetVisible(true);
 		m_buttonParentPage->SetVisible(true);
 	}
 	else
@@ -349,6 +374,7 @@ void SwgCuiHudSpace::update(float const updateDeltaSeconds)
 		m_exitStationButton->SetVisible(canExitStation);
 		m_ejectButton->SetVisible(canEject);
 		m_tutorialButton->SetVisible(canTutor);
+		m_enterSpaceButton->SetVisible(canEnterSpace);
 		m_buttonParentPage->SetVisible(getHudEnabled());
 	}
 
