@@ -877,6 +877,47 @@ void ShipObject::addToWorld()
 
 void ShipObject::removeFromWorld()
 {
+	PortalProperty * const portalProperty = getPortalProperty();
+	if (portalProperty)
+	{
+		typedef std::vector<CreatureObject *> CreatureObjectList;
+		CreatureObjectList creatureObjectList;
+
+		int const numberOfCells = portalProperty->getNumberOfCells();
+		for (int i = 0; i < numberOfCells; ++i)
+		{
+			CellProperty * const cellProperty = portalProperty->getCell(i);
+			if (cellProperty)
+			{
+				Object * const cellObject = &cellProperty->getOwner();
+				int const numberOfAttachedObjects = cellObject->getNumberOfAttachedObjects();
+				for (int j = 0; j < numberOfAttachedObjects; ++j)
+				{
+					Object * const attachedObject = cellObject->getAttachedObject(j);
+					if (attachedObject && attachedObject->isInWorld() && !attachedObject->isChildObject() && attachedObject->asClientObject() && !attachedObject->asClientObject()->isClientCached() && attachedObject->asClientObject()->asCreatureObject())
+						creatureObjectList.push_back(attachedObject->asClientObject()->asCreatureObject());
+				}
+			}
+		}
+
+		while (!creatureObjectList.empty())
+		{
+			CreatureObject * const creatureObject = creatureObjectList.back();
+			creatureObjectList.pop_back();
+
+			Transform const transform_w = creatureObject->getTransform_o2w();
+			creatureObject->setParentCell(CellProperty::getWorldCellProperty());
+			CellProperty::setPortalTransitionsEnabled(false);
+				creatureObject->setTransform_o2p(transform_w);
+			CellProperty::setPortalTransitionsEnabled(true);
+
+			CollisionWorld::objectWarped(creatureObject);
+			RemoteCreatureController * const remoteCreatureController = dynamic_cast<RemoteCreatureController *>(creatureObject->getController());
+			if (remoteCreatureController)
+				remoteCreatureController->updateDeadReckoningModel(transform_w);
+		}
+	}
+
 	typedef std::vector<Object *> Objects;
 	Objects objectsToDelete;
 
