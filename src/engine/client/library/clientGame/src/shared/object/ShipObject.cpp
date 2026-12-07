@@ -59,6 +59,8 @@
 #include "clientUserInterface/CuiSystemMessageManager.h"
 #include "sharedCollision/CollisionProperty.h"
 #include "sharedCollision/CollisionWorld.h"
+#include "sharedCollision/BarrierObject.h"
+#include "sharedCollision/DoorObject.h"
 #include "sharedCollision/SpaceAvoidanceManager.h"
 #include "sharedCollision/SpatialDatabase.h"
 #include "sharedDebug/DebugFlags.h"
@@ -869,6 +871,27 @@ void ShipObject::addToWorld()
 	{
 		safe_cast<ClientShipObjectTemplate const *>(getObjectTemplate())->applyInteriorLayout(this);
 	}
+}
+
+//----------------------------------------------------------------------
+
+void ShipObject::removeFromWorld()
+{
+	typedef std::vector<Object *> Objects;
+	Objects objectsToDelete;
+
+	int const numberOfChildObjects = getNumberOfChildObjects();
+	for (int i = 0; i < numberOfChildObjects; ++i)
+	{
+		Object * const object = getChildObject(i);
+		if (dynamic_cast<DoorObject *>(object) != 0 || dynamic_cast<BarrierObject *>(object) != 0)
+			objectsToDelete.push_back(object);
+	}
+
+	for (Objects::const_iterator i = objectsToDelete.begin(); i != objectsToDelete.end(); ++i)
+		delete *i;
+
+	TangibleObject::removeFromWorld();
 }
 
 //----------------------------------------------------------------------
