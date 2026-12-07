@@ -33,6 +33,7 @@
 #include "clientGame/NebulaManagerClient.h"
 #include "clientGame/PlayerShipController.h"
 #include "clientGame/ProjectileManager.h"
+#include "clientGame/RemoteCreatureController.h"
 #include "clientGame/RemoteShipController.h"
 #include "clientGame/ResourceTypeManager.h"
 #include "clientGame/ShipComponentPowerEffectsManagerClient.h"
