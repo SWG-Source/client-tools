@@ -142,11 +142,14 @@ void SwgCuiWaypointMonitor::refresh (float elapsedTimeToUse)
 		if (m_textName->GetLocalText () != name)
 			m_textName->SetLocalText (name);
 		
+		Vector const & waypointPosition = Game::isSpace()
+			? clientWaypoint->getRelativeWaypointPosition()
+			: clientWaypoint->getLogicalRelativeWaypointPosition();
 		Vector player_pos_w = player->getPosition_w();
 		//only test x-z distance in the ground game
 		if(!Game::isSpace())
-			player_pos_w.y = clientWaypoint->getRelativeWaypointPosition().y;
-		const int distance = static_cast<int>(clientWaypoint->getRelativeWaypointPosition().magnitudeBetween(player_pos_w));
+			player_pos_w.y = waypointPosition.y;
+		const int distance = static_cast<int>(waypointPosition.magnitudeBetween(player_pos_w));
 		if (distance != m_lastDistance)
 		{
 			static char buf [64];
@@ -186,7 +189,7 @@ void SwgCuiWaypointMonitor::refresh (float elapsedTimeToUse)
 		}
 		else
 		{
-			Vector waypointPos_w = clientWaypoint->getRelativeWaypointPosition();
+			Vector waypointPos_w = clientWaypoint->getLogicalRelativeWaypointPosition();
 			waypointPos_w.y = cameraPos_w.y;				
 			const float camera_angle  = camera->getObjectFrameK_w ().theta ();
 			const Vector delta_vector = waypointPos_w - cameraPos_w;

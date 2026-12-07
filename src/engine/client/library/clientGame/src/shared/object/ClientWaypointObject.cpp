@@ -1206,6 +1206,13 @@ Vector const & ClientWaypointObject::getRelativeWaypointPosition() const
 
 //-----------------------------------------------------------------------
 
+Vector const & ClientWaypointObject::getLogicalRelativeWaypointPosition() const
+{
+	return m_relativeWaypointPosition;
+}
+
+//-----------------------------------------------------------------------
+
 void ClientWaypointObject::updateCustomAppearance()
 {
 	char const * buildingAppearance = NULL;
