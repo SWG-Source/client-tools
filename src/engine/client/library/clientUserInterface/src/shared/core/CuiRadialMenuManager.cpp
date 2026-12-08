@@ -2222,6 +2222,32 @@ void CuiRadialMenuManager::performMenuAction (int sel, int index, bool serverNot
 
 	ClientObject * const clientObject = object ? object->asClientObject() : NULL;
 
+	// Atmospheric POB launch reuses the stock ship/group launch interface.
+	// Fighters keep the existing one-click server radial.  The packed ship is
+	// contained by its control device, so no additional network message is
+	// needed to identify it here.
+	if (serverNotify && sel == (CLIENT_MENU_LAST + 5) && clientObject && clientObject->getGameObjectType() == SharedObjectTemplate::GOT_data_ship_control_device)
+	{
+		Container const * const container = ContainerInterface::getContainer(*clientObject);
+		if (container)
+		{
+			for (ContainerConstIterator i = container->begin(); i != container->end(); ++i)
+			{
+				Object const * const containedObject = (*i).getObject();
+				ClientObject const * const containedClientObject = containedObject ? containedObject->asClientObject() : 0;
+				ShipObject const * const ship = containedClientObject ? containedClientObject->asShipObject() : 0;
+				if (ship && ship->isMultiPassenger())
+				{
+					char params[256];
+					snprintf(params, sizeof(params) - 1, "%s %s", ship->getNetworkId().getValueString().c_str(), clientObject->getNetworkId().getValueString().c_str());
+					params[sizeof(params) - 1] = '\0';
+					IGNORE_RETURN(CuiActionManager::performAction(CuiActions::shipView, Unicode::narrowToWide(params)));
+					return;
+				}
+			}
+		}
+	}
+
 	// We handle this on the client now, so lets do this before we let the server consume the message.
 	if (sel == COMBAT_ATTACK)
 	{
