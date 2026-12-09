@@ -10,9 +10,11 @@
 
 #include "clientGame/ClientSharedObjectTemplateInterface.h"
 #include "clientGame/ClientObject.h"
+#include "clientGame/ConfigClientGame.h"
 #include "clientGame/CreatureObject.h"
 #include "clientGame/Game.h"
 #include "clientGame/GroupObject.h"
+#include "clientGame/PlayerObject.h"
 #include "clientGame/ShipObject.h"
 #include "clientGame/ShipStation.h"
 #include "clientGame/TangibleObject.h"
@@ -21,9 +23,11 @@
 #include "sharedDebug/InstallTimer.h"
 #include "sharedFoundation/ExitChain.h"
 #include "sharedObject/NetworkIdManager.h"
+#include "sharedObject/World.h"
 #include "sharedUtility/CallbackReceiver.h"
 #include "sharedUtility/Callback.h"
 
+#include <algorithm>
 #include <vector>
 
 //=======================================================================
@@ -62,6 +66,11 @@ namespace ClientShipTargetingNamespace
 	void gatherUniqueShipsFromGroup(GroupObject const * group, std::vector<NetworkId> & ships, NetworkId const & ToIgnore);
 
 	float getOnScreenTargetFov();
+	bool debugNpcGunneryTargetingEnabled(Object const * targetingObject);
+	bool isEligibleDebugNpcTarget(Object const * targetingObject, Object const * objectToTest);
+	void appendEligibleDebugNpcTargets(Object const * targetingObject, ShipTargeting::ObjectVector & resultObjects);
+	Object * closestEligibleDebugNpcUnderReticle(Object const * targetingObject);
+	float targetCenterDot(Object const * targetingObject, Object const * target);
 }
 
 //=======================================================================
@@ -228,6 +237,84 @@ float ClientShipTargetingNamespace::getOnScreenTargetFov()
 
 // ----------------------------------------------------------------------
 
+bool ClientShipTargetingNamespace::debugNpcGunneryTargetingEnabled(Object const * const targetingObject)
+{
+	if (!targetingObject || !ConfigClientGame::getAtmosphericFlightDebugNpcGunneryEnabled() || Game::isSpace() || !PlayerObject::isAdmin())
+		return false;
+
+	return dynamic_cast<ShipObject const *>(targetingObject->getRootParent()) != 0;
+}
+
+// ----------------------------------------------------------------------
+
+bool ClientShipTargetingNamespace::isEligibleDebugNpcTarget(Object const * const targetingObject, Object const * const objectToTest)
+{
+	CreatureObject const * const creature = dynamic_cast<CreatureObject const *>(objectToTest);
+	if (!creature || creature->isPlayer() || creature->isDead() || creature->isIncapacitated() || !creature->isTargettable() || !creature->isAttackable())
+		return false;
+
+	if (creature->getMasterId() != NetworkId::cms_invalid || (creature->getCondition() & TangibleObject::C_mount) != 0)
+		return false;
+
+	Object const * const actorShip = targetingObject ? targetingObject->getRootParent() : 0;
+	return actorShip && actorShip->getPosition_w().magnitudeBetween(creature->getPosition_w()) <= 500.0f;
+}
+
+// ----------------------------------------------------------------------
+
+void ClientShipTargetingNamespace::appendEligibleDebugNpcTargets(Object const * const targetingObject, ShipTargeting::ObjectVector & resultObjects)
+{
+	if (!debugNpcGunneryTargetingEnabled(targetingObject))
+		return;
+
+	int const tangibleListIndex = static_cast<int>(WOL_Tangible);
+	int const numberOfTangibles = World::getNumberOfObjects(tangibleListIndex);
+	for (int i = 0; i < numberOfTangibles; ++i)
+	{
+		Object * const objectToTest = World::getObject(tangibleListIndex, i);
+		if (isEligibleDebugNpcTarget(targetingObject, objectToTest))
+			resultObjects.push_back(objectToTest);
+	}
+}
+
+// ----------------------------------------------------------------------
+
+float ClientShipTargetingNamespace::targetCenterDot(Object const * const targetingObject, Object const * const target)
+{
+	if (!targetingObject || !target)
+		return -1.0f;
+
+	Vector directionToTarget = target->getPosition_w() - targetingObject->getPosition_w();
+	if (!directionToTarget.normalize())
+		return 1.0f;
+
+	return targetingObject->getObjectFrameK_w().dot(directionToTarget);
+}
+
+// ----------------------------------------------------------------------
+
+Object * ClientShipTargetingNamespace::closestEligibleDebugNpcUnderReticle(Object const * const targetingObject)
+{
+	ShipTargeting::ObjectVector targets;
+	appendEligibleDebugNpcTargets(targetingObject, targets);
+
+	Object * bestTarget = 0;
+	float bestDot = -1.0f;
+	for (ShipTargeting::ObjectVector::const_iterator iter = targets.begin(); iter != targets.end(); ++iter)
+	{
+		float const dot = targetCenterDot(targetingObject, *iter);
+		if (dot > bestDot)
+		{
+			bestDot = dot;
+			bestTarget = *iter;
+		}
+	}
+
+	return bestTarget;
+}
+
+// ----------------------------------------------------------------------
+
 void ClientShipTargetingNamespace::gatherUniqueShipsFromGroup(GroupObject const * const group, std::vector<NetworkId> & ships, NetworkId const & ToIgnore)
 {
 	typedef std::set<NetworkId> UniqueSet;
@@ -291,7 +378,9 @@ Object * ClientShipTargeting::closestCapShip(Object const * const targetingObjec
 
 Object * ClientShipTargeting::closestUnderReticle(Object const * const targetingObject)
 {
-	return ShipTargeting::closestUnderReticleInWorld(cs_sharedObjectTemplateInterface, targetingObject);
+	Object * const shipTarget = ShipTargeting::closestUnderReticleInWorld(cs_sharedObjectTemplateInterface, targetingObject);
+	Object * const npcTarget = closestEligibleDebugNpcUnderReticle(targetingObject);
+	return targetCenterDot(targetingObject, npcTarget) > targetCenterDot(targetingObject, shipTarget) ? npcTarget : shipTarget;
 }
 
 // ----------------------------------------------------------------------
@@ -342,6 +431,8 @@ Object * ClientShipTargeting::getNextAnything(Object const * const targetingObje
 {
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, alwaysTrueRelationship, resultObjects);
+	appendEligibleDebugNpcTargets(targetingObject, resultObjects);
+	std::sort(resultObjects.begin(), resultObjects.end());
 	return getNextTarget(resultObjects, currentTarget);
 }
 
@@ -351,6 +442,8 @@ Object * ClientShipTargeting::getPreviousAnything(Object const * const targeting
 {
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, alwaysTrueRelationship, resultObjects);
+	appendEligibleDebugNpcTargets(targetingObject, resultObjects);
+	std::sort(resultObjects.begin(), resultObjects.end());
 	return getPreviousTarget(resultObjects, currentTarget);
 }
 

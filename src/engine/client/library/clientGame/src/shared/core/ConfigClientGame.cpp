@@ -194,6 +194,7 @@ namespace ConfigClientGameNamespace
 	bool            ms_shipAutolevelDefault;
 
 	bool            ms_validateShipParkingLocation;
+	bool            ms_atmosphericFlightDebugNpcGunneryEnabled;
 
 	int             ms_gameBitsToClear; //hack for sending down features to disable until JTL patching is supported through launchpad
 	bool            ms_setJtlRetailIfBetaIsSet;
@@ -894,6 +895,13 @@ bool ConfigClientGame::getValidateShipParkingLocation()
 
 //-----------------------------------------------------------------------
 
+bool ConfigClientGame::getAtmosphericFlightDebugNpcGunneryEnabled()
+{
+	return ms_atmosphericFlightDebugNpcGunneryEnabled;
+}
+
+//-----------------------------------------------------------------------
+
 uint32 ConfigClientGame::getGameBitsToClear()
 {
 	return static_cast<uint32>(ms_gameBitsToClear);
@@ -1173,6 +1181,7 @@ void ConfigClientGame::install(void)
 	KEY_INT   (disableMovementInventoryOverload, 121);
 
 	KEY_BOOL  (validateShipParkingLocation, true);
+	KEY_BOOL  (atmosphericFlightDebugNpcGunneryEnabled, false);
 
 	KEY_INT   (gameBitsToClear, 0);
 	KEY_BOOL  (setJtlRetailIfBetaIsSet, false);
