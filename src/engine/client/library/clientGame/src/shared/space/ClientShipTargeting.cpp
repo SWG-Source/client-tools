@@ -252,7 +252,7 @@ bool ClientShipTargetingNamespace::debugNpcGunneryTargetingEnabled(Object const 
 bool ClientShipTargetingNamespace::isEligibleDebugNpcTarget(Object const * const /*targetingObject*/, Object const * const objectToTest)
 {
 	CreatureObject const * const creature = dynamic_cast<CreatureObject const *>(objectToTest);
-	if (!creature || creature->isPlayer() || creature->isDead() || creature->isIncapacitated())
+	if (!creature || creature->isPlayer() || !creature->isTargettable() || creature->isDead() || creature->isIncapacitated())
 		return false;
 
 	if (creature->getMasterId() != NetworkId::cms_invalid || (creature->getCondition() & TangibleObject::C_mount) != 0)
@@ -269,22 +269,13 @@ void ClientShipTargetingNamespace::appendEligibleDebugNpcTargets(Object const * 
 	if (!debugNpcGunneryTargetingEnabled(targetingObject))
 		return;
 
-	int const objectListIndices[] =
+	int const objectListIndex = static_cast<int>(WOL_Tangible);
+	int const numberOfObjects = World::getNumberOfObjects(objectListIndex);
+	for (int i = 0; i < numberOfObjects; ++i)
 	{
-		static_cast<int>(WOL_Tangible),
-		static_cast<int>(WOL_TangibleNotTargetable)
-	};
-
-	for (size_t listIndex = 0; listIndex < sizeof(objectListIndices) / sizeof(objectListIndices[0]); ++listIndex)
-	{
-		int const objectListIndex = objectListIndices[listIndex];
-		int const numberOfObjects = World::getNumberOfObjects(objectListIndex);
-		for (int i = 0; i < numberOfObjects; ++i)
-		{
-			Object * const objectToTest = World::getObject(objectListIndex, i);
-			if (isEligibleDebugNpcTarget(targetingObject, objectToTest) && std::find(resultObjects.begin(), resultObjects.end(), objectToTest) == resultObjects.end())
-				resultObjects.push_back(objectToTest);
-		}
+		Object * const objectToTest = World::getObject(objectListIndex, i);
+		if (isEligibleDebugNpcTarget(targetingObject, objectToTest) && std::find(resultObjects.begin(), resultObjects.end(), objectToTest) == resultObjects.end())
+			resultObjects.push_back(objectToTest);
 	}
 }
 

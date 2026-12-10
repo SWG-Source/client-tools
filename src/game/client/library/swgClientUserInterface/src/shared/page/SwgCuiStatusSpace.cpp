@@ -9,6 +9,7 @@
 #include "swgClientUserInterface/SwgCuiStatusSpace.h"
 
 #include "clientGame/CreatureObject.h"
+#include "clientGame/ClientShipTargeting.h"
 #include "clientGame/Game.h"
 #include "clientGame/ShipObject.h"
 #include "clientGame/TangibleObject.h"
@@ -227,6 +228,11 @@ void SwgCuiStatusSpace::update(float deltaTimeSecs)
 	Object const * const obj = m_objectId.getObject();
 	ClientObject const * const clientObj = obj ? obj->asClientObject() : 0;
 	TangibleObject const * const tangObj = clientObj ? clientObj->asTangibleObject() : 0;
+	bool const debugNpcTarget = ClientShipTargeting::isEligibleDebugNpcTarget(tangObj);
+	getPage().SetVisible(!debugNpcTarget);
+	if (debugNpcTarget)
+		return;
+
 	if (tangObj)
 	{
 		updateTangible(*tangObj, deltaTimeSecs);
@@ -337,6 +343,7 @@ void SwgCuiStatusSpace::setTarget(const NetworkId & id)
 
 void SwgCuiStatusSpace::setTarget(TangibleObject * tangible)
 {
+	getPage().SetVisible(!ClientShipTargeting::isEligibleDebugNpcTarget(tangible));
 	set3DObject(tangible);
 
 	ClientObject const * const clienTarget = tangible ? tangible->asClientObject() : 0;
