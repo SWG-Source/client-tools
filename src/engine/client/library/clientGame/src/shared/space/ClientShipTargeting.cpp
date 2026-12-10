@@ -14,7 +14,6 @@
 #include "clientGame/CreatureObject.h"
 #include "clientGame/Game.h"
 #include "clientGame/GroupObject.h"
-#include "clientGame/PlayerObject.h"
 #include "clientGame/ShipObject.h"
 #include "clientGame/ShipStation.h"
 #include "clientGame/TangibleObject.h"
@@ -70,6 +69,7 @@ namespace ClientShipTargetingNamespace
 	bool isEligibleDebugNpcTarget(Object const * targetingObject, Object const * objectToTest);
 	void appendEligibleDebugNpcTargets(Object const * targetingObject, ShipTargeting::ObjectVector & resultObjects);
 	void appendEligibleDebugNpcTargetsUnderDefinedReticle(Object const * targetingObject, float targetingFov, ShipTargeting::ObjectVector & resultObjects);
+	Object * closestEligibleDebugNpc(Object const * targetingObject);
 	Object * closestEligibleDebugNpcUnderReticle(Object const * targetingObject);
 	float targetCenterDot(Object const * targetingObject, Object const * target);
 	bool targetIsUnderDefinedReticle(Object const * targetingObject, Object const * target, float targetingFov);
@@ -241,16 +241,15 @@ float ClientShipTargetingNamespace::getOnScreenTargetFov()
 
 bool ClientShipTargetingNamespace::debugNpcGunneryTargetingEnabled(Object const * const targetingObject)
 {
-	if (!targetingObject || !ConfigClientGame::getAtmosphericFlightDebugNpcGunneryEnabled() || Game::isSpace() || !PlayerObject::isAdmin())
+	if (!targetingObject || !ConfigClientGame::getAtmosphericFlightDebugNpcGunneryEnabled() || Game::isSpace())
 		return false;
 
-	ShipObject const * const playerShip = Game::getPlayerContainingShip();
-	return playerShip && (targetingObject == playerShip || targetingObject->getRootParent() == playerShip);
+	return Game::getPlayerContainingShip() != 0;
 }
 
 // ----------------------------------------------------------------------
 
-bool ClientShipTargetingNamespace::isEligibleDebugNpcTarget(Object const * const targetingObject, Object const * const objectToTest)
+bool ClientShipTargetingNamespace::isEligibleDebugNpcTarget(Object const * const /*targetingObject*/, Object const * const objectToTest)
 {
 	CreatureObject const * const creature = dynamic_cast<CreatureObject const *>(objectToTest);
 	if (!creature || creature->isPlayer() || creature->isDead() || creature->isIncapacitated())
@@ -260,8 +259,7 @@ bool ClientShipTargetingNamespace::isEligibleDebugNpcTarget(Object const * const
 		return false;
 
 	ShipObject const * const playerShip = Game::getPlayerContainingShip();
-	Object const * const actorShip = playerShip && targetingObject && (targetingObject == playerShip || targetingObject->getRootParent() == playerShip) ? playerShip : 0;
-	return actorShip && actorShip->getPosition_w().magnitudeBetween(creature->getPosition_w()) <= 500.0f;
+	return playerShip && playerShip->getPosition_w().magnitudeBetween(creature->getPosition_w()) <= 500.0f;
 }
 
 // ----------------------------------------------------------------------
@@ -324,6 +322,28 @@ bool ClientShipTargetingNamespace::targetIsUnderDefinedReticle(Object const * co
 {
 	float const targetDot = clamp(-1.0f, targetCenterDot(targetingObject, target), 1.0f);
 	return acos(targetDot) < targetingFov * 0.5f;
+}
+
+// ----------------------------------------------------------------------
+
+Object * ClientShipTargetingNamespace::closestEligibleDebugNpc(Object const * const targetingObject)
+{
+	ShipTargeting::ObjectVector targets;
+	appendEligibleDebugNpcTargets(targetingObject, targets);
+
+	Object * bestTarget = 0;
+	float bestDistance = 0.0f;
+	for (ShipTargeting::ObjectVector::const_iterator iter = targets.begin(); iter != targets.end(); ++iter)
+	{
+		float const distance = targetingObject->getPosition_w().magnitudeBetween((*iter)->getPosition_w());
+		if (!bestTarget || distance < bestDistance)
+		{
+			bestTarget = *iter;
+			bestDistance = distance;
+		}
+	}
+
+	return bestTarget;
 }
 
 // ----------------------------------------------------------------------
@@ -436,7 +456,16 @@ Object * ClientShipTargeting::closestNPC(Object const * const targetingObject)
 
 Object * ClientShipTargeting::closestEnemy(Object const * const targetingObject)
 {
-	return closestShipInWorldWithRelationShip(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies);
+	Object * const shipTarget = closestShipInWorldWithRelationShip(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies);
+	Object * const debugNpcTarget = closestEligibleDebugNpc(targetingObject);
+	if (!shipTarget)
+		return debugNpcTarget;
+	if (!debugNpcTarget)
+		return shipTarget;
+
+	float const shipDistance = targetingObject->getPosition_w().magnitudeBetween(shipTarget->getPosition_w());
+	float const debugNpcDistance = targetingObject->getPosition_w().magnitudeBetween(debugNpcTarget->getPosition_w());
+	return debugNpcDistance < shipDistance ? debugNpcTarget : shipTarget;
 }
 
 // ----------------------------------------------------------------------
