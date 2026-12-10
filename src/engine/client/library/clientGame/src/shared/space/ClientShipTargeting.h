@@ -31,6 +31,7 @@ public:
 	static Object * closestEnemyPlayer(Object const * targetingObject);
 	static Object * closestFriend(Object const * targetingObject);
 	static Object * closestFriendPlayer(Object const * targetingObject);
+	static bool isEligibleDebugNpcTarget(Object const * objectToTest);
 
 	static Object * getNextAnything(Object const * targetingObject, Object const * currentTarget);
 	static Object * getPreviousAnything(Object const * targetingObject, Object const * currentTarget);

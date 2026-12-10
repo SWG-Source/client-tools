@@ -12,6 +12,8 @@
 
 #include "clientGame/ClientWorld.h"
 #include "clientGame/ClientObject.h"
+#include "clientGame/ClientShipTargeting.h"
+#include "clientGame/CreatureObject.h"
 #include "clientGame/Game.h"
 #include "clientGame/GroundScene.h"
 #include "clientGame/GroupObject.h"
@@ -35,6 +37,7 @@
 #include "sharedMath/Vector2d.h"
 #include "sharedUtility/CurrentUserOptionManager.h"
 
+#include <algorithm>
 #include <vector>
 
 // ======================================================================
@@ -642,6 +645,8 @@ int SpaceTargetBracketOverlayNamespace::Indicator::getNumberOfSelectionVertices(
 void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * const camera, IndicatorList & indicatorList)
 {
 	CreatureObject const * const playerCreatureObject = Game::getPlayerCreature();
+	Object const * const selectedObject = playerCreatureObject ? playerCreatureObject->getLookAtTarget().getObject() : 0;
+	bool const selectedObjectIsDebugNpc = ClientShipTargeting::isEligibleDebugNpcTarget(selectedObject);
 
 	if (ms_showTargetStatusForAllShips)
 	{
@@ -649,13 +654,16 @@ void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * con
 		for (int i = 0; i < numberOfObjects; ++i)
 		{
 			Object const * const object = ClientWorld::getConstObject(WOL_Tangible, i);
-			createTargetBrackets(camera, object, indicatorList);
+			if (object != selectedObject || !selectedObjectIsDebugNpc)
+				createTargetBrackets(camera, object, indicatorList);
 		}
+
+		if (selectedObjectIsDebugNpc)
+			createTargetBrackets(camera, selectedObject, indicatorList);
 	}
 	else
 	{
-		Object const * const object = playerCreatureObject->getLookAtTarget().getObject();
-		createTargetBrackets(camera, object, indicatorList);
+		createTargetBrackets(camera, selectedObject, indicatorList);
 	}
 }
 
@@ -709,6 +717,16 @@ void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * con
 							createTargetBrackets(camera, componentPosition_w, componentRadius, cms_yellow, false, false, indicatorList);
 						}
 					}
+				}
+			}
+			else if (clientObject->asCreatureObject() && ClientShipTargeting::isEligibleDebugNpcTarget(clientObject) && NON_NULL(Game::getPlayerCreature())->getLookAtTarget() == clientObject->getNetworkId())
+			{
+				AxialBox const tangibleExtent = object->getAppearance()->getTangibleExtent();
+				if (!tangibleExtent.isEmpty())
+				{
+					Vector const position_w = object->rotateTranslate_o2w(tangibleExtent.getCenter());
+					float const radius = std::max(0.5f, (tangibleExtent.getWidth() + tangibleExtent.getDepth() + tangibleExtent.getHeight()) / 6.f);
+					createTargetBrackets(camera, position_w, radius, cms_yellow, true, false, indicatorList);
 				}
 			}
 		}

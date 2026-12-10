@@ -69,8 +69,10 @@ namespace ClientShipTargetingNamespace
 	bool debugNpcGunneryTargetingEnabled(Object const * targetingObject);
 	bool isEligibleDebugNpcTarget(Object const * targetingObject, Object const * objectToTest);
 	void appendEligibleDebugNpcTargets(Object const * targetingObject, ShipTargeting::ObjectVector & resultObjects);
+	void appendEligibleDebugNpcTargetsUnderDefinedReticle(Object const * targetingObject, float targetingFov, ShipTargeting::ObjectVector & resultObjects);
 	Object * closestEligibleDebugNpcUnderReticle(Object const * targetingObject);
 	float targetCenterDot(Object const * targetingObject, Object const * target);
+	bool targetIsUnderDefinedReticle(Object const * targetingObject, Object const * target, float targetingFov);
 }
 
 //=======================================================================
@@ -242,7 +244,8 @@ bool ClientShipTargetingNamespace::debugNpcGunneryTargetingEnabled(Object const 
 	if (!targetingObject || !ConfigClientGame::getAtmosphericFlightDebugNpcGunneryEnabled() || Game::isSpace() || !PlayerObject::isAdmin())
 		return false;
 
-	return dynamic_cast<ShipObject const *>(targetingObject->getRootParent()) != 0;
+	ShipObject const * const playerShip = Game::getPlayerContainingShip();
+	return playerShip && (targetingObject == playerShip || targetingObject->getRootParent() == playerShip);
 }
 
 // ----------------------------------------------------------------------
@@ -250,13 +253,14 @@ bool ClientShipTargetingNamespace::debugNpcGunneryTargetingEnabled(Object const 
 bool ClientShipTargetingNamespace::isEligibleDebugNpcTarget(Object const * const targetingObject, Object const * const objectToTest)
 {
 	CreatureObject const * const creature = dynamic_cast<CreatureObject const *>(objectToTest);
-	if (!creature || creature->isPlayer() || creature->isDead() || creature->isIncapacitated() || !creature->isTargettable())
+	if (!creature || creature->isPlayer() || creature->isDead() || creature->isIncapacitated())
 		return false;
 
 	if (creature->getMasterId() != NetworkId::cms_invalid || (creature->getCondition() & TangibleObject::C_mount) != 0)
 		return false;
 
-	Object const * const actorShip = targetingObject ? targetingObject->getRootParent() : 0;
+	ShipObject const * const playerShip = Game::getPlayerContainingShip();
+	Object const * const actorShip = playerShip && targetingObject && (targetingObject == playerShip || targetingObject->getRootParent() == playerShip) ? playerShip : 0;
 	return actorShip && actorShip->getPosition_w().magnitudeBetween(creature->getPosition_w()) <= 500.0f;
 }
 
@@ -267,13 +271,36 @@ void ClientShipTargetingNamespace::appendEligibleDebugNpcTargets(Object const * 
 	if (!debugNpcGunneryTargetingEnabled(targetingObject))
 		return;
 
-	int const tangibleListIndex = static_cast<int>(WOL_Tangible);
-	int const numberOfTangibles = World::getNumberOfObjects(tangibleListIndex);
-	for (int i = 0; i < numberOfTangibles; ++i)
+	int const objectListIndices[] =
 	{
-		Object * const objectToTest = World::getObject(tangibleListIndex, i);
-		if (isEligibleDebugNpcTarget(targetingObject, objectToTest))
-			resultObjects.push_back(objectToTest);
+		static_cast<int>(WOL_Tangible),
+		static_cast<int>(WOL_TangibleNotTargetable)
+	};
+
+	for (size_t listIndex = 0; listIndex < sizeof(objectListIndices) / sizeof(objectListIndices[0]); ++listIndex)
+	{
+		int const objectListIndex = objectListIndices[listIndex];
+		int const numberOfObjects = World::getNumberOfObjects(objectListIndex);
+		for (int i = 0; i < numberOfObjects; ++i)
+		{
+			Object * const objectToTest = World::getObject(objectListIndex, i);
+			if (isEligibleDebugNpcTarget(targetingObject, objectToTest) && std::find(resultObjects.begin(), resultObjects.end(), objectToTest) == resultObjects.end())
+				resultObjects.push_back(objectToTest);
+		}
+	}
+}
+
+// ----------------------------------------------------------------------
+
+void ClientShipTargetingNamespace::appendEligibleDebugNpcTargetsUnderDefinedReticle(Object const * const targetingObject, float const targetingFov, ShipTargeting::ObjectVector & resultObjects)
+{
+	ShipTargeting::ObjectVector debugNpcTargets;
+	appendEligibleDebugNpcTargets(targetingObject, debugNpcTargets);
+
+	for (ShipTargeting::ObjectVector::const_iterator iter = debugNpcTargets.begin(); iter != debugNpcTargets.end(); ++iter)
+	{
+		if (targetIsUnderDefinedReticle(targetingObject, *iter, targetingFov))
+			resultObjects.push_back(*iter);
 	}
 }
 
@@ -293,10 +320,18 @@ float ClientShipTargetingNamespace::targetCenterDot(Object const * const targeti
 
 // ----------------------------------------------------------------------
 
+bool ClientShipTargetingNamespace::targetIsUnderDefinedReticle(Object const * const targetingObject, Object const * const target, float const targetingFov)
+{
+	float const targetDot = clamp(-1.0f, targetCenterDot(targetingObject, target), 1.0f);
+	return acos(targetDot) < targetingFov * 0.5f;
+}
+
+// ----------------------------------------------------------------------
+
 Object * ClientShipTargetingNamespace::closestEligibleDebugNpcUnderReticle(Object const * const targetingObject)
 {
 	ShipTargeting::ObjectVector targets;
-	appendEligibleDebugNpcTargets(targetingObject, targets);
+	appendEligibleDebugNpcTargetsUnderDefinedReticle(targetingObject, getOnScreenTargetFov(), targets);
 
 	Object * bestTarget = 0;
 	float bestDot = -1.0f;
@@ -427,6 +462,14 @@ Object * ClientShipTargeting::closestFriendPlayer(Object const * const targeting
 
 // ----------------------------------------------------------------------
 
+bool ClientShipTargeting::isEligibleDebugNpcTarget(Object const * const objectToTest)
+{
+	ShipObject const * const playerShip = Game::getPlayerContainingShip();
+	return debugNpcGunneryTargetingEnabled(playerShip) && ClientShipTargetingNamespace::isEligibleDebugNpcTarget(playerShip, objectToTest);
+}
+
+// ----------------------------------------------------------------------
+
 Object * ClientShipTargeting::getNextAnything(Object const * const targetingObject, Object const * const currentTarget)
 {
 	ShipTargeting::ObjectVector resultObjects;
@@ -544,6 +587,8 @@ Object * ClientShipTargeting::getNextTargetOnScreenUnderVariableReticle(Object c
 	ShipTargeting::ObjectVector objectsInFov;
 	float const onScreenTargetFov = ClientShipTargetingNamespace::getOnScreenTargetFov();
 	ShipTargeting::allShipsInWorldUnderDefinedReticle(cs_sharedObjectTemplateInterface, targetingObject, onScreenTargetFov, objectsInFov);
+	appendEligibleDebugNpcTargetsUnderDefinedReticle(targetingObject, onScreenTargetFov, objectsInFov);
+	std::sort(objectsInFov.begin(), objectsInFov.end());
 	return getNextTarget(objectsInFov, currentTarget);
 }
 
@@ -554,6 +599,8 @@ Object * ClientShipTargeting::getPreviousTargetOnScreenUnderVariableReticle(Obje
 	ShipTargeting::ObjectVector objectsInFov;
 	float const onScreenTargetFov = ClientShipTargetingNamespace::getOnScreenTargetFov();
 	ShipTargeting::allShipsInWorldUnderDefinedReticle(cs_sharedObjectTemplateInterface, targetingObject, onScreenTargetFov, objectsInFov);
+	appendEligibleDebugNpcTargetsUnderDefinedReticle(targetingObject, onScreenTargetFov, objectsInFov);
+	std::sort(objectsInFov.begin(), objectsInFov.end());
 	return getPreviousTarget(objectsInFov, currentTarget);
 }
 
