@@ -250,7 +250,7 @@ bool ClientShipTargetingNamespace::debugNpcGunneryTargetingEnabled(Object const 
 bool ClientShipTargetingNamespace::isEligibleDebugNpcTarget(Object const * const targetingObject, Object const * const objectToTest)
 {
 	CreatureObject const * const creature = dynamic_cast<CreatureObject const *>(objectToTest);
-	if (!creature || creature->isPlayer() || creature->isDead() || creature->isIncapacitated() || !creature->isTargettable() || !creature->isAttackable())
+	if (!creature || creature->isPlayer() || creature->isDead() || creature->isIncapacitated() || !creature->isTargettable())
 		return false;
 
 	if (creature->getMasterId() != NetworkId::cms_invalid || (creature->getCondition() & TangibleObject::C_mount) != 0)
