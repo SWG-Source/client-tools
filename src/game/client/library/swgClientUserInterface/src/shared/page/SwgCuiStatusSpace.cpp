@@ -9,7 +9,6 @@
 #include "swgClientUserInterface/SwgCuiStatusSpace.h"
 
 #include "clientGame/CreatureObject.h"
-#include "clientGame/ClientShipTargeting.h"
 #include "clientGame/Game.h"
 #include "clientGame/ShipObject.h"
 #include "clientGame/TangibleObject.h"
@@ -228,25 +227,22 @@ void SwgCuiStatusSpace::update(float deltaTimeSecs)
 	Object const * const obj = m_objectId.getObject();
 	ClientObject const * const clientObj = obj ? obj->asClientObject() : 0;
 	TangibleObject const * const tangObj = clientObj ? clientObj->asTangibleObject() : 0;
-	bool const debugNpcTarget = ClientShipTargeting::isEligibleDebugNpcTarget(tangObj);
-	getPage().SetVisible(!debugNpcTarget);
-	if (debugNpcTarget)
+	ShipObject const * const ship = tangObj ? (tangObj->asShipObject() ? tangObj->asShipObject() : ShipObject::getContainingShip(*tangObj)) : 0;
+	getPage().SetVisible(ship != 0);
+	if (!ship)
+	{
+		set3DObject(NULL);
+		setShipTarget(NULL);
+		if (m_iconDifficulty)
+			m_iconDifficulty->SetVisible(false);
 		return;
+	}
 
 	if (tangObj)
 	{
 		updateTangible(*tangObj, deltaTimeSecs);
-
-		ShipObject const * const ship = tangObj->asShipObject() ? tangObj->asShipObject() : ShipObject::getContainingShip(*tangObj);
-		if (ship) 
-		{
-			updateButtonBar(ship);
-			updateShip(*ship);
-		}
-		else
-		{
-			updateButtonBar(tangObj);
-		}
+		updateButtonBar(ship);
+		updateShip(*ship);
 	}
 	else
 	{
@@ -343,16 +339,15 @@ void SwgCuiStatusSpace::setTarget(const NetworkId & id)
 
 void SwgCuiStatusSpace::setTarget(TangibleObject * tangible)
 {
-	getPage().SetVisible(!ClientShipTargeting::isEligibleDebugNpcTarget(tangible));
-	set3DObject(tangible);
-
 	ClientObject const * const clienTarget = tangible ? tangible->asClientObject() : 0;
+	ShipObject const * const targetShip = clienTarget ? (clienTarget->asShipObject() ? clienTarget->asShipObject() : ShipObject::getContainingShip(*clienTarget)) : 0;
+	getPage().SetVisible(targetShip != 0);
+	set3DObject(targetShip ? tangible : NULL);
 	if (clienTarget)
 	{	
 		m_objectId = clienTarget->getNetworkId();
 
 		// Set target to be the target ship or the containing ship.
-		ShipObject const * const targetShip = clienTarget->asShipObject() ? clienTarget->asShipObject() : ShipObject::getContainingShip(*clienTarget);
 		setShipTarget(targetShip);
 	}
 	else

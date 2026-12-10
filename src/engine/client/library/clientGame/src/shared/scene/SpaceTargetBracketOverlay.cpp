@@ -52,6 +52,7 @@ namespace SpaceTargetBracketOverlayNamespace
 	uint32 const cms_red = PackedArgb(192, 255, 0, 0).getArgb();
 	uint32 const cms_white = PackedArgb(192, 255, 255, 255).getArgb();
 	uint32 const cms_yellow = PackedArgb(192, 255, 255, 0).getArgb();
+	uint32 const cms_gray = PackedArgb(192, 128, 128, 128).getArgb();
 	uint32 const cms_darkOffset = PackedArgb(128, 0, 0, 0).getArgb();
 
 	class Indicator
@@ -90,7 +91,7 @@ namespace SpaceTargetBracketOverlayNamespace
 	void remove();
 	void createTargetBrackets(Camera const * camera, IndicatorList & indicatorList);
 	void createTargetBrackets(Camera const * camera, Object const * object, IndicatorList & indicatorList);
-	void createTargetBrackets(Camera const * camera, Vector const & position_w, float radius, uint32 color, bool selected, bool communication, std::vector<Indicator> & indicatorList);
+	void createTargetBrackets(Camera const * camera, Vector const & position_w, float radius, uint32 color, bool selected, bool communication, std::vector<Indicator> & indicatorList, float minimumScreenRadius = 10.f);
 	uint32 computeColor(ShipObject const * targetShipObject);
 	void renderOffScreenIndicator(Rectangle2d const & screenRect, Vector2d const & start, Vector2d end, uint32 color, float edgeOffset);
 }
@@ -646,7 +647,7 @@ void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * con
 {
 	CreatureObject const * const playerCreatureObject = Game::getPlayerCreature();
 	Object const * const selectedObject = playerCreatureObject ? playerCreatureObject->getLookAtTarget().getObject() : 0;
-	bool const selectedObjectIsDebugNpc = ClientShipTargeting::isEligibleDebugNpcTarget(selectedObject);
+	bool const selectedObjectIsDebugNpc = ClientShipTargeting::isDebugNpcPresentationTarget(selectedObject);
 
 	if (ms_showTargetStatusForAllShips)
 	{
@@ -719,15 +720,14 @@ void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * con
 					}
 				}
 			}
-			else if (clientObject->asCreatureObject() && ClientShipTargeting::isEligibleDebugNpcTarget(clientObject) && NON_NULL(Game::getPlayerCreature())->getLookAtTarget() == clientObject->getNetworkId())
+			else if (clientObject->asCreatureObject() && ClientShipTargeting::isDebugNpcPresentationTarget(clientObject) && NON_NULL(Game::getPlayerCreature())->getLookAtTarget() == clientObject->getNetworkId())
 			{
+				CreatureObject const * const creature = clientObject->asCreatureObject();
 				AxialBox const tangibleExtent = object->getAppearance()->getTangibleExtent();
-				if (!tangibleExtent.isEmpty())
-				{
-					Vector const position_w = object->rotateTranslate_o2w(tangibleExtent.getCenter());
-					float const radius = std::max(0.5f, (tangibleExtent.getWidth() + tangibleExtent.getDepth() + tangibleExtent.getHeight()) / 6.f);
-					createTargetBrackets(camera, position_w, radius, cms_yellow, true, false, indicatorList);
-				}
+				Vector const position_w = tangibleExtent.isEmpty() ? object->getPosition_w() : object->rotateTranslate_o2w(tangibleExtent.getCenter());
+				float const radius = tangibleExtent.isEmpty() ? 0.5f : std::max(0.5f, (tangibleExtent.getWidth() + tangibleExtent.getDepth() + tangibleExtent.getHeight()) / 6.f);
+				uint32 const color = creature->isDead() || creature->isIncapacitated() ? cms_gray : cms_yellow;
+				createTargetBrackets(camera, position_w, radius, color, true, false, indicatorList, 24.f);
 			}
 		}
 	}
@@ -735,7 +735,7 @@ void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * con
 
 // ----------------------------------------------------------------------
 
-void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * const camera, Vector const & position_w, float const radius, uint32 const color, bool const selected, bool const communication, std::vector<Indicator> & indicatorList) 
+void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * const camera, Vector const & position_w, float const radius, uint32 const color, bool const selected, bool const communication, std::vector<Indicator> & indicatorList, float const minimumScreenRadius)
 {
 	Vector const position_c = camera->rotateTranslate_w2o(position_w);
 	if (position_c.z > camera->getNearPlane())
@@ -746,7 +746,7 @@ void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * con
 			if (camera->computeRadiusInScreenSpace(position_c, radius, indicator.m_radius))
 			{
 				indicator.m_selected = selected;
-				indicator.m_radius = clamp(10.f, indicator.m_radius, 100.f) + (communication ? 5.f : 0.f);
+				indicator.m_radius = clamp(minimumScreenRadius, indicator.m_radius, 100.f) + (communication ? 5.f : 0.f);
 				indicator.m_color = color;
 				indicatorList.push_back(indicator);
 			}

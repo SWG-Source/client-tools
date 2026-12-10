@@ -66,6 +66,7 @@ namespace ClientShipTargetingNamespace
 
 	float getOnScreenTargetFov();
 	bool debugNpcGunneryTargetingEnabled(Object const * targetingObject);
+	bool isDebugNpcPresentationTarget(Object const * targetingObject, Object const * objectToTest);
 	bool isEligibleDebugNpcTarget(Object const * targetingObject, Object const * objectToTest);
 	void appendEligibleDebugNpcTargets(Object const * targetingObject, ShipTargeting::ObjectVector & resultObjects);
 	void appendEligibleDebugNpcTargetsUnderDefinedReticle(Object const * targetingObject, float targetingFov, ShipTargeting::ObjectVector & resultObjects);
@@ -249,10 +250,10 @@ bool ClientShipTargetingNamespace::debugNpcGunneryTargetingEnabled(Object const 
 
 // ----------------------------------------------------------------------
 
-bool ClientShipTargetingNamespace::isEligibleDebugNpcTarget(Object const * const /*targetingObject*/, Object const * const objectToTest)
+bool ClientShipTargetingNamespace::isDebugNpcPresentationTarget(Object const * const /*targetingObject*/, Object const * const objectToTest)
 {
 	CreatureObject const * const creature = dynamic_cast<CreatureObject const *>(objectToTest);
-	if (!creature || creature->isPlayer() || !creature->isTargettable() || creature->isDead() || creature->isIncapacitated())
+	if (!creature || creature->isPlayer())
 		return false;
 
 	if (creature->getMasterId() != NetworkId::cms_invalid || (creature->getCondition() & TangibleObject::C_mount) != 0)
@@ -260,6 +261,14 @@ bool ClientShipTargetingNamespace::isEligibleDebugNpcTarget(Object const * const
 
 	ShipObject const * const playerShip = Game::getPlayerContainingShip();
 	return playerShip && playerShip->getPosition_w().magnitudeBetween(creature->getPosition_w()) <= 500.0f;
+}
+
+// ----------------------------------------------------------------------
+
+bool ClientShipTargetingNamespace::isEligibleDebugNpcTarget(Object const * const targetingObject, Object const * const objectToTest)
+{
+	CreatureObject const * const creature = dynamic_cast<CreatureObject const *>(objectToTest);
+	return isDebugNpcPresentationTarget(targetingObject, objectToTest) && creature && creature->isTargettable() && !creature->isDead() && !creature->isIncapacitated();
 }
 
 // ----------------------------------------------------------------------
@@ -486,6 +495,14 @@ bool ClientShipTargeting::isEligibleDebugNpcTarget(Object const * const objectTo
 {
 	ShipObject const * const playerShip = Game::getPlayerContainingShip();
 	return debugNpcGunneryTargetingEnabled(playerShip) && ClientShipTargetingNamespace::isEligibleDebugNpcTarget(playerShip, objectToTest);
+}
+
+// ----------------------------------------------------------------------
+
+bool ClientShipTargeting::isDebugNpcPresentationTarget(Object const * const objectToTest)
+{
+	ShipObject const * const playerShip = Game::getPlayerContainingShip();
+	return debugNpcGunneryTargetingEnabled(playerShip) && ClientShipTargetingNamespace::isDebugNpcPresentationTarget(playerShip, objectToTest);
 }
 
 // ----------------------------------------------------------------------
