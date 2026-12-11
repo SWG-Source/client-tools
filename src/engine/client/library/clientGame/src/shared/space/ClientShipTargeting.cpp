@@ -551,6 +551,11 @@ Object * ClientShipTargeting::getNextEnemy(Object const * const targetingObject,
 {
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies, resultObjects);
+	if (debugNpcGunneryTargetingEnabled(targetingObject))
+	{
+		appendEligibleDebugNpcTargets(targetingObject, resultObjects);
+		std::sort(resultObjects.begin(), resultObjects.end());
+	}
 	return getNextTarget(resultObjects, currentTarget);
 }
 
@@ -560,6 +565,11 @@ Object * ClientShipTargeting::getPreviousEnemy(Object const * const targetingObj
 {
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies, resultObjects);
+	if (debugNpcGunneryTargetingEnabled(targetingObject))
+	{
+		appendEligibleDebugNpcTargets(targetingObject, resultObjects);
+		std::sort(resultObjects.begin(), resultObjects.end());
+	}
 	return getPreviousTarget(resultObjects, currentTarget);
 }
 
