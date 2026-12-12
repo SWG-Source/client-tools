@@ -10,6 +10,7 @@
 
 #include "clientGame/ClientSharedObjectTemplateInterface.h"
 #include "clientGame/ClientObject.h"
+#include "clientGame/ClientWorld.h"
 #include "clientGame/CreatureObject.h"
 #include "clientGame/Game.h"
 #include "clientGame/GroupObject.h"
@@ -24,6 +25,7 @@
 #include "sharedUtility/CallbackReceiver.h"
 #include "sharedUtility/Callback.h"
 
+#include <algorithm>
 #include <vector>
 
 //=======================================================================
@@ -62,6 +64,14 @@ namespace ClientShipTargetingNamespace
 	void gatherUniqueShipsFromGroup(GroupObject const * group, std::vector<NetworkId> & ships, NetworkId const & ToIgnore);
 
 	float getOnScreenTargetFov();
+	bool atmosphericGroundPlayerTargetingEnabled(Object const * targetingObject);
+	bool isAtmosphericGroundPlayerTarget(Object const * targetingObject, Object const * objectToTest);
+	void appendAtmosphericGroundPlayerTargets(Object const * targetingObject, ShipTargeting::ObjectVector & resultObjects);
+	void appendAtmosphericGroundPlayerTargetsUnderReticle(Object const * targetingObject, float targetingFov, ShipTargeting::ObjectVector & resultObjects);
+	float targetCenterDot(Object const * targetingObject, Object const * target);
+	bool targetIsUnderDefinedReticle(Object const * targetingObject, Object const * target, float targetingFov);
+	Object * closestAtmosphericGroundPlayer(Object const * targetingObject);
+	Object * closestAtmosphericGroundPlayerUnderReticle(Object const * targetingObject);
 }
 
 //=======================================================================
@@ -228,6 +238,119 @@ float ClientShipTargetingNamespace::getOnScreenTargetFov()
 
 // ----------------------------------------------------------------------
 
+bool ClientShipTargetingNamespace::atmosphericGroundPlayerTargetingEnabled(Object const * const targetingObject)
+{
+	return targetingObject && !Game::isSpace() && Game::getPlayerContainingShip() != 0;
+}
+
+// ----------------------------------------------------------------------
+
+bool ClientShipTargetingNamespace::isAtmosphericGroundPlayerTarget(Object const * const targetingObject, Object const * const objectToTest)
+{
+	if (!atmosphericGroundPlayerTargetingEnabled(targetingObject) || !objectToTest)
+		return false;
+
+	CreatureObject const * const creature = dynamic_cast<CreatureObject const *>(objectToTest);
+	CreatureObject const * const player = Game::getPlayerCreature();
+	ShipObject const * const playerShip = Game::getPlayerContainingShip();
+	if (!creature || !creature->isPlayer() || creature == player || !playerShip)
+		return false;
+	if (!creature->isTargettable() || creature->isDead() || creature->isIncapacitated() || !creature->isEnemy())
+		return false;
+	return playerShip->getPosition_w().magnitudeBetween(creature->getPosition_w()) <= 500.0f;
+}
+
+// ----------------------------------------------------------------------
+
+void ClientShipTargetingNamespace::appendAtmosphericGroundPlayerTargets(Object const * const targetingObject, ShipTargeting::ObjectVector & resultObjects)
+{
+	if (!atmosphericGroundPlayerTargetingEnabled(targetingObject))
+		return;
+
+	int const numberOfObjects = ClientWorld::getNumberOfObjects(WOL_Tangible);
+	for (int i = 0; i < numberOfObjects; ++i)
+	{
+		Object * const objectToTest = ClientWorld::getObject(WOL_Tangible, i);
+		if (isAtmosphericGroundPlayerTarget(targetingObject, objectToTest) && std::find(resultObjects.begin(), resultObjects.end(), objectToTest) == resultObjects.end())
+			resultObjects.push_back(objectToTest);
+	}
+}
+
+// ----------------------------------------------------------------------
+
+float ClientShipTargetingNamespace::targetCenterDot(Object const * const targetingObject, Object const * const target)
+{
+	if (!targetingObject || !target)
+		return -1.0f;
+	Vector directionToTarget = target->getPosition_w() - targetingObject->getPosition_w();
+	if (!directionToTarget.normalize())
+		return 1.0f;
+	return targetingObject->getObjectFrameK_w().dot(directionToTarget);
+}
+
+// ----------------------------------------------------------------------
+
+bool ClientShipTargetingNamespace::targetIsUnderDefinedReticle(Object const * const targetingObject, Object const * const target, float const targetingFov)
+{
+	float const targetDot = clamp(-1.0f, targetCenterDot(targetingObject, target), 1.0f);
+	return acos(targetDot) < targetingFov * 0.5f;
+}
+
+// ----------------------------------------------------------------------
+
+void ClientShipTargetingNamespace::appendAtmosphericGroundPlayerTargetsUnderReticle(Object const * const targetingObject, float const targetingFov, ShipTargeting::ObjectVector & resultObjects)
+{
+	ShipTargeting::ObjectVector targets;
+	appendAtmosphericGroundPlayerTargets(targetingObject, targets);
+	for (ShipTargeting::ObjectVector::const_iterator iter = targets.begin(); iter != targets.end(); ++iter)
+	{
+		if (targetIsUnderDefinedReticle(targetingObject, *iter, targetingFov))
+			resultObjects.push_back(*iter);
+	}
+}
+
+// ----------------------------------------------------------------------
+
+Object * ClientShipTargetingNamespace::closestAtmosphericGroundPlayer(Object const * const targetingObject)
+{
+	ShipTargeting::ObjectVector targets;
+	appendAtmosphericGroundPlayerTargets(targetingObject, targets);
+	Object * bestTarget = 0;
+	float bestDistance = 0.0f;
+	for (ShipTargeting::ObjectVector::const_iterator iter = targets.begin(); iter != targets.end(); ++iter)
+	{
+		float const distance = targetingObject->getPosition_w().magnitudeBetween((*iter)->getPosition_w());
+		if (!bestTarget || distance < bestDistance)
+		{
+			bestTarget = *iter;
+			bestDistance = distance;
+		}
+	}
+	return bestTarget;
+}
+
+// ----------------------------------------------------------------------
+
+Object * ClientShipTargetingNamespace::closestAtmosphericGroundPlayerUnderReticle(Object const * const targetingObject)
+{
+	ShipTargeting::ObjectVector targets;
+	appendAtmosphericGroundPlayerTargetsUnderReticle(targetingObject, getOnScreenTargetFov(), targets);
+	Object * bestTarget = 0;
+	float bestDot = -1.0f;
+	for (ShipTargeting::ObjectVector::const_iterator iter = targets.begin(); iter != targets.end(); ++iter)
+	{
+		float const dot = targetCenterDot(targetingObject, *iter);
+		if (dot > bestDot)
+		{
+			bestDot = dot;
+			bestTarget = *iter;
+		}
+	}
+	return bestTarget;
+}
+
+// ----------------------------------------------------------------------
+
 void ClientShipTargetingNamespace::gatherUniqueShipsFromGroup(GroupObject const * const group, std::vector<NetworkId> & ships, NetworkId const & ToIgnore)
 {
 	typedef std::set<NetworkId> UniqueSet;
@@ -291,7 +414,9 @@ Object * ClientShipTargeting::closestCapShip(Object const * const targetingObjec
 
 Object * ClientShipTargeting::closestUnderReticle(Object const * const targetingObject)
 {
-	return ShipTargeting::closestUnderReticleInWorld(cs_sharedObjectTemplateInterface, targetingObject);
+	Object * const shipTarget = ShipTargeting::closestUnderReticleInWorld(cs_sharedObjectTemplateInterface, targetingObject);
+	Object * const playerTarget = closestAtmosphericGroundPlayerUnderReticle(targetingObject);
+	return targetCenterDot(targetingObject, playerTarget) > targetCenterDot(targetingObject, shipTarget) ? playerTarget : shipTarget;
 }
 
 // ----------------------------------------------------------------------
@@ -312,14 +437,38 @@ Object * ClientShipTargeting::closestNPC(Object const * const targetingObject)
 
 Object * ClientShipTargeting::closestEnemy(Object const * const targetingObject)
 {
-	return closestShipInWorldWithRelationShip(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies);
+	Object * const shipTarget = closestShipInWorldWithRelationShip(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies);
+	Object * const playerTarget = closestAtmosphericGroundPlayer(targetingObject);
+	if (!shipTarget)
+		return playerTarget;
+	if (!playerTarget)
+		return shipTarget;
+	float const shipDistance = targetingObject->getPosition_w().magnitudeBetween(shipTarget->getPosition_w());
+	float const playerDistance = targetingObject->getPosition_w().magnitudeBetween(playerTarget->getPosition_w());
+	return playerDistance < shipDistance ? playerTarget : shipTarget;
 }
 
 // ----------------------------------------------------------------------
 
 Object * ClientShipTargeting::closestEnemyPlayer(Object const * const targetingObject)
 {
-	return closestShipInWorldWithRelationShip(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemiesAndTargetIsPlayer);
+	Object * const shipTarget = closestShipInWorldWithRelationShip(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemiesAndTargetIsPlayer);
+	Object * const playerTarget = closestAtmosphericGroundPlayer(targetingObject);
+	if (!shipTarget)
+		return playerTarget;
+	if (!playerTarget)
+		return shipTarget;
+	float const shipDistance = targetingObject->getPosition_w().magnitudeBetween(shipTarget->getPosition_w());
+	float const playerDistance = targetingObject->getPosition_w().magnitudeBetween(playerTarget->getPosition_w());
+	return playerDistance < shipDistance ? playerTarget : shipTarget;
+}
+
+// ----------------------------------------------------------------------
+
+bool ClientShipTargeting::isAtmosphericGroundPlayerTarget(Object const * const objectToTest)
+{
+	ShipObject const * const playerShip = Game::getPlayerContainingShip();
+	return ClientShipTargetingNamespace::isAtmosphericGroundPlayerTarget(playerShip, objectToTest);
 }
 
 // ----------------------------------------------------------------------
@@ -342,6 +491,8 @@ Object * ClientShipTargeting::getNextAnything(Object const * const targetingObje
 {
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, alwaysTrueRelationship, resultObjects);
+	appendAtmosphericGroundPlayerTargets(targetingObject, resultObjects);
+	std::sort(resultObjects.begin(), resultObjects.end());
 	return getNextTarget(resultObjects, currentTarget);
 }
 
@@ -351,6 +502,8 @@ Object * ClientShipTargeting::getPreviousAnything(Object const * const targeting
 {
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, alwaysTrueRelationship, resultObjects);
+	appendAtmosphericGroundPlayerTargets(targetingObject, resultObjects);
+	std::sort(resultObjects.begin(), resultObjects.end());
 	return getPreviousTarget(resultObjects, currentTarget);
 }
 
@@ -378,6 +531,8 @@ Object * ClientShipTargeting::getNextEnemy(Object const * const targetingObject,
 {
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies, resultObjects);
+	appendAtmosphericGroundPlayerTargets(targetingObject, resultObjects);
+	std::sort(resultObjects.begin(), resultObjects.end());
 	return getNextTarget(resultObjects, currentTarget);
 }
 
@@ -387,6 +542,8 @@ Object * ClientShipTargeting::getPreviousEnemy(Object const * const targetingObj
 {
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies, resultObjects);
+	appendAtmosphericGroundPlayerTargets(targetingObject, resultObjects);
+	std::sort(resultObjects.begin(), resultObjects.end());
 	return getPreviousTarget(resultObjects, currentTarget);
 }
 
@@ -414,6 +571,8 @@ Object * ClientShipTargeting::getNextEnemyPlayer(Object const * const targetingO
 {
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemiesAndTargetIsPlayer, resultObjects);
+	appendAtmosphericGroundPlayerTargets(targetingObject, resultObjects);
+	std::sort(resultObjects.begin(), resultObjects.end());
 	return getNextTarget(resultObjects, currentTarget);
 }
 
@@ -423,6 +582,8 @@ Object * ClientShipTargeting::getPreviousEnemyPlayer(Object const * const target
 {
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemiesAndTargetIsPlayer, resultObjects);
+	appendAtmosphericGroundPlayerTargets(targetingObject, resultObjects);
+	std::sort(resultObjects.begin(), resultObjects.end());
 	return getPreviousTarget(resultObjects, currentTarget);
 }
 
@@ -451,6 +612,8 @@ Object * ClientShipTargeting::getNextTargetOnScreenUnderVariableReticle(Object c
 	ShipTargeting::ObjectVector objectsInFov;
 	float const onScreenTargetFov = ClientShipTargetingNamespace::getOnScreenTargetFov();
 	ShipTargeting::allShipsInWorldUnderDefinedReticle(cs_sharedObjectTemplateInterface, targetingObject, onScreenTargetFov, objectsInFov);
+	appendAtmosphericGroundPlayerTargetsUnderReticle(targetingObject, onScreenTargetFov, objectsInFov);
+	std::sort(objectsInFov.begin(), objectsInFov.end());
 	return getNextTarget(objectsInFov, currentTarget);
 }
 
@@ -461,6 +624,8 @@ Object * ClientShipTargeting::getPreviousTargetOnScreenUnderVariableReticle(Obje
 	ShipTargeting::ObjectVector objectsInFov;
 	float const onScreenTargetFov = ClientShipTargetingNamespace::getOnScreenTargetFov();
 	ShipTargeting::allShipsInWorldUnderDefinedReticle(cs_sharedObjectTemplateInterface, targetingObject, onScreenTargetFov, objectsInFov);
+	appendAtmosphericGroundPlayerTargetsUnderReticle(targetingObject, onScreenTargetFov, objectsInFov);
+	std::sort(objectsInFov.begin(), objectsInFov.end());
 	return getPreviousTarget(objectsInFov, currentTarget);
 }
 
