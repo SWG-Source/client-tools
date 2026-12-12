@@ -193,7 +193,6 @@ public:
 	static int                 getDisableMovementInventoryOverload ();
 
 	static bool                getValidateShipParkingLocation ();
-	static bool                getAtmosphericFlightDebugNpcGunneryEnabled ();
 	static uint32              getGameBitsToClear();
 	static bool                getSetJtlRetailIfBetaIsSet();
 

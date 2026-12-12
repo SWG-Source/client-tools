@@ -9,7 +9,6 @@
 #include "swgClientUserInterface/SwgCuiAllTargets.h"
 
 #include "clientGame/ClientWaypointObject.h"
-#include "clientGame/ClientShipTargeting.h"
 #include "clientGame/ClientWorld.h"
 #include "clientGame/ConfigClientGame.h"
 #include "clientGame/ContainerInterface.h"
@@ -460,10 +459,9 @@ void SwgCuiAllTargets::update(const Camera & camera)
 		}
 
 		TangibleObject * const tangible = o->asClientObject()->asTangibleObject();
-		bool const fixedDebugNpcStatus = m_sceneType == Game::ST_space && tangibleId == lookAtTarget && ClientShipTargeting::isDebugNpcPresentationTarget(tangible);
 
 		UIPoint parentHeadPt;
-		if (fixedDebugNpcStatus || ((!tangible->asShipObject() || drawNetworkIds) && CuiObjectTextManager::getObjectHeadPoint(*tangible, camera, 0.0f, parentHeadPt)))
+		if ((!tangible->asShipObject() || drawNetworkIds) && CuiObjectTextManager::getObjectHeadPoint(*tangible, camera, 0.0f, parentHeadPt))
 		{
 			UIPoint pt;
 			SwgCuiStatusGround * const status = addStatus(*tangible);
@@ -482,20 +480,11 @@ void SwgCuiAllTargets::update(const Camera & camera)
 					statusPage.PackIfDirty();
 					statusPage.WrapChildren();
 
-					if (fixedDebugNpcStatus)
-					{
-						parentHeadPt.x = Graphics::getCurrentRenderTargetWidth() - statusPage.GetWidth() - 32;
-						parentHeadPt.y = 64;
+					if (m_sceneType == Game::ST_space)
 						parentHeadPt -= screenCenterOffset;
-					}
-					else
-					{
-						if (m_sceneType == Game::ST_space)
-							parentHeadPt -= screenCenterOffset;
 
-						parentHeadPt.x -= (statusPage.GetWidth() / 2);
-						parentHeadPt.y -= static_cast<UIScalar>((static_cast<float>(status->getRenderHeight()) * cameraScale));
-					}
+					parentHeadPt.x -= (statusPage.GetWidth() / 2);
+					parentHeadPt.y -= static_cast<UIScalar>((static_cast<float>(status->getRenderHeight()) * cameraScale));
 
 					statusPage.SetLocation(parentHeadPt);
 
@@ -528,9 +517,9 @@ void SwgCuiAllTargets::update(const Camera & camera)
 						status->setShowOutOfRange(false);
 					}
 					
-					status->showDebugInformation(!fixedDebugNpcStatus && drawNetworkIds > 0);
+					status->showDebugInformation(drawNetworkIds > 0);
 					
-					if (!fixedDebugNpcStatus && drawNetworkIds && tangible)
+					if (drawNetworkIds && tangible)
 					{
 						static char buffer[128];
 						int64 const value = tangible->getNetworkId().getValue();

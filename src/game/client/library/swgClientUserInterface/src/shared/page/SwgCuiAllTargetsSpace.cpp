@@ -345,23 +345,9 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 
 				//-- Draw weapon crosshair.
 				Object const * const lookAtTarget = player->getLookAtTarget().getObject();
-				bool const debugNpcPresentationTarget = ClientShipTargeting::isDebugNpcPresentationTarget(lookAtTarget);
-				bool const eligibleDebugNpcTarget = ClientShipTargeting::isEligibleDebugNpcTarget(lookAtTarget);
 
 				Vector newTargetLocation_w;
-				if (eligibleDebugNpcTarget)
-				{
-					Appearance const * const targetAppearance = lookAtTarget->getAppearance();
-					newTargetLocation_w = targetAppearance ? lookAtTarget->rotateTranslate_o2w(targetAppearance->getSphere().getCenter()) : lookAtTarget->getPosition_w();
-					isTargetOutOfRange = false;
-				}
-				else if (debugNpcPresentationTarget)
-				{
-					newTargetLocation_w = lookAtTarget->getPosition_w();
-					isTargetOutOfRange = true;
-				}
-				else
-					isTargetOutOfRange = !lookAtTarget || !ship->getTargetLeadPosition_w(newTargetLocation_w, *lookAtTarget);
+				isTargetOutOfRange = !lookAtTarget || !ship->getTargetLeadPosition_w(newTargetLocation_w, *lookAtTarget);
 
 				if (isTargetOutOfRange) 
 				{
@@ -446,7 +432,7 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 					bool validLeadTarget = false;
 					
 					ClientObject const * const clientLookAtTarget = lookAtTarget->asClientObject();
-					if (NULL != clientLookAtTarget && (!debugNpcPresentationTarget || eligibleDebugNpcTarget))
+					if (NULL != clientLookAtTarget)
 					{
 						int const lookAtTargetGot = clientLookAtTarget->getGameObjectType();
 						
@@ -457,7 +443,7 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 					if (validLeadTarget)
 					{						
 						//-- Smooth out the lead indicator position relative to the target
-						if (s_useTargetLeadSmoothing && !eligibleDebugNpcTarget)
+						if (s_useTargetLeadSmoothing)
 						{
 							Vector const &newTargetLocation_o = lookAtTarget->rotateTranslate_w2o(newTargetLocation_w);
 							s_lastTargetLeadLocation_o = Vector::linearInterpolate(s_lastTargetLeadLocation_o, newTargetLocation_o, std::min(m_timeDelta, 1.f));

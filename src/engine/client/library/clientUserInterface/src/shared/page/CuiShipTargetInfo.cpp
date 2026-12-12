@@ -9,7 +9,6 @@
 #include "clientUserInterface/CuiShipTargetInfo.h"
 
 #include "clientGame/CreatureObject.h"
-#include "clientGame/ClientShipTargeting.h"
 #include "clientGame/Game.h"
 #include "clientGame/ShipObject.h"
 #include "sharedGame/ShipChassisSlotType.h"
@@ -50,19 +49,11 @@ void CuiShipTargetInfo::update(const float timeElapsedSecs)
 	ClientObject const * const targetClientObject = lookAtObject ? lookAtObject->asClientObject() : NULL;
 	ShipObject const * const targetShipObject = targetClientObject ? targetClientObject->asShipObject() : NULL;
 
-	CreatureObject const * const targetCreatureObject = targetClientObject ? targetClientObject->asCreatureObject() : NULL;
-
 	if (targetShipObject && targetShipObject->getPilot())
 	{
 		Unicode::String const & localizedName = targetShipObject->getPilot()->getLocalizedName();
 		Unicode::NarrowString const narrowLocalizedName = Unicode::wideToNarrow(localizedName);
 		setTitle("Target Ship Info", narrowLocalizedName.c_str());
-	}
-	else if (targetCreatureObject && ClientShipTargeting::isEligibleDebugNpcTarget(targetCreatureObject))
-	{
-		Unicode::String const & localizedName = targetCreatureObject->getLocalizedName();
-		Unicode::NarrowString const narrowLocalizedName = Unicode::wideToNarrow(localizedName);
-		setTitle("Target Info", narrowLocalizedName.c_str());
 	}
 	else
 	{
@@ -70,7 +61,6 @@ void CuiShipTargetInfo::update(const float timeElapsedSecs)
 	}
 
 	setCommonShipInfo( targetShipObject );
-	m_textTargetedComponent->SetVisible(targetShipObject != NULL);
 
 	ShipObject * const playerShip = Game::getPlayerPilotedShip();
 	if(playerShip)
