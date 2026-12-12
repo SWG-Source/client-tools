@@ -38,6 +38,9 @@ namespace CuiActions
 	MAKE_ACTION(cycleTargetsInwardFriendly);
 	MAKE_ACTION(cycleTargetsOutwardAll);
 	MAKE_ACTION(cycleTargetsInwardAll);
+	MAKE_ACTION(targetClosestEnemyShip);
+	MAKE_ACTION(targetNextEnemyShip);
+	MAKE_ACTION(targetPreviousEnemyShip);
 	MAKE_ACTION(dataPad);
 	MAKE_ACTION(debugPrint);
 	MAKE_ACTION(gameMenuActivate);

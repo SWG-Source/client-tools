@@ -735,6 +735,18 @@ public:
 		{
 			CuiCombatManager::cycleTargetsInwardAll();
 		}
+		else if (id == CuiActions::targetClosestEnemyShip)
+		{
+			ClientCommandQueue::enqueueCommand(Crc::normalizeAndCalculate("targetClosestEnemyShip"), NetworkId::cms_invalid, Unicode::emptyString);
+		}
+		else if (id == CuiActions::targetNextEnemyShip)
+		{
+			ClientCommandQueue::enqueueCommand(Crc::normalizeAndCalculate("targetNextEnemyShip"), NetworkId::cms_invalid, Unicode::emptyString);
+		}
+		else if (id == CuiActions::targetPreviousEnemyShip)
+		{
+			ClientCommandQueue::enqueueCommand(Crc::normalizeAndCalculate("targetPreviousEnemyShip"), NetworkId::cms_invalid, Unicode::emptyString);
+		}
 		else
 		{
 			return false;
@@ -770,6 +782,9 @@ void CuiCombatManager::install ()
 	CuiActionManager::addAction (CuiActions::cycleTargetsInwardFriendly, ms_action, false);
 	CuiActionManager::addAction (CuiActions::cycleTargetsOutwardAll, ms_action, false);
 	CuiActionManager::addAction (CuiActions::cycleTargetsInwardAll, ms_action, false);
+	CuiActionManager::addAction (CuiActions::targetClosestEnemyShip, ms_action, false);
+	CuiActionManager::addAction (CuiActions::targetNextEnemyShip, ms_action, false);
+	CuiActionManager::addAction (CuiActions::targetPreviousEnemyShip, ms_action, false);
 
 	s_callback.connect (s_callback, &MyCallback::onIncapacityChanged,         static_cast<CreatureObject::Messages::IncapacityChanged *>      (0));
 	s_callback.connect (s_callback, &MyCallback::onLookAtTargetChanged,       static_cast<CreatureObject::Messages::LookAtTargetChanged *>    (0));
