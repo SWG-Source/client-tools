@@ -11,8 +11,6 @@
 #include "clientGame/ProjectileManager.h"
 
 #include "clientGame/ClientEffect.h"
-#include "clientGame/ClientShipTargeting.h"
-#include "clientGame/CreatureObject.h"
 #include "clientGame/ClientEffectTemplate.h"
 #include "clientGame/ClientEffectTemplateList.h"
 #include "clientGame/Game.h"
@@ -35,7 +33,6 @@
 #include "sharedNetworkMessages/MessageQueueGeneric.h"
 #include "sharedNetworkMessages/MessageQueueGenericValueType.h"
 #include "sharedObject/Appearance.h"
-#include "sharedObject/CachedNetworkId.h"
 #include "sharedObject/AppearanceTemplate.h"
 #include "sharedObject/AppearanceTemplateList.h"
 #include "sharedObject/Controller.h"
@@ -666,19 +663,6 @@ void ProjectileManager::createClientProjectile(Object * const object, int const 
 	if (transformObjectList.empty())
 		transformObjectList.push_back(ShipObjectAttachments::TransformObjectPair(objectTransform_p, object));
 
-	// Rat targets are smaller than the spacing between a fighter's barrels. Show
-	// the one representative ray sent to the server, not parallel cosmetic misses.
-	CreatureObject const * const playerCreature = Game::getPlayerCreature();
-	Object const * const target = playerCreature ? playerCreature->getLookAtTarget().getObject() : NULL;
-	bool const ratShot = !(isMissile || isCountermeasure) && !shipObject->isBeamWeapon(weaponIndex) &&
-		shipObject == Game::getPlayerContainingShip() && ClientShipTargeting::isAtmosphericGroundTarget(target) &&
-		target->asClientObject()->asTangibleObject()->hasCondition(TangibleObject::C_atmosphericTargetPractice);
-	if (ratShot)
-	{
-		transformObjectList.clear();
-		transformObjectList.push_back(ShipObjectAttachments::TransformObjectPair(serverProjectileTransform_p, object));
-	}
-
 	//-- don't update existing beams
 	if (!shipObject || !shipObject->isBeamWeapon(weaponIndex) || !hasBeamsForWeapon(*shipObject, weaponIndex))
 	{
@@ -695,6 +679,7 @@ void ProjectileManager::createClientProjectile(Object * const object, int const 
 		}
 	}
 
+	CreatureObject const * const playerCreature = Game::getPlayerCreature();
 	ShipChassisSlotType::Type const slot = playerCreature->getLookAtTargetSlot();
 
 	//-- Send message to the server to create a projectile
