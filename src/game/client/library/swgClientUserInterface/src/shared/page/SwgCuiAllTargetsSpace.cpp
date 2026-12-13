@@ -42,6 +42,7 @@
 #include "clientUserInterface/CuiPreferences.h"
 #include "clientUserInterface/CuiUtils.h"
 #include "sharedCollision/BoxExtent.h"
+#include "sharedCollision/CollisionProperty.h"
 #include "sharedDebug/DebugFlags.h"
 #include "sharedFoundation/PointerDeleter.h"
 #include "sharedGame/SharedCreatureObjectTemplate.h"
@@ -369,6 +370,9 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 				{
 					Appearance const * const targetAppearance = lookAtTarget->getAppearance();
 					newTargetLocation_w = targetAppearance ? lookAtTarget->rotateTranslate_o2w(targetAppearance->getSphere().getCenter()) : lookAtTarget->getPosition_w();
+					CollisionProperty const * const collision = lookAtTarget->getCollisionProperty();
+					if (ratTarget && collision)
+						newTargetLocation_w = lookAtTarget->rotateTranslate_o2w(collision->getBoundingSphere_l().getCenter());
 					isTargetOutOfRange = false;
 				}
 				else

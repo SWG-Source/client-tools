@@ -480,7 +480,8 @@ void SwgCuiAllTargets::update(const Camera & camera)
 					statusPage.PackIfDirty();
 					statusPage.WrapChildren();
 
-					if (m_sceneType == Game::ST_space)
+					// Atmospheric flight uses the space reticle inside a ground scene.
+					if (m_sceneType == Game::ST_space || Game::getPlayerContainingShip() != NULL)
 						parentHeadPt -= screenCenterOffset;
 
 					parentHeadPt.x -= (statusPage.GetWidth() / 2);
