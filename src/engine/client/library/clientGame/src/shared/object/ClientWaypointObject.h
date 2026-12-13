@@ -103,6 +103,7 @@ public:
 
 	void resetUpdateTimer();
 	Vector const & getRelativeWaypointPosition() const;
+	Vector const & getLogicalRelativeWaypointPosition() const;
 
 	void updateCustomAppearance();
 	

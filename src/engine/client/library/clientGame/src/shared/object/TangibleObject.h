@@ -86,6 +86,7 @@ public:
 		C_spawnedCreature      = 0x04000000,
 		C_holidayInteresting   = 0x08000000,
 		C_locked               = 0x10000000,
+		C_atmosphericTargetPractice = 0x20000000, // Fixed server-authorized rat targets.
 	};
 
 public:

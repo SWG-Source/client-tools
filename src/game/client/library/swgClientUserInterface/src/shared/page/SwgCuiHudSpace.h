@@ -42,6 +42,7 @@ public:
 	virtual void update(float updateDeltaSeconds);
 	virtual void performActivate();
 	virtual void performDeactivate();
+	virtual void OnButtonPressed(UIWidget * context);
 
 	void onShipDamaged(ShipDamageMessage const & shipDamage);
 	void onCreateMissileMessage(const CreateMissileMessage & createMissileMessage);

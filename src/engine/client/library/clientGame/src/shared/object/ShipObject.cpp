@@ -33,6 +33,7 @@
 #include "clientGame/NebulaManagerClient.h"
 #include "clientGame/PlayerShipController.h"
 #include "clientGame/ProjectileManager.h"
+#include "clientGame/RemoteCreatureController.h"
 #include "clientGame/RemoteShipController.h"
 #include "clientGame/ResourceTypeManager.h"
 #include "clientGame/ShipComponentPowerEffectsManagerClient.h"
@@ -59,6 +60,8 @@
 #include "clientUserInterface/CuiSystemMessageManager.h"
 #include "sharedCollision/CollisionProperty.h"
 #include "sharedCollision/CollisionWorld.h"
+#include "sharedCollision/BarrierObject.h"
+#include "sharedCollision/DoorObject.h"
 #include "sharedCollision/SpaceAvoidanceManager.h"
 #include "sharedCollision/SpatialDatabase.h"
 #include "sharedDebug/DebugFlags.h"
@@ -209,6 +212,16 @@ namespace ShipObjectNamespace
 
 	char const * const s_enemyMissileAcquired = "sound/ui_all_target_enemy.snd";
 	char const * const s_enemyMissileIncoming = "sound/cbt_msl_alarm_incoming.snd";
+
+	bool isAtmosphericSpaceBomb(ShipObject const & ship, int const weaponIndex)
+	{
+		if (Game::isSpace() || weaponIndex < 0 || weaponIndex >= ShipChassisSlotType::cms_numWeaponIndices)
+			return false;
+
+		int const missileTypeId = ship.getWeaponAmmoType(
+			static_cast<ShipChassisSlotType::Type>(static_cast<int>(ShipChassisSlotType::SCST_weapon_first) + weaponIndex));
+		return missileTypeId == 12 || missileTypeId == 13;
+	}
 	
 	//----------------------------------------------------------------------
 
@@ -783,7 +796,7 @@ void ShipObject::orientShipTurret(int weaponIndex, float &yaw, float &pitch, boo
 				turretStart = turret->getPosition_w();
 				turretEnd = turretStart + (muzzle.getTransform_o2w().getLocalFrameK_p() * 8000.0f);
 			}
-			
+
 			weaponStatus.m_lookAtTarget = turretEnd;
 			weaponStatus.m_previousYaw = yaw;
 			weaponStatus.m_previousPitch = pitch;
@@ -869,6 +882,68 @@ void ShipObject::addToWorld()
 	{
 		safe_cast<ClientShipObjectTemplate const *>(getObjectTemplate())->applyInteriorLayout(this);
 	}
+}
+
+//----------------------------------------------------------------------
+
+void ShipObject::removeFromWorld()
+{
+	PortalProperty * const portalProperty = getPortalProperty();
+	if (portalProperty)
+	{
+		typedef std::vector<CreatureObject *> CreatureObjectList;
+		CreatureObjectList creatureObjectList;
+
+		int const numberOfCells = portalProperty->getNumberOfCells();
+		for (int i = 0; i < numberOfCells; ++i)
+		{
+			CellProperty * const cellProperty = portalProperty->getCell(i);
+			if (cellProperty)
+			{
+				Object * const cellObject = &cellProperty->getOwner();
+				int const numberOfAttachedObjects = cellObject->getNumberOfAttachedObjects();
+				for (int j = 0; j < numberOfAttachedObjects; ++j)
+				{
+					Object * const attachedObject = cellObject->getAttachedObject(j);
+					if (attachedObject && attachedObject->isInWorld() && !attachedObject->isChildObject() && attachedObject->asClientObject() && !attachedObject->asClientObject()->isClientCached() && attachedObject->asClientObject()->asCreatureObject())
+						creatureObjectList.push_back(attachedObject->asClientObject()->asCreatureObject());
+				}
+			}
+		}
+
+		while (!creatureObjectList.empty())
+		{
+			CreatureObject * const creatureObject = creatureObjectList.back();
+			creatureObjectList.pop_back();
+
+			Transform const transform_w = creatureObject->getTransform_o2w();
+			creatureObject->setParentCell(CellProperty::getWorldCellProperty());
+			CellProperty::setPortalTransitionsEnabled(false);
+				creatureObject->setTransform_o2p(transform_w);
+			CellProperty::setPortalTransitionsEnabled(true);
+
+			CollisionWorld::objectWarped(creatureObject);
+			RemoteCreatureController * const remoteCreatureController = dynamic_cast<RemoteCreatureController *>(creatureObject->getController());
+			if (remoteCreatureController)
+				remoteCreatureController->updateDeadReckoningModel(transform_w);
+		}
+	}
+
+	typedef std::vector<Object *> Objects;
+	Objects objectsToDelete;
+
+	int const numberOfChildObjects = getNumberOfChildObjects();
+	for (int i = 0; i < numberOfChildObjects; ++i)
+	{
+		Object * const object = getChildObject(i);
+		if (dynamic_cast<DoorObject *>(object) != 0 || dynamic_cast<BarrierObject *>(object) != 0)
+			objectsToDelete.push_back(object);
+	}
+
+	for (Objects::const_iterator i = objectsToDelete.begin(); i != objectsToDelete.end(); ++i)
+		delete *i;
+
+	TangibleObject::removeFromWorld();
 }
 
 //----------------------------------------------------------------------
@@ -1858,37 +1933,50 @@ bool ShipObject::fireWeapon(int weaponIndex)
 		
 		if (ShipComponentWeaponManager::isMissile(componentCrc))
 		{
-			CreatureObject const * const playerCreature = NON_NULL(Game::getPlayerCreature());
+			bool const atmosphericSpaceBomb = isAtmosphericSpaceBomb(*this, weaponIndex);
+			if (atmosphericSpaceBomb)
+			{
+				if (!m_missleUpdateData[weaponIndex].m_acquired)
+				{
+					CuiSystemMessageManager::sendFakeSystemMessage(SpaceStringIds::wpn_fire_fail_missile_acquire.localize());
+					CuiSoundManager::play(CuiSounds::negative);
+					return false;
+				}
+			}
+			else
+			{
+				CreatureObject const * const playerCreature = NON_NULL(Game::getPlayerCreature());
 			ClientObject const * const clientTarget = safe_cast<ClientObject const *>(playerCreature->getLookAtTarget().getObject());
+
+				if (clientTarget == NULL)
+				{
+					CuiSystemMessageManager::sendFakeSystemMessage(SpaceStringIds::wpn_fire_fail_missile_target.localize());
+					CuiSoundManager::play(CuiSounds::negative);
+					return false;
+				}
 			
-			if (clientTarget == NULL)
-			{
-				CuiSystemMessageManager::sendFakeSystemMessage(SpaceStringIds::wpn_fire_fail_missile_target.localize());
-				CuiSoundManager::play(CuiSounds::negative);
-				return false;
-			}
+				if (clientTarget == this)
+				{
+					CuiSystemMessageManager::sendFakeSystemMessage(SpaceStringIds::wpn_fire_fail_missile_self.localize());
+					CuiSoundManager::play(CuiSounds::negative);
+					return false;
+				}
 			
-			if (clientTarget == this)
-			{
-				CuiSystemMessageManager::sendFakeSystemMessage(SpaceStringIds::wpn_fire_fail_missile_self.localize());
-				CuiSoundManager::play(CuiSounds::negative);
-				return false;
-			}
-			
-			// Check to see if the target is in range.
-			if ((clientTarget->getPosition_w() - getPosition_w()).magnitudeSquared() > sqr(getWeaponRange(weaponIndex)))
-			{
-				CuiSystemMessageManager::sendFakeSystemMessage(SpaceStringIds::wpn_fire_fail_missile_range.localize());
-				CuiSoundManager::play(CuiSounds::negative);
-				return false;
-			}
-			
-			// Check to see if the target is acquired.
-			if (!m_missleUpdateData[weaponIndex].m_acquired)
-			{
-				CuiSystemMessageManager::sendFakeSystemMessage(SpaceStringIds::wpn_fire_fail_missile_acquire.localize());
-				CuiSoundManager::play(CuiSounds::negative);
-				return false;
+				// Check to see if the target is in range.
+				if ((clientTarget->getPosition_w() - getPosition_w()).magnitudeSquared() > sqr(getWeaponRange(weaponIndex)))
+				{
+					CuiSystemMessageManager::sendFakeSystemMessage(SpaceStringIds::wpn_fire_fail_missile_range.localize());
+					CuiSoundManager::play(CuiSounds::negative);
+					return false;
+				}
+
+				// Check to see if the target is acquired.
+				if (!m_missleUpdateData[weaponIndex].m_acquired)
+				{
+					CuiSystemMessageManager::sendFakeSystemMessage(SpaceStringIds::wpn_fire_fail_missile_acquire.localize());
+					CuiSoundManager::play(CuiSounds::negative);
+					return false;
+				}
 			}
 		}
 		
@@ -2009,7 +2097,7 @@ bool ShipObject::getTargetLeadPosition_w(Vector & targetPosition_w, Object const
 					weaponIndex = ShipStation::getWeaponIndexForGunnerStation(player->getShipStation());
 				}
 			}
-			
+
 			if (weaponIndex >= 0 && weaponIndex < ShipChassisSlotType::cms_numWeaponIndices)
 			{
 				float const projectileSpeed = getWeaponProjectileSpeed(weaponIndex);
@@ -2803,6 +2891,21 @@ void ShipObject::updateTargetAcquisition(Object const * const target, float cons
 
 	missileData.m_hasmissiles = false;
 
+	bool const atmosphericSpaceBomb = isAtmosphericSpaceBomb(*this, weaponIndex);
+	if (atmosphericSpaceBomb && hasAmmoForAShot(weaponIndex))
+	{
+		missileTypeId = getWeaponAmmoType(ShipChassisSlotType::SCST_weapon_first + weaponIndex);
+		missileData.m_hasmissiles = true;
+		missileData.m_acquiring = true;
+		missileData.m_acquired = missileData.m_acquired ||
+			(missileData.m_missileTargetAcquisitionTimer.updateNoReset(elapsedTime) && isMissileReadyToFire);
+		if (isCurrentWeapon)
+		{
+			m_hasTargetAcquiring = missileData.m_acquiring;
+			m_hasTargetAcquired = missileData.m_acquired;
+		}
+	}
+
 	ClientObject const * const targetAsClient = target ? target->asClientObject() : NULL;
 	TangibleObject const * const targetAsTangible = targetAsClient ? targetAsClient->asTangibleObject() : NULL;
 	bool attackable = targetAsTangible ? targetAsTangible->isAttackable() : true;
@@ -2816,7 +2919,7 @@ void ShipObject::updateTargetAcquisition(Object const * const target, float cons
 		attackable = false;
 	}
 
-	if (targetAsTangible != NULL && target != NULL && attackable && hasAmmoForAShot(weaponIndex))
+	if (!atmosphericSpaceBomb && targetAsTangible != NULL && target != NULL && attackable && hasAmmoForAShot(weaponIndex))
 	{
 		missileTypeId = getWeaponAmmoType(ShipChassisSlotType::SCST_weapon_first + weaponIndex);
 
@@ -2866,6 +2969,13 @@ void ShipObject::updateTargetAcquisition(Object const * const target, float cons
 	{
 		missileData.m_acquired = false;
 		missileData.m_acquiring = false;
+	}
+
+	if (atmosphericSpaceBomb && ((missileData.m_acquired && !hadTargetAcquired) || (!missileData.m_acquired && hadTargetAcquired)))
+	{
+		missileData.m_missileTargetAcquisitionTimer.setExpireTime(MissileManager::getTargetAcquisitionSeconds(missileTypeId));
+		missileData.m_missileTargetAcquisitionTimer.reset();
+		Transceivers::targetAcquisition.emitMessage(*this);
 	}
 
 	if (NULL != target)

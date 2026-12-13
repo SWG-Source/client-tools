@@ -981,7 +981,19 @@ float ClientWaypointObject::alter (float time)
 			}
 			else
 			{
-				m_worldObject->setParentCell(cellProperty);
+				if (!Game::isSpace() && Game::getPlayerContainingShip())
+				{
+					CellProperty * const currentWorldObjectCell = m_worldObject->getParentCell() ? m_worldObject->getParentCell() : CellProperty::getWorldCellProperty();
+					if (!currentWorldObjectCell->isWorldCell())
+					{
+						removeWorldObject();
+						addWorldObject();
+					}
+					else
+						m_worldObject->setParentCell(CellProperty::getWorldCellProperty());
+				}
+				else
+					m_worldObject->setParentCell(cellProperty);
 			}
 		}
 
@@ -1202,6 +1214,13 @@ void ClientWaypointObject::setSingleWaypointMode(bool enable, ClientObject * sel
 Vector const & ClientWaypointObject::getRelativeWaypointPosition() const
 {
 	return m_worldObject ? m_worldObject->m_relativeWaypointPosition : m_relativeWaypointPosition;
+}
+
+//-----------------------------------------------------------------------
+
+Vector const & ClientWaypointObject::getLogicalRelativeWaypointPosition() const
+{
+	return m_relativeWaypointPosition;
 }
 
 //-----------------------------------------------------------------------

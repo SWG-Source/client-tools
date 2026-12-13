@@ -96,6 +96,7 @@ public:
 	void setDebugInformation(std::string const & debugInfo);
 
 	UIScalar getRenderHeight() const;
+	UIPoint getOverheadAnchorOffset() const;
 
 	bool isStatusBarVisibleAndOverlapping(SwgCuiStatusGround const * const otherStatus) const;
 

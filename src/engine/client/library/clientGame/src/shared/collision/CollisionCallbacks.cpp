@@ -16,9 +16,13 @@
 #include "clientGame/ClientEffectTemplate.h"
 #include "clientGame/ClientEffectTemplateList.h"
 #include "clientGame/ClientObject.h"
+#include "clientGame/ClientWorld.h"
 #include "clientGame/Game.h"
 #include "clientGame/ShipController.h"
 #include "clientGame/ShipObject.h"
+#include "sharedCollision/CollideParameters.h"
+#include "sharedCollision/CollisionInfo.h"
+#include "sharedCollision/CollisionProperty.h"
 #include "sharedDebug/DebugFlags.h"
 #include "sharedDebug/InstallTimer.h"
 #include "sharedFoundation/CrcLowerString.h"
@@ -44,8 +48,13 @@ namespace CollisionCallbacksNamespace
 	void onNoHit(Object * const object);
 	bool onHitDoVisualsOnly(Object * const object, Object * const wasHitByThisObject);
 	bool onHitDoCollisionWith(Object * const object, Object * const wasHitByThisObject);
+	bool onHitDoCollisionWithStructure(Object * const object, Object * const wasHitByThisObject);
 	bool onHitDoCollisionWithPOBShipElseDoVisualsOnly(Object * const object, Object * const wasHitByThisObject);
 	bool onDoCollisionWithTerrain(Object * const object);
+	bool intersectAndReflectWithAppearance(Object * const object, Object * const wasHitByThisObject, CollisionCallbackManager::Result & result);
+	bool intersectAndReflectWithNearbyStructure(Object * const object, CollisionCallbackManager::Result & result);
+	bool isStructureType(int gameObjectType);
+	bool respondToCollision(Object * const object, CollisionCallbackManager::Result const & result, bool reportAtmosphericImpact);
 }
 
 using namespace CollisionCallbacksNamespace;
@@ -68,6 +77,16 @@ void CollisionCallbacks::install()
 	int const asteroid = static_cast<int>(SharedObjectTemplate::GOT_misc_asteroid);
 	int const miningAsteroidStatic = static_cast<int>(SharedObjectTemplate::GOT_ship_mining_asteroid_static);
 	int const miningAsteroidDynamic = static_cast<int>(SharedObjectTemplate::GOT_ship_mining_asteroid_dynamic);
+	int const building = static_cast<int>(SharedObjectTemplate::GOT_building);
+	int const buildingMunicipal = static_cast<int>(SharedObjectTemplate::GOT_building_municipal);
+	int const buildingPlayer = static_cast<int>(SharedObjectTemplate::GOT_building_player);
+	int const buildingFactional = static_cast<int>(SharedObjectTemplate::GOT_building_factional);
+	int const installation = static_cast<int>(SharedObjectTemplate::GOT_installation);
+	int const installationFactory = static_cast<int>(SharedObjectTemplate::GOT_installation_factory);
+	int const installationGenerator = static_cast<int>(SharedObjectTemplate::GOT_installation_generator);
+	int const installationHarvester = static_cast<int>(SharedObjectTemplate::GOT_installation_harvester);
+	int const installationTurret = static_cast<int>(SharedObjectTemplate::GOT_installation_turret);
+	int const installationMinefield = static_cast<int>(SharedObjectTemplate::GOT_installation_minefield);
 
 	CollisionCallbackManager::registerNoHitFunction(CollisionCallbacksNamespace::onNoHit, shipFighter);
 
@@ -78,8 +97,18 @@ void CollisionCallbacks::install()
 	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, asteroid);
 	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, miningAsteroidStatic);
 	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWith, shipFighter, miningAsteroidDynamic);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWithStructure, shipFighter, building);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWithStructure, shipFighter, buildingMunicipal);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWithStructure, shipFighter, buildingPlayer);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWithStructure, shipFighter, buildingFactional);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWithStructure, shipFighter, installation);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWithStructure, shipFighter, installationFactory);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWithStructure, shipFighter, installationGenerator);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWithStructure, shipFighter, installationHarvester);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWithStructure, shipFighter, installationTurret);
+	CollisionCallbackManager::registerOnHitFunction(CollisionCallbacksNamespace::onHitDoCollisionWithStructure, shipFighter, installationMinefield);
 
-//CollisionCallbackManager::registerDoCollisionWithTerrainFunction(CollisionCallbacksNamespace::onDoCollisionWithTerrain);
+	CollisionCallbackManager::registerDoCollisionWithTerrainFunction(CollisionCallbacksNamespace::onDoCollisionWithTerrain);
 
 	{
 		CrcLowerString const name("clienteffect/space_collision.cef");
@@ -155,6 +184,17 @@ void CollisionCallbacksNamespace::onNoHit(Object * const object)
 
 	if (Game::getConstPlayerPilotedShip() == shipObject)
 	{
+		// A player structure can have useful polygon geometry without a root
+		// collision extent large enough to enter CollisionWorld's broad phase.
+		// When the normal sweep found nothing, use the same world appearance
+		// query used by projectiles and accept only registered structure types.
+		CollisionCallbackManager::Result result;
+		if (!Game::isSpace() && intersectAndReflectWithNearbyStructure(object, result))
+		{
+			IGNORE_RETURN(respondToCollision(object, result, true));
+			return;
+		}
+
 		ms_isPlayingClientEffect = false;
 	}
 }
@@ -206,32 +246,189 @@ bool CollisionCallbacksNamespace::onHitDoCollisionWith(Object * const object, Ob
 	DEBUG_FATAL (!object, ("CollisionCallbacksNamespace::onHitDoCollisionWith: Object == NULL"));
 	DEBUG_FATAL (!wasHitByThisObject, ("CollisionCallbacksNamespace::onHitDoCollisionWith: wasHitByThisObject == NULL"));
 
-	ShipObject * shipObject = safe_cast<ShipObject *>(object);
-	DEBUG_FATAL (!shipObject, ("CollisionCallbacksNamespace::onHitDoCollisionWith: shipObject == NULL"));
+	CollisionCallbackManager::Result result;
+	if (CollisionCallbackManager::intersectAndReflect(object, wasHitByThisObject, result))
+	{
+		return respondToCollision(object, result, false);
+	}
+	return false;
+}
 
-	if (Game::getConstPlayerPilotedShip() != shipObject)
+// ----------------------------------------------------------------------
+
+bool CollisionCallbacksNamespace::onHitDoCollisionWithStructure(Object * const object, Object * const wasHitByThisObject)
+{
+	if (ms_ignoreCollision)
 	{
 		return false;
 	}
 
+	DEBUG_FATAL (!object, ("CollisionCallbacksNamespace::onHitDoCollisionWithStructure: object == NULL"));
+	DEBUG_FATAL (!wasHitByThisObject, ("CollisionCallbacksNamespace::onHitDoCollisionWithStructure: wasHitByThisObject == NULL"));
+
 	CollisionCallbackManager::Result result;
 	if (CollisionCallbackManager::intersectAndReflect(object, wasHitByThisObject, result))
 	{
-		ShipController * const shipController = safe_cast<ShipController *>(shipObject->getController());
-		NOT_NULL(shipController);
+		return respondToCollision(object, result, true);
+	}
 
-		shipController->respondToCollision(result.m_deltaToMoveBack_p, result.m_newReflection_p, result.m_normalOfSurface_p);
+	// Player structures and installations can expose their useful collision
+	// geometry through their appearance or child objects instead of through the
+	// root CollisionProperty extent. Ship projectiles already use this path.
+	// Restrict the fallback to ground scenes so normal space collision remains
+	// unchanged.
+	if (!Game::isSpace() && intersectAndReflectWithAppearance(object, wasHitByThisObject, result))
+	{
+		return respondToCollision(object, result, true);
+	}
 
-		if (!ms_isPlayingClientEffect && ms_shipObjectClientEffectTemplate)
-		{
-			ClientEffect * const clientEffect = ms_shipObjectClientEffectTemplate->createClientEffect(CellProperty::getWorldCellProperty(), result.m_pointOfCollision_p, Vector::unitY);
-			clientEffect->execute();
-			delete clientEffect;
-		}
-		ms_isPlayingClientEffect = true;
+	return false;
+}
+
+// ----------------------------------------------------------------------
+
+bool CollisionCallbacksNamespace::intersectAndReflectWithAppearance(Object * const object, Object * const wasHitByThisObject, CollisionCallbackManager::Result & result)
+{
+	ShipObject * const shipObject = dynamic_cast<ShipObject *>(object);
+	if (!shipObject || Game::getConstPlayerPilotedShip() != shipObject)
+	{
+		return false;
+	}
+
+	CollisionProperty const * const collisionProperty = object->getCollisionProperty();
+	if (!collisionProperty)
+	{
+		return false;
+	}
+
+	Capsule const queryCapsule_w(collisionProperty->getQueryCapsule_w());
+	float const radius = queryCapsule_w.getRadius();
+	Vector const deltaTraveled_w(queryCapsule_w.getDelta());
+	Vector direction_w(deltaTraveled_w);
+	if (!direction_w.normalize())
+	{
+		return false;
+	}
+
+	Vector const begin_w(queryCapsule_w.getPointA());
+	Vector const end_w(queryCapsule_w.getPointB() + direction_w * radius);
+	uint16 const collisionFlags = ClientWorld::CF_tangible |
+		ClientWorld::CF_tangibleNotTargetable |
+		ClientWorld::CF_childObjects |
+		ClientWorld::CF_disablePortalCrossing;
+
+	CollideParameters collideParameters;
+	collideParameters.setQuality(CollideParameters::Q_medium);
+
+	CollisionInfo collisionInfo;
+	if (!ClientWorld::collideObject(wasHitByThisObject, begin_w, end_w, collideParameters, collisionInfo, collisionFlags, object))
+	{
+		return false;
+	}
+
+	result.m_pointOfCollision_p = collisionInfo.getPoint();
+	result.m_normalOfSurface_p = collisionInfo.getNormal();
+	result.m_deltaToMoveBack_p = result.m_pointOfCollision_p - end_w;
+	result.m_newReflection_p = result.m_normalOfSurface_p.reflectIncoming(direction_w);
+	return true;
+}
+
+// ----------------------------------------------------------------------
+
+bool CollisionCallbacksNamespace::isStructureType(int const gameObjectType)
+{
+	switch (gameObjectType)
+	{
+	case SharedObjectTemplate::GOT_building:
+	case SharedObjectTemplate::GOT_building_municipal:
+	case SharedObjectTemplate::GOT_building_player:
+	case SharedObjectTemplate::GOT_building_factional:
+	case SharedObjectTemplate::GOT_installation:
+	case SharedObjectTemplate::GOT_installation_factory:
+	case SharedObjectTemplate::GOT_installation_generator:
+	case SharedObjectTemplate::GOT_installation_harvester:
+	case SharedObjectTemplate::GOT_installation_turret:
+	case SharedObjectTemplate::GOT_installation_minefield:
+		return true;
+	default:
+		return false;
+	}
+}
+
+// ----------------------------------------------------------------------
+
+bool CollisionCallbacksNamespace::intersectAndReflectWithNearbyStructure(Object * const object, CollisionCallbackManager::Result & result)
+{
+	ShipObject * const shipObject = dynamic_cast<ShipObject *>(object);
+	if (!shipObject || Game::getConstPlayerPilotedShip() != shipObject)
+		return false;
+
+	CollisionProperty const * const collisionProperty = object->getCollisionProperty();
+	if (!collisionProperty)
+		return false;
+
+	Capsule const queryCapsule_w(collisionProperty->getQueryCapsule_w());
+	float const radius = queryCapsule_w.getRadius();
+	Vector const deltaTraveled_w(queryCapsule_w.getDelta());
+	Vector direction_w(deltaTraveled_w);
+	if (!direction_w.normalize())
+		return false;
+
+	Vector const begin_w(queryCapsule_w.getPointA());
+	Vector const end_w(queryCapsule_w.getPointB() + direction_w * radius);
+	uint16 const collisionFlags = ClientWorld::CF_tangible |
+		ClientWorld::CF_tangibleNotTargetable |
+		ClientWorld::CF_childObjects |
+		ClientWorld::CF_disablePortalCrossing;
+
+	CollideParameters collideParameters;
+	collideParameters.setQuality(CollideParameters::Q_medium);
+
+	ClientWorld::CollisionInfoVector collisionInfoVector;
+	if (!ClientWorld::collide(CellProperty::getWorldCellProperty(), begin_w, end_w, collideParameters, collisionInfoVector, collisionFlags, object))
+		return false;
+
+	for (ClientWorld::CollisionInfoVector::const_iterator i = collisionInfoVector.begin(); i != collisionInfoVector.end(); ++i)
+	{
+		Object const * const collidedObject = i->getObject();
+		Object const * const rootObject = collidedObject ? collidedObject->getRootParent() : 0;
+		ClientObject const * const clientObject = rootObject ? rootObject->asClientObject() : 0;
+		if (!clientObject || !isStructureType(clientObject->getGameObjectType()))
+			continue;
+
+		result.m_pointOfCollision_p = i->getPoint();
+		result.m_normalOfSurface_p = i->getNormal();
+		result.m_deltaToMoveBack_p = result.m_pointOfCollision_p - end_w;
+		result.m_newReflection_p = result.m_normalOfSurface_p.reflectIncoming(direction_w);
 		return true;
 	}
+
 	return false;
+}
+
+// ----------------------------------------------------------------------
+
+bool CollisionCallbacksNamespace::respondToCollision(Object * const object, CollisionCallbackManager::Result const & result, bool const reportAtmosphericImpact)
+{
+	ShipObject * const shipObject = dynamic_cast<ShipObject *>(object);
+	if (!shipObject || Game::getConstPlayerPilotedShip() != shipObject)
+	{
+		return false;
+	}
+
+	ShipController * const shipController = safe_cast<ShipController *>(shipObject->getController());
+	NOT_NULL(shipController);
+
+	shipController->respondToCollision(result.m_deltaToMoveBack_p, result.m_newReflection_p, result.m_normalOfSurface_p, reportAtmosphericImpact);
+
+	if (!ms_isPlayingClientEffect && ms_shipObjectClientEffectTemplate)
+	{
+		ClientEffect * const clientEffect = ms_shipObjectClientEffectTemplate->createClientEffect(CellProperty::getWorldCellProperty(), result.m_pointOfCollision_p, Vector::unitY);
+		clientEffect->execute();
+		delete clientEffect;
+	}
+	ms_isPlayingClientEffect = true;
+	return true;
 }
 
 // ----------------------------------------------------------------------
@@ -250,7 +447,9 @@ bool CollisionCallbacksNamespace::onHitDoCollisionWithPOBShipElseDoVisualsOnly(O
 
 bool CollisionCallbacksNamespace::onDoCollisionWithTerrain(Object * const object)
 {
-	if (ms_ignoreCollision)
+	// Atmospheric ships use the space flight controller in a ground scene.
+	// Keep the dormant terrain response out of normal space flight.
+	if (ms_ignoreCollision || Game::isSpace())
 	{
 		return false;
 	}
@@ -271,7 +470,7 @@ bool CollisionCallbacksNamespace::onDoCollisionWithTerrain(Object * const object
 		ShipController * const shipController = safe_cast<ShipController *>(shipObject->getController());
 		NOT_NULL(shipController);
 
-		shipController->respondToCollision(result.m_deltaToMoveBack_p, result.m_newReflection_p, result.m_normalOfSurface_p);
+		shipController->respondToCollision(result.m_deltaToMoveBack_p, result.m_newReflection_p, result.m_normalOfSurface_p, true);
 
 		if (!ms_isPlayingClientEffect && ms_shipObjectClientEffectTemplate)
 		{

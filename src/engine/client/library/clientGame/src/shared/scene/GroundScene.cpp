@@ -223,6 +223,15 @@ namespace GroundSceneNamespace
 	bool ms_noDraw = false;
 	bool ms_useBuildoutClip = true;
 
+	Object const * getStreamingReferenceObject(Object const * const player)
+	{
+		ShipObject const * const ship = Game::getConstPlayerPilotedShip();
+		if (!Game::isSpace() && ship && ship->isInWorld())
+			return ship;
+
+		return player;
+	}
+
 #if PRODUCTION == 0
 	bool             ms_logReceivedMessages;
 	IntMap           ms_receivedMessageMap;
@@ -1934,9 +1943,10 @@ void GroundScene::update(float elapsedTime)
 	}
 	else
 	{
-		Vector const playerPosition = getPlayer()->getPosition_w();
-		snprintf(ms_playerPosition, sizeof(ms_playerPosition), "Player: %5.2f %5.2f %5.2f\n", playerPosition.x, playerPosition.y, playerPosition.z);
-		WorldSnapshot::update(getPlayer()->getParentCell(), playerPosition);
+		Object const * const referenceObject = getStreamingReferenceObject(getPlayer());
+		Vector const referencePosition = referenceObject->getPosition_w();
+		snprintf(ms_playerPosition, sizeof(ms_playerPosition), "Player: %5.2f %5.2f %5.2f\n", referencePosition.x, referencePosition.y, referencePosition.z);
+		WorldSnapshot::update(referenceObject->getParentCell(), referencePosition);
 	}
 
 	//-- Handle destruction of any queued objects
@@ -1967,7 +1977,7 @@ void GroundScene::update(float elapsedTime)
 
 	if (ms_useBuildoutClip || FileManifest::shouldUpdateManifest())
 	{
-		Vector const & playerPos_w = getPlayer()->getPosition_w();
+		Vector const & playerPos_w = getStreamingReferenceObject(getPlayer())->getPosition_w();
 		BuildoutArea const * buildoutArea = NULL;		
 		buildoutArea = SharedBuildoutAreaManager::findBuildoutAreaAtPosition(playerPos_w.x, playerPos_w.z, false);
 
@@ -2055,7 +2065,8 @@ void GroundScene::updateLoading()
 	
 	if ((!Game::isClient() || (!ms_loadingScreenRender && finishedLoading)) && !m_sentSceneChannel)
 	{
-		WorldSnapshot::update(getPlayer()->getCellProperty(), getPlayer()->getPosition_w());
+		Object const * const referenceObject = getStreamingReferenceObject(getPlayer());
+		WorldSnapshot::update(referenceObject->getCellProperty(), referenceObject->getPosition_w());
 		GameNetwork::setSceneChannel();
 		m_sentSceneChannel = true;
 		

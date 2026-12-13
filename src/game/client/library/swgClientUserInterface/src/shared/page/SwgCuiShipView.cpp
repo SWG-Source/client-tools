@@ -38,6 +38,7 @@
 namespace SwgCuiShipViewNamespace
 {
 	NetworkId m_terminal;
+	bool m_atmosphericLaunch = false;
 	float m_timer = 0.0f;
 
 	float const cms_maxRangeFromTerminal = 16.0f;
@@ -305,14 +306,22 @@ void SwgCuiShipView::setTerminal(NetworkId const & nid)
 	ClientObject const * const co = o ? o->asClientObject() : NULL;
 	if(co && (co->getGameObjectType() == SharedObjectTemplate::GOT_terminal_space))
 	{
+		m_atmosphericLaunch = false;
 		m_terminal = nid;
 		setAssociatedObjectId(m_terminal);
 		setMaxRangeFromObject(cms_maxRangeFromTerminal);
 
 		DEBUG_REPORT_LOG_PRINT(true, ("SwgCuiShipView - terminal is [%s].\n", m_terminal.getValueString().c_str()));
 	}
+	else if (co && (co->getGameObjectType() == SharedObjectTemplate::GOT_data_ship_control_device))
+	{
+		m_atmosphericLaunch = true;
+		m_terminal = nid;
+		DEBUG_REPORT_LOG_PRINT(true, ("SwgCuiShipView - atmospheric ship control device is [%s].\n", nid.getValueString().c_str()));
+	}
 	else
 	{
+		m_atmosphericLaunch = false;
 		DEBUG_REPORT_LOG_PRINT(true, ("SwgCuiShipView - BAD terminal [%s].\n", nid.getValueString().c_str()));
 	}
 }
@@ -338,6 +347,8 @@ void SwgCuiShipView::populateUi()
 	setupViewer();
 	populateUiText();
 	populateGroupButton();
+	if (m_travelButton)
+		m_travelButton->SetEnabled(!m_atmosphericLaunch);
 }
 
 //----------------------------------------------------------------------

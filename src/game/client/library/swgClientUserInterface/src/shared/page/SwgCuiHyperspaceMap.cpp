@@ -325,7 +325,8 @@ void SwgCuiHyperspaceMap::OnButtonPressed (UIWidget* const context)
 	{
 		if(!m_selectedHyperspacePoint.empty())
 		{
-			IGNORE_RETURN(ClientCommandQueue::enqueueCommand("hyperspace", NetworkId::cms_invalid, Unicode::narrowToWide(m_selectedHyperspacePoint)));
+			char const * const commandName = Game::isSpace() ? "hyperspace" : "enterSpace";
+			IGNORE_RETURN(ClientCommandQueue::enqueueCommand(commandName, NetworkId::cms_invalid, Unicode::narrowToWide(m_selectedHyperspacePoint)));
 
 			closeThroughWorkspace();
 		}

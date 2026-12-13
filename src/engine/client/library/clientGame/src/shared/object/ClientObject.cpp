@@ -561,6 +561,11 @@ float ClientObject::alter(float time)
 
 void ClientObject::applyBaselines(const BaselinesMessage & source)
 {
+	// An initialized object can receive a fresh set of baselines when its
+	// authority moves between GameServers.  Keep baseline-aware callbacks from
+	// treating the unpacked state as a collection of new deltas.
+	bool const wasSettingBaselines = isSettingBaselines();
+	setBeginBaselines(true);
 
 	Archive::ReadIterator ri = source.getPackage().begin();
 	switch(source.getPackageId())
@@ -592,6 +597,8 @@ void ClientObject::applyBaselines(const BaselinesMessage & source)
 			DEBUG_FATAL(true, ("UNKNOWN PACKAGE TYPE\n"));
 			break;
 	}
+
+	setBeginBaselines(wasSettingBaselines);
 }
 
 //-----------------------------------------------------------------------

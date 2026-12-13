@@ -12,6 +12,8 @@
 
 #include "clientGame/ClientWorld.h"
 #include "clientGame/ClientObject.h"
+#include "clientGame/ClientShipTargeting.h"
+#include "clientGame/CreatureObject.h"
 #include "clientGame/Game.h"
 #include "clientGame/GroundScene.h"
 #include "clientGame/GroupObject.h"
@@ -35,6 +37,7 @@
 #include "sharedMath/Vector2d.h"
 #include "sharedUtility/CurrentUserOptionManager.h"
 
+#include <algorithm>
 #include <vector>
 
 // ======================================================================
@@ -87,7 +90,7 @@ namespace SpaceTargetBracketOverlayNamespace
 	void remove();
 	void createTargetBrackets(Camera const * camera, IndicatorList & indicatorList);
 	void createTargetBrackets(Camera const * camera, Object const * object, IndicatorList & indicatorList);
-	void createTargetBrackets(Camera const * camera, Vector const & position_w, float radius, uint32 color, bool selected, bool communication, std::vector<Indicator> & indicatorList);
+	void createTargetBrackets(Camera const * camera, Vector const & position_w, float radius, uint32 color, bool selected, bool communication, std::vector<Indicator> & indicatorList, float minimumScreenRadius = 10.f);
 	uint32 computeColor(ShipObject const * targetShipObject);
 	void renderOffScreenIndicator(Rectangle2d const & screenRect, Vector2d const & start, Vector2d end, uint32 color, float edgeOffset);
 }
@@ -711,13 +714,20 @@ void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * con
 					}
 				}
 			}
+			else if (ClientShipTargeting::isAtmosphericGroundTarget(clientObject) && NON_NULL(Game::getPlayerCreature())->getLookAtTarget() == clientObject->getNetworkId())
+			{
+				AxialBox const tangibleExtent = object->getAppearance()->getTangibleExtent();
+				Vector const position_w = tangibleExtent.isEmpty() ? object->getPosition_w() : object->rotateTranslate_o2w(tangibleExtent.getCenter());
+				float const radius = tangibleExtent.isEmpty() ? 0.5f : std::max(0.5f, (tangibleExtent.getWidth() + tangibleExtent.getDepth() + tangibleExtent.getHeight()) / 6.f);
+				createTargetBrackets(camera, position_w, radius, cms_red, true, false, indicatorList, 24.f);
+			}
 		}
 	}
 }
 
 // ----------------------------------------------------------------------
 
-void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * const camera, Vector const & position_w, float const radius, uint32 const color, bool const selected, bool const communication, std::vector<Indicator> & indicatorList) 
+void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * const camera, Vector const & position_w, float const radius, uint32 const color, bool const selected, bool const communication, std::vector<Indicator> & indicatorList, float const minimumScreenRadius)
 {
 	Vector const position_c = camera->rotateTranslate_w2o(position_w);
 	if (position_c.z > camera->getNearPlane())
@@ -728,7 +738,7 @@ void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * con
 			if (camera->computeRadiusInScreenSpace(position_c, radius, indicator.m_radius))
 			{
 				indicator.m_selected = selected;
-				indicator.m_radius = clamp(10.f, indicator.m_radius, 100.f) + (communication ? 5.f : 0.f);
+				indicator.m_radius = clamp(minimumScreenRadius, indicator.m_radius, 100.f) + (communication ? 5.f : 0.f);
 				indicator.m_color = color;
 				indicatorList.push_back(indicator);
 			}

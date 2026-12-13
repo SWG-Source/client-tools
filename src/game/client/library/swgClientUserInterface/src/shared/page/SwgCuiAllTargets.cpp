@@ -30,6 +30,8 @@
 #include "clientUserInterface/CuiUtils.h"
 #include "sharedCollision/BoxExtent.h"
 #include "sharedFoundation/Crc.h"
+#include "sharedFoundation/ConfigFile.h"
+#include "sharedDebug/Report.h"
 #include "sharedFoundation/Timer.h"
 #include "sharedGame/Command.h"
 #include "sharedGame/CommandChecks.h"
@@ -480,13 +482,40 @@ void SwgCuiAllTargets::update(const Camera & camera)
 					statusPage.PackIfDirty();
 					statusPage.WrapChildren();
 
-					if (m_sceneType == Game::ST_space) 
-						parentHeadPt -= screenCenterOffset;
-
-					parentHeadPt.x -= (statusPage.GetWidth() / 2);
-					parentHeadPt.y -= static_cast<UIScalar>((static_cast<float>(status->getRenderHeight()) * cameraScale));
+					if (!Game::isSpace() && Game::getPlayerContainingShip() != NULL)
+					{
+						// Convert the projected head into this page's actual parent space.
+						// Hidden template children can inflate the page to screen size.
+						UIPoint const parentOrigin = statusPage.GetWorldLocation() - statusPage.GetLocation();
+						parentHeadPt -= parentOrigin + status->getOverheadAnchorOffset();
+						parentHeadPt.y -= 6; // small screen-space gap above the head
+					}
+					else
+					{
+						if (m_sceneType == Game::ST_space)
+							parentHeadPt -= screenCenterOffset;
+						parentHeadPt.x -= (statusPage.GetWidth() / 2);
+						parentHeadPt.y -= static_cast<UIScalar>((static_cast<float>(status->getRenderHeight()) * cameraScale));
+					}
 
 					statusPage.SetLocation(parentHeadPt);
+					if (Game::getPlayerContainingShip() && tangibleId == lookAtTarget &&
+						tangible->hasCondition(TangibleObject::C_atmosphericTargetPractice) &&
+						ConfigFile::getKeyBool("ClientGame", "atmosphericRatDiagnostics", false))
+					{
+						static float nextDiagnostic = 0.f;
+						if (Game::getElapsedTime() >= nextDiagnostic)
+						{
+							nextDiagnostic = Game::getElapsedTime() + 1.f;
+							UIPoint rawHead;
+							CuiObjectTextManager::getObjectHeadPoint(*tangible, camera, 0.f, rawHead);
+							UIPoint const world = statusPage.GetWorldLocation();
+							UIPoint const anchor = world + status->getOverheadAnchorOffset();
+							REPORT_LOG(true, ("RAT_DIAG_LABEL target=%s projectedHead=(%ld,%ld) local=(%ld,%ld) world=(%ld,%ld) size=(%ld,%ld) offset=(%ld,%ld) contentAnchor=(%ld,%ld)\n",
+								tangible->getNetworkId().getValueString().c_str(),rawHead.x,rawHead.y,parentHeadPt.x,parentHeadPt.y,world.x,world.y,
+								statusPage.GetWidth(),statusPage.GetHeight(),screenCenterOffset.x,screenCenterOffset.y,anchor.x,anchor.y));
+						}
+					}
 
 					if ((tangibleId != lookAtTarget) && (tangibleId != intendedTarget) && (tangibleId != assistId) && (selectedId != tangibleId) && (playerDistance > statusRange) && !drawNetworkIds) 
 					{
@@ -519,7 +548,7 @@ void SwgCuiAllTargets::update(const Camera & camera)
 					
 					status->showDebugInformation(drawNetworkIds > 0);
 					
-					if (drawNetworkIds && tangible) 
+					if (drawNetworkIds && tangible)
 					{
 						static char buffer[128];
 						int64 const value = tangible->getNetworkId().getValue();
@@ -687,7 +716,9 @@ void SwgCuiAllTargets::update(const Camera & camera)
 				}
 
 				const Appearance * const app = waypoint_world->getAppearance ();
-				const Vector & waypointPos_w = waypoint->getWorldWaypointLocation_w();
+				const Vector waypointPos_w = Game::isHudSceneTypeSpace()
+					? waypoint->getWorldWaypointLocation_w()
+					: waypoint->getLogicalRelativeWaypointPosition();
 				Vector targetPos_camera (camera.rotateTranslate_w2o (waypointPos_w));
 				bool isVisible=isWaypointVisible(targetPos_camera, camera, app);
 

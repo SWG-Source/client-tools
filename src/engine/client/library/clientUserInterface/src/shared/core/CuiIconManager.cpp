@@ -592,6 +592,8 @@ std::string CuiIconManager::findIconPath (const CuiDragInfo & info)
 			}
 
 			const Command & commandTableCmd = CommandTable::getCommand (Crc::normalizeAndCalculate (cmdCopy.c_str ()));
+			if (!_stricmp(cmdCopy.c_str(), "fireAtmosphericMissile"))
+				return "/styles.collection.icon.slot.weapon_book.weapons_heavy.col_rare_heavy_01.ak_prime_rocket_01";
 			if (!commandTableCmd.isNull ())			
 			{
 				const uint32 displayGroup = commandTableCmd.m_displayGroup;
