@@ -714,7 +714,7 @@ void SpaceTargetBracketOverlayNamespace::createTargetBrackets(Camera const * con
 					}
 				}
 			}
-			else if (ClientShipTargeting::isAtmosphericGroundPlayerTarget(clientObject) && NON_NULL(Game::getPlayerCreature())->getLookAtTarget() == clientObject->getNetworkId())
+			else if (ClientShipTargeting::isAtmosphericGroundTarget(clientObject) && NON_NULL(Game::getPlayerCreature())->getLookAtTarget() == clientObject->getNetworkId())
 			{
 				AxialBox const tangibleExtent = object->getAppearance()->getTangibleExtent();
 				Vector const position_w = tangibleExtent.isEmpty() ? object->getPosition_w() : object->rotateTranslate_o2w(tangibleExtent.getCenter());
