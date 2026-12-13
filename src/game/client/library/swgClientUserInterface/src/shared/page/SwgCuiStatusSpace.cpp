@@ -8,6 +8,7 @@
 #include "swgClientUserInterface/FirstSwgClientUserInterface.h"
 #include "swgClientUserInterface/SwgCuiStatusSpace.h"
 
+#include "clientGame/ClientShipTargeting.h"
 #include "clientGame/CreatureObject.h"
 #include "clientGame/Game.h"
 #include "clientGame/ShipObject.h"
@@ -19,6 +20,7 @@
 #include "sharedGame/SharedCreatureObjectTemplate.h"
 #include "sharedMessageDispatch/Transceiver.h"
 #include "sharedObject/NetworkIdManager.h"
+#include "swgSharedUtility/Attributes.h"
 
 #include "UIComposite.h"
 #include "UIImage.h"
@@ -26,6 +28,7 @@
 #include "UIUtils.h"
 
 #include <map>
+#include <algorithm>
 
 //======================================================================
 
@@ -33,6 +36,13 @@ namespace SwgCuiStatusSpaceNamespace
 {
 	//fixme this must be data driven
 	std::string const cs_membraneShader("shader/ui_membrane.sht");
+	StringId const cs_healthLabel("att_n", "health");
+
+	CreatureObject const * getAtmosphericGroundCreature(TangibleObject const * tangible)
+	{
+		CreatureObject const * const creature = tangible ? tangible->asCreatureObject() : NULL;
+		return creature && !creature->isDead() && ClientShipTargeting::isAtmosphericGroundTarget(creature) ? creature : NULL;
+	}
 
 	void textClear(UIText * const widget)
 	{
@@ -228,6 +238,13 @@ void SwgCuiStatusSpace::update(float deltaTimeSecs)
 	ClientObject const * const clientObj = obj ? obj->asClientObject() : 0;
 	TangibleObject const * const tangObj = clientObj ? clientObj->asTangibleObject() : 0;
 	ShipObject const * const ship = tangObj ? (tangObj->asShipObject() ? tangObj->asShipObject() : ShipObject::getContainingShip(*tangObj)) : 0;
+	CreatureObject const * const groundTarget = ship ? NULL : getAtmosphericGroundCreature(tangObj);
+	if (groundTarget)
+	{
+		getPage().SetVisible(true);
+		updateAtmosphericGroundTarget(*groundTarget);
+		return;
+	}
 	getPage().SetVisible(ship != 0);
 	if (!ship)
 	{
@@ -251,6 +268,41 @@ void SwgCuiStatusSpace::update(float deltaTimeSecs)
 		if (m_iconDifficulty)
 			m_iconDifficulty->SetVisible(false);
 	}
+}
+
+//----------------------------------------------------------------------
+
+void SwgCuiStatusSpace::updateAtmosphericGroundTarget(CreatureObject const & target)
+{
+	ShipObject const * const playerShip = Game::getPlayerContainingShip();
+	if (!playerShip)
+		return;
+
+	char buffer[64];
+	snprintf(buffer, sizeof(buffer), "(%.0fm) ", target.getPosition_w().magnitudeBetween(playerShip->getPosition_w()));
+	setTargetName(Unicode::narrowToWide(buffer) + target.getLocalizedName());
+
+	if (m_textType)
+	{
+		int const health = std::max(0, static_cast<int>(target.getAttribute(Attributes::Health)));
+		int const maximumHealth = target.getCurrentMaxAttribute(Attributes::Health);
+		if (maximumHealth > 0)
+		{
+			snprintf(buffer, sizeof(buffer), ": %d / %d", health, maximumHealth);
+			Unicode::String const text = cs_healthLabel.localize() + Unicode::narrowToWide(buffer);
+			if (text != m_textType->GetLocalText())
+				m_textType->SetLocalText(text);
+		}
+		else
+			m_textType->Clear();
+	}
+	widgetSetVisible(m_iconDifficulty, false);
+	widgetSetVisible(m_shieldsPercent, false);
+	widgetSetVisible(m_armorPercent, false);
+	widgetSetVisible(m_systemPercent, false);
+	widgetSetVisible(m_chassisPercent, false);
+	widgetSetVisible(m_textComponent, false);
+	updateButtonBar(NULL);
 }
 
 //----------------------------------------------------------------------
@@ -340,11 +392,13 @@ void SwgCuiStatusSpace::setTarget(TangibleObject * tangible)
 {
 	ClientObject const * const clienTarget = tangible ? tangible->asClientObject() : 0;
 	ShipObject const * const targetShip = clienTarget ? (clienTarget->asShipObject() ? clienTarget->asShipObject() : ShipObject::getContainingShip(*clienTarget)) : 0;
-	getPage().SetVisible(targetShip != 0);
-	set3DObject(targetShip ? tangible : NULL);
+	bool const showTarget = targetShip || getAtmosphericGroundCreature(tangible);
+	getPage().SetVisible(showTarget);
+	set3DObject(showTarget ? tangible : NULL);
 	if (clienTarget)
 	{	
 		m_objectId = clienTarget->getNetworkId();
+		m_lastNameUpdateSecs = -1.0f;
 
 		// Set target to be the target ship or the containing ship.
 		setShipTarget(targetShip);
