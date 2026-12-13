@@ -2608,6 +2608,24 @@ void SwgCuiStatusGround::hideEliteStatus()
 
 //----------------------------------------------------------------------
 
+// Anchor the visible information, never the oversized outer template page.
+// The name supplies horizontal alignment; visible name/range/debug/HAM content
+// supplies the bottom edge, leaving the complete label above the projected head.
+UIPoint SwgCuiStatusGround::getOverheadAnchorOffset() const
+{
+	UIPoint const root = getPage().GetWorldLocation();
+	UIRect const name = m_textName ? m_textName->GetWorldRect() : getPage().GetWorldRect();
+	UIPoint anchor((name.left + name.right) / 2, name.bottom);
+	UIWidget const * const content[] = { m_textName, m_textDistance, m_textDebug, m_hamBarParent };
+	for (unsigned i = 0; i < sizeof(content) / sizeof(content[0]); ++i)
+	{
+		UIWidget const * const widget = content[i];
+		if (widget && widget->WillDraw())
+			anchor.y = std::max(anchor.y, widget->GetWorldRect().bottom);
+	}
+	return anchor - root;
+}
+
 UIScalar SwgCuiStatusGround::getRenderHeight() const
 {
 	UIScalar height = getPage().GetHeight();

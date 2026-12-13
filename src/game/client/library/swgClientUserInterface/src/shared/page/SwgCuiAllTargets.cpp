@@ -482,12 +482,21 @@ void SwgCuiAllTargets::update(const Camera & camera)
 					statusPage.PackIfDirty();
 					statusPage.WrapChildren();
 
-					// Atmospheric flight uses the space reticle inside a ground scene.
-					if (m_sceneType == Game::ST_space || Game::getPlayerContainingShip() != NULL)
-						parentHeadPt -= screenCenterOffset;
-
-					parentHeadPt.x -= (statusPage.GetWidth() / 2);
-					parentHeadPt.y -= static_cast<UIScalar>((static_cast<float>(status->getRenderHeight()) * cameraScale));
+					if (!Game::isSpace() && Game::getPlayerContainingShip() != NULL)
+					{
+						// Convert the projected head into this page's actual parent space.
+						// Hidden template children can inflate the page to screen size.
+						UIPoint const parentOrigin = statusPage.GetWorldLocation() - statusPage.GetLocation();
+						parentHeadPt -= parentOrigin + status->getOverheadAnchorOffset();
+						parentHeadPt.y -= 6; // small screen-space gap above the head
+					}
+					else
+					{
+						if (m_sceneType == Game::ST_space)
+							parentHeadPt -= screenCenterOffset;
+						parentHeadPt.x -= (statusPage.GetWidth() / 2);
+						parentHeadPt.y -= static_cast<UIScalar>((static_cast<float>(status->getRenderHeight()) * cameraScale));
+					}
 
 					statusPage.SetLocation(parentHeadPt);
 					if (Game::getPlayerContainingShip() && tangibleId == lookAtTarget &&
@@ -501,9 +510,10 @@ void SwgCuiAllTargets::update(const Camera & camera)
 							UIPoint rawHead;
 							CuiObjectTextManager::getObjectHeadPoint(*tangible, camera, 0.f, rawHead);
 							UIPoint const world = statusPage.GetWorldLocation();
-							REPORT_LOG(true, ("RAT_DIAG_LABEL target=%s projectedHead=(%ld,%ld) local=(%ld,%ld) world=(%ld,%ld) size=(%ld,%ld) offset=(%ld,%ld)\n",
+							UIPoint const anchor = world + status->getOverheadAnchorOffset();
+							REPORT_LOG(true, ("RAT_DIAG_LABEL target=%s projectedHead=(%ld,%ld) local=(%ld,%ld) world=(%ld,%ld) size=(%ld,%ld) offset=(%ld,%ld) contentAnchor=(%ld,%ld)\n",
 								tangible->getNetworkId().getValueString().c_str(),rawHead.x,rawHead.y,parentHeadPt.x,parentHeadPt.y,world.x,world.y,
-								statusPage.GetWidth(),statusPage.GetHeight(),screenCenterOffset.x,screenCenterOffset.y));
+								statusPage.GetWidth(),statusPage.GetHeight(),screenCenterOffset.x,screenCenterOffset.y,anchor.x,anchor.y));
 						}
 					}
 
