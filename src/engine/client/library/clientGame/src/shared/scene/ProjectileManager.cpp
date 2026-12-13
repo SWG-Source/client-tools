@@ -574,9 +574,6 @@ void ProjectileManager::install()
 
 namespace ProjectileManagerNamespace
 {
-	NetworkId s_ratDiagnosticTarget;
-	Transform s_ratDiagnosticShot;
-	float s_ratDiagnosticShotTime = -100.f;
 	// Use the same per-weapon hardpoints for the HUD and the network shot.
 	void getProjectileTransforms_p(ShipObject const & ship, int weaponIndex, TransformObjectList & transforms, Transform & serverTransform_p)
 	{
