@@ -44,6 +44,8 @@
 #include "sharedCollision/BoxExtent.h"
 #include "sharedCollision/CollisionProperty.h"
 #include "sharedDebug/DebugFlags.h"
+#include "sharedDebug/Report.h"
+#include "sharedFoundation/ConfigFile.h"
 #include "sharedFoundation/PointerDeleter.h"
 #include "sharedGame/SharedCreatureObjectTemplate.h"
 #include "sharedMath/Sphere.h"
@@ -63,6 +65,19 @@
 
 namespace SwgCuiAllTargetsSpaceNamespace
 {
+	bool s_ratDiagnosticValid = false;
+	Vector s_ratDiagnosticCenter;
+	Vector s_ratDiagnosticRayPoint;
+	NetworkId s_ratDiagnosticTarget;
+	float s_ratDiagnosticNextLog = 0.f;
+
+	void drawRatDiagnosticPoint(Camera const & camera, Vector const & point, int radius, VectorArgb const & color)
+	{
+		Vector screen;
+		if (camera.projectInWorldSpace(point, &screen.x, &screen.y, 0))
+			Graphics::drawCircle(static_cast<int>(screen.x), static_cast<int>(screen.y), radius, color);
+	}
+
 	float const c_damagerTimer = 3.3f;
 	float const c_damageTimerMax = 15.f;
 
@@ -291,6 +306,7 @@ void SwgCuiAllTargetsSpace::update(float const deltaTimeSecs)
 
 void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 {
+	s_ratDiagnosticValid = false;
 	bool screenCenterSet = false;
 	bool hideTargetLeadIndicator = true;
 	bool hideVirtualJoystick = true;
@@ -406,6 +422,13 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 
 				//-- Display
 				Vector const & targetPoint_w = muzzleTransform.getPosition_p() + (shotDirection * s_currentDistanceToTarget);
+				if (ratShotGeometry && ConfigFile::getKeyBool("ClientGame", "atmosphericRatDiagnostics", false))
+				{
+					s_ratDiagnosticValid = true;
+					s_ratDiagnosticCenter = newTargetLocation_w;
+					s_ratDiagnosticRayPoint = targetPoint_w;
+					s_ratDiagnosticTarget = lookAtTarget->getNetworkId();
+				}
 				Vector screenCoords;
 				UIPoint screenCenterOffset;
 				
@@ -438,6 +461,17 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 				screenCenterSet = true;					
 				
 				CuiManager::getIoWin().getScreenCenterOffset(screenCenterOffset);
+				if (s_ratDiagnosticValid && Game::getElapsedTime() >= s_ratDiagnosticNextLog)
+				{
+					s_ratDiagnosticNextLog = Game::getElapsedTime() + 1.f;
+					Vector centerScreen, rayScreen;
+					bool const centerVisible = camera.projectInWorldSpace(newTargetLocation_w, &centerScreen.x, &centerScreen.y, 0);
+					bool const rayVisible = camera.projectInWorldSpace(targetPoint_w, &rayScreen.x, &rayScreen.y, 0);
+					REPORT_LOG(true, ("RAT_DIAG_HUD target=%s center=(%.3f,%.3f,%.3f) ray=(%.3f,%.3f,%.3f) centerScreen=(%.1f,%.1f,%d) rayScreen=(%.1f,%.1f,%d) reticle=(%ld,%ld) offset=(%ld,%ld)\n",
+						s_ratDiagnosticTarget.getValueString().c_str(),newTargetLocation_w.x,newTargetLocation_w.y,newTargetLocation_w.z,
+						targetPoint_w.x,targetPoint_w.y,targetPoint_w.z,centerScreen.x,centerScreen.y,centerVisible,rayScreen.x,rayScreen.y,rayVisible,
+						centerLocation.x,centerLocation.y,screenCenterOffset.x,screenCenterOffset.y));
+				}
 				
 				if (!CuiManager::getPointerToggledOn() && !Game::isViewFirstPerson())
 				{
@@ -982,6 +1016,25 @@ void SwgCuiAllTargetsSpace::updateOnRender()
 					}
 				}
 			}
+		}
+	}
+
+	// Raw camera projection deliberately bypasses the shifted HUD page hierarchy.
+	if (s_ratDiagnosticValid && player && player->getLookAtTarget() == s_ratDiagnosticTarget &&
+		ConfigFile::getKeyBool("ClientGame", "atmosphericRatDiagnostics", false))
+	{
+		CuiLayerRenderer::flushRenderQueue();
+		Graphics::setStaticShader(ShaderTemplateList::get2dVertexColorAStaticShader());
+		drawRatDiagnosticPoint(*camera, s_ratDiagnosticCenter, 8, VectorArgb::solidYellow);
+		drawRatDiagnosticPoint(*camera, s_ratDiagnosticRayPoint, 12, VectorArgb(1.f,0.f,1.f,1.f));
+		Transform fired;
+		if (ProjectileManager::getRatDiagnosticShot(s_ratDiagnosticTarget, fired))
+		{
+			Vector const & origin = fired.getPosition_p();
+			Vector const & direction = fired.getLocalFrameK_p();
+			float const depth = (s_ratDiagnosticCenter - origin).dot(direction);
+			if (depth > 0.f)
+				drawRatDiagnosticPoint(*camera, origin + direction * depth, 16, VectorArgb(1.f,1.f,0.f,1.f));
 		}
 	}
 

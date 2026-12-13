@@ -15,6 +15,7 @@
 #include "sharedMath/Transform.h"
 
 class Object;
+class NetworkId;
 class ShipObject;
 
 // ======================================================================
@@ -24,6 +25,8 @@ class ProjectileManager
 public:
 
 	static void install();
+	// Last actual transmitted rat shot, for the temporary opt-in diagnostic overlay.
+	static bool getRatDiagnosticShot(NetworkId const & target, Transform & transform_p);
 
 	// Representative per-weapon shot: average muzzle position, first muzzle orientation.
 	static bool getProjectileTransform_p(ShipObject const & ship, int weaponIndex, Transform & transform_p);

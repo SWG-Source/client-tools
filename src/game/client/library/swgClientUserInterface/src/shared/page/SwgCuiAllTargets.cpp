@@ -30,6 +30,8 @@
 #include "clientUserInterface/CuiUtils.h"
 #include "sharedCollision/BoxExtent.h"
 #include "sharedFoundation/Crc.h"
+#include "sharedFoundation/ConfigFile.h"
+#include "sharedDebug/Report.h"
 #include "sharedFoundation/Timer.h"
 #include "sharedGame/Command.h"
 #include "sharedGame/CommandChecks.h"
@@ -488,6 +490,22 @@ void SwgCuiAllTargets::update(const Camera & camera)
 					parentHeadPt.y -= static_cast<UIScalar>((static_cast<float>(status->getRenderHeight()) * cameraScale));
 
 					statusPage.SetLocation(parentHeadPt);
+					if (Game::getPlayerContainingShip() && tangibleId == lookAtTarget &&
+						tangible->hasCondition(TangibleObject::C_atmosphericTargetPractice) &&
+						ConfigFile::getKeyBool("ClientGame", "atmosphericRatDiagnostics", false))
+					{
+						static float nextDiagnostic = 0.f;
+						if (Game::getElapsedTime() >= nextDiagnostic)
+						{
+							nextDiagnostic = Game::getElapsedTime() + 1.f;
+							UIPoint rawHead;
+							CuiObjectTextManager::getObjectHeadPoint(*tangible, camera, 0.f, rawHead);
+							UIPoint const world = statusPage.GetWorldLocation();
+							REPORT_LOG(true, ("RAT_DIAG_LABEL target=%s projectedHead=(%ld,%ld) local=(%ld,%ld) world=(%ld,%ld) size=(%ld,%ld) offset=(%ld,%ld)\n",
+								tangible->getNetworkId().getValueString().c_str(),rawHead.x,rawHead.y,parentHeadPt.x,parentHeadPt.y,world.x,world.y,
+								statusPage.GetWidth(),statusPage.GetHeight(),screenCenterOffset.x,screenCenterOffset.y));
+						}
+					}
 
 					if ((tangibleId != lookAtTarget) && (tangibleId != intendedTarget) && (tangibleId != assistId) && (selectedId != tangibleId) && (playerDistance > statusRange) && !drawNetworkIds) 
 					{

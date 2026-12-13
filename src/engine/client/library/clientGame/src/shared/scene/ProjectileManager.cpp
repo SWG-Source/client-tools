@@ -14,6 +14,10 @@
 #include "clientGame/ClientEffectTemplate.h"
 #include "clientGame/ClientEffectTemplateList.h"
 #include "clientGame/Game.h"
+#include "clientGame/ClientShipTargeting.h"
+#include "clientGame/CreatureObject.h"
+#include "sharedFoundation/ConfigFile.h"
+#include "sharedDebug/Report.h"
 #include "clientGame/GameNetwork.h"
 #include "clientGame/ProjectileBeam.h"
 #include "clientGame/ShipObject.h"
@@ -46,6 +50,9 @@
 
 namespace ProjectileManagerNamespace
 {
+	NetworkId s_ratDiagnosticTarget;
+	Transform s_ratDiagnosticShot;
+	float s_ratDiagnosticShotTime = -100.f;
 	// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 	enum ColumnData
@@ -567,6 +574,9 @@ void ProjectileManager::install()
 
 namespace ProjectileManagerNamespace
 {
+	NetworkId s_ratDiagnosticTarget;
+	Transform s_ratDiagnosticShot;
+	float s_ratDiagnosticShotTime = -100.f;
 	// Use the same per-weapon hardpoints for the HUD and the network shot.
 	void getProjectileTransforms_p(ShipObject const & ship, int weaponIndex, TransformObjectList & transforms, Transform & serverTransform_p)
 	{
@@ -606,6 +616,15 @@ bool ProjectileManager::getProjectileTransform_p(ShipObject const & ship, int we
 }
 
 // ----------------------------------------------------------------------
+
+bool ProjectileManager::getRatDiagnosticShot(NetworkId const & target, Transform & transform_p)
+{
+	if (!ConfigFile::getKeyBool("ClientGame", "atmosphericRatDiagnostics", false) ||
+		target != s_ratDiagnosticTarget || Game::getElapsedTime() - s_ratDiagnosticShotTime > 10.f)
+		return false;
+	transform_p = s_ratDiagnosticShot;
+	return true;
+}
 
 void ProjectileManager::createClientProjectile(Object * const object, int const weaponIndex, int const projectileIndex, float const speed, float const expireTime)
 {
@@ -687,6 +706,27 @@ void ProjectileManager::createClientProjectile(Object * const object, int const 
 	//-- at the orientation of the first muzzle
 	CreateProjectileMessage const createProjectileMessage(0, weaponIndex, projectileIndex, slot, serverProjectileTransform_p, GameNetwork::getServerSyncStampLong());
 	GameNetwork::send(createProjectileMessage, true);
+	Object const * const diagnosticTarget = playerCreature->getLookAtTarget().getObject();
+	if (!isMissile && !isCountermeasure && ConfigFile::getKeyBool("ClientGame", "atmosphericRatDiagnostics", false) &&
+		ClientShipTargeting::isAtmosphericGroundTarget(diagnosticTarget) &&
+		diagnosticTarget->asClientObject()->asTangibleObject()->hasCondition(TangibleObject::C_atmosphericTargetPractice))
+	{
+		s_ratDiagnosticTarget = diagnosticTarget->getNetworkId();
+		s_ratDiagnosticShot = serverProjectileTransform_p;
+		s_ratDiagnosticShotTime = Game::getElapsedTime();
+		Vector const & o = serverProjectileTransform_p.getPosition_p();
+		Vector const & d = serverProjectileTransform_p.getLocalFrameK_p();
+		REPORT_LOG(true, ("RAT_DIAG_CLIENT_FIRE ship=%s target=%s weapon=%d stamp=%u origin=(%.3f,%.3f,%.3f) direction=(%.6f,%.6f,%.6f) barrels=%u\n",
+			shipObject->getNetworkId().getValueString().c_str(), s_ratDiagnosticTarget.getValueString().c_str(), weaponIndex,
+			static_cast<unsigned>(GameNetwork::getServerSyncStampLong()), o.x,o.y,o.z,d.x,d.y,d.z,static_cast<unsigned>(transformObjectList.size())));
+		for (TransformObjectList::const_iterator it = transformObjectList.begin(); it != transformObjectList.end(); ++it)
+		{
+			Vector const & b = it->first.getPosition_p();
+			Vector const & k = it->first.getLocalFrameK_p();
+			REPORT_LOG(true, ("RAT_DIAG_CLIENT_BARREL target=%s origin=(%.3f,%.3f,%.3f) direction=(%.6f,%.6f,%.6f)\n",
+				s_ratDiagnosticTarget.getValueString().c_str(), b.x,b.y,b.z,k.x,k.y,k.z));
+		}
+	}
 }
 
 // ----------------------------------------------------------------------
