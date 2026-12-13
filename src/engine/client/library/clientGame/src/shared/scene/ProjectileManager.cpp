@@ -565,6 +565,48 @@ void ProjectileManager::install()
 
 // ----------------------------------------------------------------------
 
+namespace ProjectileManagerNamespace
+{
+	// Use the same per-weapon hardpoints for the HUD and the network shot.
+	void getProjectileTransforms_p(ShipObject const & ship, int weaponIndex, TransformObjectList & transforms, Transform & serverTransform_p)
+	{
+		int const slot = static_cast<int>(ShipChassisSlotType::SCST_weapon_0) + weaponIndex;
+		IGNORE_RETURN(ship.getShipObjectAttachments().findAttachmentHardpoints_o(slot, s_muzzleHardpointName, ship.getTransform_o2w(), transforms));
+		if (transforms.empty())
+			IGNORE_RETURN(ship.getShipObjectAttachments().findAttachmentHardpoints_o(-1, s_muzzleHardpointName, ship.getTransform_o2w(), transforms));
+
+		if (transforms.empty())
+		{
+			serverTransform_p = ship.getTransform_o2p();
+			return;
+		}
+
+		Vector position_p;
+		for (TransformObjectList::iterator it = transforms.begin(); it != transforms.end(); ++it)
+		{
+			Transform & transform = it->first;
+			transform.multiply(ship.getTransform_o2p(), transform);
+			position_p += transform.getPosition_p();
+		}
+		serverTransform_p = transforms.front().first;
+		serverTransform_p.setPosition_p(position_p / static_cast<float>(transforms.size()));
+	}
+}
+
+bool ProjectileManager::getProjectileTransform_p(ShipObject const & ship, int weaponIndex, Transform & transform_p)
+{
+	if (weaponIndex < 0 || weaponIndex >= ShipChassisSlotType::cms_numWeaponIndices)
+		return false;
+	uint32 const crc = ship.getComponentCrc(static_cast<ShipChassisSlotType::Type>(ShipChassisSlotType::SCST_weapon_0 + weaponIndex));
+	if (!crc || ShipComponentWeaponManager::isMissile(crc) || ShipComponentWeaponManager::isCountermeasure(crc))
+		return false;
+	TransformObjectList transforms;
+	ProjectileManagerNamespace::getProjectileTransforms_p(ship, weaponIndex, transforms, transform_p);
+	return true;
+}
+
+// ----------------------------------------------------------------------
+
 void ProjectileManager::createClientProjectile(Object * const object, int const weaponIndex, int const projectileIndex, float const speed, float const expireTime)
 {
 	DEBUG_FATAL(expireTime <= 0.f, ("ProjectileManager::createClientProjectile: projectile expireTime <= 0.f"));
@@ -612,36 +654,14 @@ void ProjectileManager::createClientProjectile(Object * const object, int const 
 		isMissile = true;
 	else if (ShipComponentWeaponManager::isCountermeasure(componentCrc))
 		isCountermeasure = true;
-	else
+	Transform serverProjectileTransform_p(objectTransform_p);
+	if (!(isMissile || isCountermeasure))
 	{
 		shipObject->onLocalProjectileFired(weaponIndex);
-		if (!shipObject->getShipObjectAttachments().findAttachmentHardpoints_o(shipChassisSlotType, s_muzzleHardpointName, object->getTransform_o2w(), transformObjectList))
-			WARNING (true, ("ProjectileManager::createClientProjectile tried to create projectile for weapon [%d] which doesnt exist", weaponIndex));
-
-		//-- if no points returned, just get all muzzles for the entire ship
-		if (transformObjectList.empty())
-			IGNORE_RETURN(shipObject->getShipObjectAttachments().findAttachmentHardpoints_o(-1, s_muzzleHardpointName, object->getTransform_o2w(), transformObjectList));
+		ProjectileManagerNamespace::getProjectileTransforms_p(*shipObject, weaponIndex, transformObjectList, serverProjectileTransform_p);
 	}
-
-	Vector serverShotPosition_p;
-	//-- Put projectile transforms in parent space, assure we have at least one,
-	//-- and determine an appropriate centerpoint for a single projectile
-	//-- representing all the shots.
 	if (transformObjectList.empty())
-	{
 		transformObjectList.push_back(ShipObjectAttachments::TransformObjectPair(objectTransform_p, object));
-		serverShotPosition_p = objectTransform_p.getPosition_p();
-	}
-	else
-	{
-		for (TransformObjectList::iterator it = transformObjectList.begin(); it != transformObjectList.end(); ++it)
-		{
-			Transform & t = (*it).first;
-			t.multiply(objectTransform_p, t);
-			serverShotPosition_p += t.getPosition_p();
-		}
-		serverShotPosition_p /= static_cast<float>(transformObjectList.size());
-	}
 
 	//-- don't update existing beams
 	if (!shipObject || !shipObject->isBeamWeapon(weaponIndex) || !hasBeamsForWeapon(*shipObject, weaponIndex))
@@ -665,8 +685,6 @@ void ProjectileManager::createClientProjectile(Object * const object, int const 
 	//-- Send message to the server to create a projectile
 	//-- We shoot from the average of muzzle locations being shot from
 	//-- at the orientation of the first muzzle
-	Transform serverProjectileTransform_p(transformObjectList.front().first);
-	serverProjectileTransform_p.setPosition_p(serverShotPosition_p);
 	CreateProjectileMessage const createProjectileMessage(0, weaponIndex, projectileIndex, slot, serverProjectileTransform_p, GameNetwork::getServerSyncStampLong());
 	GameNetwork::send(createProjectileMessage, true);
 }

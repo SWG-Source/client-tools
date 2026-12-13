@@ -25,6 +25,8 @@
 #include "clientGame/GroundScene.h"
 #include "clientGame/MissileManager.h"
 #include "clientGame/PlayerShipController.h"
+#include "clientGame/ProjectileManager.h"
+#include "clientGame/ShipWeaponGroupManager.h"
 #include "clientGame/ShipObject.h"
 #include "clientGame/ShipObjectAttachments.h"
 #include "clientGame/ShipStation.h"
@@ -346,6 +348,21 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 				//-- Draw weapon crosshair.
 				Object const * const lookAtTarget = player->getLookAtTarget().getObject();
 				bool const atmosphericGroundTarget = ClientShipTargeting::isAtmosphericGroundTarget(lookAtTarget);
+				bool const ratTarget = atmosphericGroundTarget && lookAtTarget->asClientObject()->asTangibleObject()->hasCondition(TangibleObject::C_atmosphericTargetPractice);
+				bool ratShotGeometry = false;
+				if (ratTarget)
+				{
+					int const weaponIndex = gunnerWeaponIndex != -1 ? gunnerWeaponIndex : ShipWeaponGroupManager::getWeaponIndexFromCurrentGroup(ShipWeaponGroupManager::GT_Projectile);
+					// Atmospheric targets are outdoors: parent space is world space.
+					ratShotGeometry = ProjectileManager::getProjectileTransform_p(*ship, weaponIndex, muzzleTransform);
+					if (ratShotGeometry)
+					{
+						shotDirection = muzzleTransform.getLocalFrameK_p();
+						weaponCrosshairRange = ship->getWeaponRange(weaponIndex);
+						minimumRange = 1.f;
+					}
+				}
+
 
 				Vector newTargetLocation_w;
 				if (atmosphericGroundTarget)
@@ -363,9 +380,20 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 				}
 				else
 				{
-					float const distanceToTarget = (newTargetLocation_w - ship->getPosition_w()).approximateMagnitude();
-					s_currentDistanceToTarget = linearInterpolate(s_currentDistanceToTarget, distanceToTarget, std::min(m_timeDelta, 1.f));
-					isTargetOutOfRange = distanceToTarget > weaponCrosshairRange || distanceToTarget < minimumRange;
+					float const distanceToTarget = (newTargetLocation_w - muzzleTransform.getPosition_p()).magnitude();
+					if (ratShotGeometry)
+					{
+						// Project onto the fired ray at the target depth. Smoothing this distance
+						// makes the crosshair lag behind close ground targets during a pass.
+						s_currentDistanceToTarget = (newTargetLocation_w - muzzleTransform.getPosition_p()).dot(shotDirection);
+						isTargetOutOfRange = distanceToTarget > weaponCrosshairRange || s_currentDistanceToTarget < minimumRange;
+					}
+					else
+					{
+						float const legacyDistance = (newTargetLocation_w - ship->getPosition_w()).approximateMagnitude();
+						s_currentDistanceToTarget = linearInterpolate(s_currentDistanceToTarget, legacyDistance, std::min(m_timeDelta, 1.f));
+						isTargetOutOfRange = legacyDistance > weaponCrosshairRange || legacyDistance < minimumRange;
+					}
 				}
 				weaponCrosshairRange = std::max(minimumRange, weaponCrosshairRange);
 

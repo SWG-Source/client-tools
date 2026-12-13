@@ -15,6 +15,7 @@
 #include "sharedMath/Transform.h"
 
 class Object;
+class ShipObject;
 
 // ======================================================================
 
@@ -23,6 +24,9 @@ class ProjectileManager
 public:
 
 	static void install();
+
+	// Representative per-weapon shot: average muzzle position, first muzzle orientation.
+	static bool getProjectileTransform_p(ShipObject const & ship, int weaponIndex, Transform & transform_p);
 
 	//-- Create a projectile at the object's current position and send message to server
 	static void createClientProjectile(Object * object, int weaponIndex, int projectileIndex, float speed, float expireTime);
