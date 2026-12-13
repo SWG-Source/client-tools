@@ -65,13 +65,14 @@
 
 namespace SwgCuiAllTargetsSpaceNamespace
 {
+	bool s_atmosphericAimValid = false;
+	Vector s_atmosphericAimPoint;
 	bool s_ratDiagnosticValid = false;
 	Vector s_ratDiagnosticCenter;
-	Vector s_ratDiagnosticRayPoint;
 	NetworkId s_ratDiagnosticTarget;
 	float s_ratDiagnosticNextLog = 0.f;
 
-	void drawRatDiagnosticPoint(Camera const & camera, Vector const & point, int radius, VectorArgb const & color)
+	void drawProjectedAimPoint(Camera const & camera, Vector const & point, int radius, VectorArgb const & color)
 	{
 		Vector screen;
 		if (camera.projectInWorldSpace(point, &screen.x, &screen.y, 0))
@@ -306,6 +307,7 @@ void SwgCuiAllTargetsSpace::update(float const deltaTimeSecs)
 
 void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 {
+	s_atmosphericAimValid = false;
 	s_ratDiagnosticValid = false;
 	bool screenCenterSet = false;
 	bool hideTargetLeadIndicator = true;
@@ -422,11 +424,13 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 
 				//-- Display
 				Vector const & targetPoint_w = muzzleTransform.getPosition_p() + (shotDirection * s_currentDistanceToTarget);
+				// Keep the atmospheric gun aim visible independently of diagnostic markers.
+				s_atmosphericAimValid = !Game::isSpace() && !Game::isViewFreeCamera();
+				s_atmosphericAimPoint = targetPoint_w;
 				if (ratShotGeometry && ConfigFile::getKeyBool("ClientGame", "atmosphericRatDiagnostics", false))
 				{
 					s_ratDiagnosticValid = true;
 					s_ratDiagnosticCenter = newTargetLocation_w;
-					s_ratDiagnosticRayPoint = targetPoint_w;
 					s_ratDiagnosticTarget = lookAtTarget->getNetworkId();
 				}
 				Vector screenCoords;
@@ -1020,13 +1024,22 @@ void SwgCuiAllTargetsSpace::updateOnRender()
 	}
 
 	// Raw camera projection deliberately bypasses the shifted HUD page hierarchy.
+	if (s_atmosphericAimValid && !Game::isSpace() && !Game::isViewFreeCamera() && player &&
+		ShipObject::getContainingShip(*player) &&
+		(player->getShipStation() == ShipStation::ShipStation_Pilot ||
+		 ShipStation::getWeaponIndexForGunnerStation(player->getShipStation()) != -1))
+	{
+		CuiLayerRenderer::flushRenderQueue();
+		Graphics::setStaticShader(ShaderTemplateList::get2dVertexColorAStaticShader());
+		drawProjectedAimPoint(*camera, s_atmosphericAimPoint, 12, VectorArgb(1.f,0.f,1.f,1.f));
+	}
+
 	if (s_ratDiagnosticValid && player && player->getLookAtTarget() == s_ratDiagnosticTarget &&
 		ConfigFile::getKeyBool("ClientGame", "atmosphericRatDiagnostics", false))
 	{
 		CuiLayerRenderer::flushRenderQueue();
 		Graphics::setStaticShader(ShaderTemplateList::get2dVertexColorAStaticShader());
-		drawRatDiagnosticPoint(*camera, s_ratDiagnosticCenter, 8, VectorArgb::solidYellow);
-		drawRatDiagnosticPoint(*camera, s_ratDiagnosticRayPoint, 12, VectorArgb(1.f,0.f,1.f,1.f));
+		drawProjectedAimPoint(*camera, s_ratDiagnosticCenter, 8, VectorArgb::solidYellow);
 		Transform fired;
 		if (ProjectileManager::getRatDiagnosticShot(s_ratDiagnosticTarget, fired))
 		{
@@ -1034,7 +1047,7 @@ void SwgCuiAllTargetsSpace::updateOnRender()
 			Vector const & direction = fired.getLocalFrameK_p();
 			float const depth = (s_ratDiagnosticCenter - origin).dot(direction);
 			if (depth > 0.f)
-				drawRatDiagnosticPoint(*camera, origin + direction * depth, 16, VectorArgb(1.f,1.f,0.f,1.f));
+				drawProjectedAimPoint(*camera, origin + direction * depth, 16, VectorArgb(1.f,1.f,0.f,1.f));
 		}
 	}
 
