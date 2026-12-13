@@ -38,10 +38,9 @@ namespace SwgCuiStatusSpaceNamespace
 	std::string const cs_membraneShader("shader/ui_membrane.sht");
 	StringId const cs_healthLabel("att_n", "health");
 
-	CreatureObject const * getAtmosphericGroundCreature(TangibleObject const * tangible)
+	TangibleObject const * getAtmosphericGroundTarget(TangibleObject const * tangible)
 	{
-		CreatureObject const * const creature = tangible ? tangible->asCreatureObject() : NULL;
-		return creature && !creature->isDead() && ClientShipTargeting::isAtmosphericGroundTarget(creature) ? creature : NULL;
+		return ClientShipTargeting::isAtmosphericGroundTarget(tangible) ? tangible : NULL;
 	}
 
 	void textClear(UIText * const widget)
@@ -238,7 +237,7 @@ void SwgCuiStatusSpace::update(float deltaTimeSecs)
 	ClientObject const * const clientObj = obj ? obj->asClientObject() : 0;
 	TangibleObject const * const tangObj = clientObj ? clientObj->asTangibleObject() : 0;
 	ShipObject const * const ship = tangObj ? (tangObj->asShipObject() ? tangObj->asShipObject() : ShipObject::getContainingShip(*tangObj)) : 0;
-	CreatureObject const * const groundTarget = ship ? NULL : getAtmosphericGroundCreature(tangObj);
+	TangibleObject const * const groundTarget = ship ? NULL : getAtmosphericGroundTarget(tangObj);
 	if (groundTarget)
 	{
 		getPage().SetVisible(true);
@@ -272,7 +271,7 @@ void SwgCuiStatusSpace::update(float deltaTimeSecs)
 
 //----------------------------------------------------------------------
 
-void SwgCuiStatusSpace::updateAtmosphericGroundTarget(CreatureObject const & target)
+void SwgCuiStatusSpace::updateAtmosphericGroundTarget(TangibleObject const & target)
 {
 	ShipObject const * const playerShip = Game::getPlayerContainingShip();
 	if (!playerShip)
@@ -284,8 +283,10 @@ void SwgCuiStatusSpace::updateAtmosphericGroundTarget(CreatureObject const & tar
 
 	if (m_textType)
 	{
-		int const health = std::max(0, static_cast<int>(target.getAttribute(Attributes::Health)));
-		int const maximumHealth = target.getCurrentMaxAttribute(Attributes::Health);
+		CreatureObject const * const creature = target.asCreatureObject();
+		int const maximumHealth = creature ? creature->getCurrentMaxAttribute(Attributes::Health) : target.getMaxHitPoints();
+		int const currentHealth = creature ? static_cast<int>(creature->getAttribute(Attributes::Health)) : maximumHealth - target.getDamageTaken();
+		int const health = std::max(0, currentHealth);
 		if (maximumHealth > 0)
 		{
 			snprintf(buffer, sizeof(buffer), ": %d / %d", health, maximumHealth);
@@ -392,7 +393,7 @@ void SwgCuiStatusSpace::setTarget(TangibleObject * tangible)
 {
 	ClientObject const * const clienTarget = tangible ? tangible->asClientObject() : 0;
 	ShipObject const * const targetShip = clienTarget ? (clienTarget->asShipObject() ? clienTarget->asShipObject() : ShipObject::getContainingShip(*clienTarget)) : 0;
-	bool const showTarget = targetShip || getAtmosphericGroundCreature(tangible);
+	bool const showTarget = targetShip || getAtmosphericGroundTarget(tangible);
 	getPage().SetVisible(showTarget);
 	set3DObject(showTarget ? tangible : NULL);
 	if (clienTarget)

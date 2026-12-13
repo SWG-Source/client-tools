@@ -87,6 +87,7 @@ public:
 		C_holidayInteresting   = 0x08000000,
 		C_locked               = 0x10000000,
 		C_atmosphericTargetPractice = 0x20000000, // Fixed server-authorized rat targets.
+		C_atmosphericHqTurret = 0x40000000, // Installed HQ turret eligible for atmospheric combat.
 	};
 
 public:

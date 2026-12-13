@@ -56,7 +56,7 @@ private:
 
 private:
 	void updateTargetName(const ClientObject & obj);
-	void updateAtmosphericGroundTarget(CreatureObject const & target);
+	void updateAtmosphericGroundTarget(TangibleObject const & target);
 	void setShipTarget(ShipObject const * ship);
 
 	void updateTangible(TangibleObject const & tangible, float deltaTimeSecs);
