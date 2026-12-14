@@ -545,11 +545,40 @@ Object * ClientShipTargeting::closestFriendPlayer(Object const * const targeting
 
 // ----------------------------------------------------------------------
 
+namespace ClientShipTargetingNamespace
+{
+	// Patrols can stream in and out between key presses. Walk stable network IDs
+	// and use the insertion point when the previous target is no longer eligible.
+	Object * cycleAtmosphericTarget(ShipTargeting::ObjectVector & targets, Object const * current, bool forward)
+	{
+		if (targets.empty())
+			return 0;
+
+		auto const byId = [](Object const * a, Object const * b) { return a->getNetworkId() < b->getNetworkId(); };
+		std::sort(targets.begin(), targets.end(), byId);
+		if (!current)
+			return forward ? targets.front() : targets.back();
+
+		if (forward)
+		{
+			auto const next = std::upper_bound(targets.begin(), targets.end(), current, byId);
+			return next == targets.end() ? targets.front() : *next;
+		}
+
+		auto const pos = std::lower_bound(targets.begin(), targets.end(), current, byId);
+		return pos == targets.begin() ? targets.back() : *(pos - 1);
+	}
+}
+
+// ----------------------------------------------------------------------
+
 Object * ClientShipTargeting::getNextAnything(Object const * const targetingObject, Object const * const currentTarget)
 {
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, canCycleShip, resultObjects);
 	appendAtmosphericGroundTargets(targetingObject, resultObjects);
+	if (atmosphericGroundTargetingEnabled(targetingObject))
+		return cycleAtmosphericTarget(resultObjects, currentTarget, true);
 	std::sort(resultObjects.begin(), resultObjects.end());
 	return getNextTarget(resultObjects, currentTarget);
 }
@@ -561,6 +590,8 @@ Object * ClientShipTargeting::getPreviousAnything(Object const * const targeting
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, canCycleShip, resultObjects);
 	appendAtmosphericGroundTargets(targetingObject, resultObjects);
+	if (atmosphericGroundTargetingEnabled(targetingObject))
+		return cycleAtmosphericTarget(resultObjects, currentTarget, false);
 	std::sort(resultObjects.begin(), resultObjects.end());
 	return getPreviousTarget(resultObjects, currentTarget);
 }
@@ -590,6 +621,8 @@ Object * ClientShipTargeting::getNextEnemy(Object const * const targetingObject,
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies, resultObjects);
 	appendAtmosphericGroundTargets(targetingObject, resultObjects);
+	if (atmosphericGroundTargetingEnabled(targetingObject))
+		return cycleAtmosphericTarget(resultObjects, currentTarget, true);
 	std::sort(resultObjects.begin(), resultObjects.end());
 	return getNextTarget(resultObjects, currentTarget);
 }
@@ -601,6 +634,8 @@ Object * ClientShipTargeting::getPreviousEnemy(Object const * const targetingObj
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies, resultObjects);
 	appendAtmosphericGroundTargets(targetingObject, resultObjects);
+	if (atmosphericGroundTargetingEnabled(targetingObject))
+		return cycleAtmosphericTarget(resultObjects, currentTarget, false);
 	std::sort(resultObjects.begin(), resultObjects.end());
 	return getPreviousTarget(resultObjects, currentTarget);
 }
@@ -630,6 +665,8 @@ Object * ClientShipTargeting::getNextEnemyPlayer(Object const * const targetingO
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemiesAndTargetIsPlayer, resultObjects);
 	appendAtmosphericGroundTargets(targetingObject, resultObjects, true);
+	if (atmosphericGroundTargetingEnabled(targetingObject))
+		return cycleAtmosphericTarget(resultObjects, currentTarget, true);
 	std::sort(resultObjects.begin(), resultObjects.end());
 	return getNextTarget(resultObjects, currentTarget);
 }
@@ -641,6 +678,8 @@ Object * ClientShipTargeting::getPreviousEnemyPlayer(Object const * const target
 	ShipTargeting::ObjectVector resultObjects;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemiesAndTargetIsPlayer, resultObjects);
 	appendAtmosphericGroundTargets(targetingObject, resultObjects, true);
+	if (atmosphericGroundTargetingEnabled(targetingObject))
+		return cycleAtmosphericTarget(resultObjects, currentTarget, false);
 	std::sort(resultObjects.begin(), resultObjects.end());
 	return getPreviousTarget(resultObjects, currentTarget);
 }
@@ -671,6 +710,8 @@ Object * ClientShipTargeting::getNextTargetOnScreenUnderVariableReticle(Object c
 	float const onScreenTargetFov = ClientShipTargetingNamespace::getOnScreenTargetFov();
 	ShipTargeting::allShipsInWorldUnderDefinedReticle(cs_sharedObjectTemplateInterface, targetingObject, onScreenTargetFov, objectsInFov);
 	appendAtmosphericGroundTargetsUnderReticle(targetingObject, onScreenTargetFov, objectsInFov);
+	if (atmosphericGroundTargetingEnabled(targetingObject))
+		return cycleAtmosphericTarget(objectsInFov, currentTarget, true);
 	std::sort(objectsInFov.begin(), objectsInFov.end());
 	return getNextTarget(objectsInFov, currentTarget);
 }
@@ -683,6 +724,8 @@ Object * ClientShipTargeting::getPreviousTargetOnScreenUnderVariableReticle(Obje
 	float const onScreenTargetFov = ClientShipTargetingNamespace::getOnScreenTargetFov();
 	ShipTargeting::allShipsInWorldUnderDefinedReticle(cs_sharedObjectTemplateInterface, targetingObject, onScreenTargetFov, objectsInFov);
 	appendAtmosphericGroundTargetsUnderReticle(targetingObject, onScreenTargetFov, objectsInFov);
+	if (atmosphericGroundTargetingEnabled(targetingObject))
+		return cycleAtmosphericTarget(objectsInFov, currentTarget, false);
 	std::sort(objectsInFov.begin(), objectsInFov.end());
 	return getPreviousTarget(objectsInFov, currentTarget);
 }
