@@ -263,9 +263,9 @@ bool ClientShipTargetingNamespace::isAtmosphericGroundTarget(Object const * cons
 
 	if (tangible->hasCondition(TangibleObject::C_atmosphericHqTurret))
 	{
+		// Ship ground PvP faction can be zero. The server checks the separate space faction.
 		int const declared = 2; // PVPTYPE_DECLARED on both the character and the ship.
 		return player && player->getPvpType() == declared && playerShip->getPvpType() == declared &&
-			player->getPvpFaction() != 0 && player->getPvpFaction() == playerShip->getPvpFaction() &&
 			tangible->isEnemy() && tangible->isAttackable() && tangible->getDamageTaken() < tangible->getMaxHitPoints();
 	}
 
