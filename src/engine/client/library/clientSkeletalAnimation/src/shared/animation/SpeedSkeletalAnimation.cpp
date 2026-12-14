@@ -237,6 +237,37 @@ inline const SkeletalAnimation *SpeedSkeletalAnimation::getFocusAnimation() cons
 
 // ======================================================================
 
+namespace SpeedSkeletalAnimationNamespace
+{
+	// ----------------------------------------------------------------------
+	/**
+	 * Force lazily-selected wrapper animations (e.g. string selectors keyed
+	 * on mood or gender) to pick their current animation now.
+	 *
+	 * Selector-style animations only choose their underlying animation the
+	 * first time they are altered or resolved.  Before that they report a
+	 * zero cycle locomotion distance, which made every selector-wrapped speed
+	 * choice look like an idle animation: the run cycle ended up as the idle
+	 * animation and no locomotion choices remained (creatures ran in place
+	 * when standing and froze/T-posed when moving).
+	 */
+	void primeSelectionChain(SkeletalAnimation *animation)
+	{
+		SkeletalAnimation *current = animation;
+		for (int depth = 0; current && (depth < 16); ++depth)
+		{
+			SkeletalAnimation *const next = current->resolveSkeletalAnimation();
+			if (!next || (next == current))
+				break;
+			current = next;
+		}
+	}
+}
+
+using namespace SpeedSkeletalAnimationNamespace;
+
+// ======================================================================
+
 void SpeedSkeletalAnimation::install()
 {
 	cs_transitionToLocomotionBlendTime = ConfigClientSkeletalAnimation::getBlendTime();	
@@ -277,6 +308,9 @@ SpeedSkeletalAnimation::SpeedSkeletalAnimation(const SpeedSkeletalAnimationTempl
 			SkeletalAnimation *const speedChoiceAnimation = speedChoiceTemplate->fetchSkeletalAnimation(animationEnvironment, transformNameMap);
 			if (speedChoiceAnimation)
 			{
+				//-- Make sure selector-style wrappers have chosen their animation before measuring.
+				primeSelectionChain(speedChoiceAnimation);
+
 				//-- Get distance moved during animation.
 				const float cycleLocoDistance = speedChoiceAnimation->getCycleScaledLocomotionDistance();
 

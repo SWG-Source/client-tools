@@ -66,6 +66,7 @@ void CommoditiesAdvancedSearchAttribute::install()
 
 		int currentGameObjectType = 0;
 		std::string currentGameObjectTypeString;
+		bool skippingUnknownGameObjectType = false;
 
 		int const numRows = table->getNumRows();
 		std::string gameObjectType, searchAttributeName;
@@ -92,7 +93,22 @@ void CommoditiesAdvancedSearchAttribute::install()
 			{
 				currentGameObjectTypeString = gameObjectType;
 				currentGameObjectType = GameObjectTypes::getGameObjectType(gameObjectType);
-				FATAL((currentGameObjectType <= 0), ("%s, row %d: invalid game object type (%s)", cs_advancedSearchAttributeDataTableName, (i+3), gameObjectType.c_str()));
+
+				// Newer client data (e.g. live-era trees) can reference game object types this
+				// source build doesn't know (such as beastmaster_misc). Skip that type's block
+				// instead of refusing to start.
+				if (currentGameObjectType <= 0)
+				{
+					WARNING(true, ("%s, row %d: unknown game object type (%s), skipping its search attributes", cs_advancedSearchAttributeDataTableName, (i+3), gameObjectType.c_str()));
+					skippingUnknownGameObjectType = true;
+					continue;
+				}
+
+				skippingUnknownGameObjectType = false;
+			}
+			else if (skippingUnknownGameObjectType)
+			{
+				continue;
 			}
 
 			FATAL((searchAttributeName.empty() && gameObjectType.empty()), ("%s, row %d: no search attribute specified", cs_advancedSearchAttributeDataTableName, (i+3)));
