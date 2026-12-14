@@ -2995,6 +2995,12 @@ void GroundScene::receiveMessage(const MessageDispatch::Emitter &, const Message
 
 		if (msg.getPlayType() == 0)
 			GameMusicManager::setMusicTrackOverride(msg.getMusicName().c_str());
+		else if (msg.getPlayType() == 1 && !msg.getLoop() && msg.getMusicName() == ShipObject::cms_incomingMissileSound &&
+			!Game::isSpace() && Game::getPlayerPilotedShip())
+		{
+			// The HQ warning uses an attenuated sound that scripted 2D playback rejects.
+			ShipObject::playIncomingMissileWarning();
+		}
 		else
 			GameMusicManager::setSoundTrackOverride(msg.getMusicName().c_str());
 	}

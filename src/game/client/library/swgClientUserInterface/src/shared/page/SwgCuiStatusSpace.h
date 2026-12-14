@@ -16,6 +16,7 @@
 //----------------------------------------------------------------------
 
 class CachedNetworkId;
+class CreatureObject;
 class CuiWidget3dObjectListViewer;
 class ShipObject;
 class UIComposite;
@@ -55,6 +56,7 @@ private:
 
 private:
 	void updateTargetName(const ClientObject & obj);
+	void updateAtmosphericGroundTarget(TangibleObject const & target);
 	void setShipTarget(ShipObject const * ship);
 
 	void updateTangible(TangibleObject const & tangible, float deltaTimeSecs);

@@ -441,6 +441,8 @@ public:
 
 public:
 	void createDefaultController();
+	static char const * const cms_incomingMissileSound;
+	static void playIncomingMissileWarning();
 	void onCreateMissileMessage(NetworkId const & missileTarget);
 
 	Vector const & getMissileTargetPosition() const;

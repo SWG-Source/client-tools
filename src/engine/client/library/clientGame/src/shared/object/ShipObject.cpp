@@ -211,7 +211,6 @@ namespace ShipObjectNamespace
 	//----------------------------------------------------------------------
 
 	char const * const s_enemyMissileAcquired = "sound/ui_all_target_enemy.snd";
-	char const * const s_enemyMissileIncoming = "sound/cbt_msl_alarm_incoming.snd";
 
 	bool isAtmosphericSpaceBomb(ShipObject const & ship, int const weaponIndex)
 	{
@@ -3209,13 +3208,22 @@ void ShipObject::resetMissileAcquisitionTimers()
 
 //----------------------------------------------------------------------
 
+char const * const ShipObject::cms_incomingMissileSound = "sound/cbt_msl_alarm_incoming.snd";
+
+void ShipObject::playIncomingMissileWarning()
+{
+	IGNORE_RETURN(Audio::playSound(cms_incomingMissileSound, NULL));
+}
+
+//----------------------------------------------------------------------
+
 void ShipObject::onCreateMissileMessage(NetworkId const & missileTarget)
 {
 	ShipObject const * const playerShip = Game::getPlayerContainingShip();
 	
 	if (playerShip && playerShip->getNetworkId() == getNetworkId() && getNetworkId() == missileTarget)
 	{
-		IGNORE_RETURN(Audio::playSound(s_enemyMissileIncoming, NULL));
+		playIncomingMissileWarning();
 	}
 } //lint !e1762 //Making this const would break the Transceiver signature.
 

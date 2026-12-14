@@ -250,12 +250,18 @@ bool ClientShipTargetingNamespace::isAtmosphericGroundTarget(Object const * cons
 	if (!atmosphericGroundTargetingEnabled(targetingObject) || !objectToTest)
 		return false;
 
-	CreatureObject const * const creature = dynamic_cast<CreatureObject const *>(objectToTest);
+	TangibleObject const * const tangible = dynamic_cast<TangibleObject const *>(objectToTest);
 	CreatureObject const * const player = Game::getPlayerCreature();
 	ShipObject const * const playerShip = Game::getPlayerContainingShip();
-	if (!creature || creature == player || !playerShip)
+	if (!tangible || tangible == player || !playerShip || !tangible->isTargettable() ||
+		playerShip->getPosition_w().magnitudeBetween(tangible->getPosition_w()) > 500.0f)
 		return false;
-	if (!creature->isTargettable() || creature->isDead() || creature->isIncapacitated())
+
+	if (tangible->hasCondition(TangibleObject::C_atmosphericHqTurret))
+		return tangible->isEnemy() && tangible->isAttackable() && tangible->getDamageTaken() < tangible->getMaxHitPoints();
+
+	CreatureObject const * const creature = tangible->asCreatureObject();
+	if (!creature || creature->isDead() || creature->isIncapacitated())
 		return false;
 	if (creature->isPlayer())
 	{
@@ -269,7 +275,7 @@ bool ClientShipTargetingNamespace::isAtmosphericGroundTarget(Object const * cons
 			creature->isInvulnerable() || creature->isBeast() || creature->getMasterId().isValid())
 			return false;
 	}
-	return playerShip->getPosition_w().magnitudeBetween(creature->getPosition_w()) <= 500.0f;
+	return true;
 }
 
 // ----------------------------------------------------------------------
