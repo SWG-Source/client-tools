@@ -261,15 +261,22 @@ bool ClientShipTargetingNamespace::isAtmosphericGroundTarget(Object const * cons
 		playerShip->getPosition_w().magnitudeBetween(tangible->getPosition_w()) > 500.0f)
 		return false;
 
+	CreatureObject const * const creature = tangible->asCreatureObject();
 	if (tangible->hasCondition(TangibleObject::C_atmosphericHqTurret))
 	{
 		// Ship ground PvP faction can be zero. The server checks the separate space faction.
-		int const declared = 2; // PVPTYPE_DECLARED on both the character and the ship.
-		return player && player->getPvpType() == declared && playerShip->getPvpType() == declared &&
-			tangible->isEnemy() && tangible->isAttackable() && tangible->getDamageTaken() < tangible->getMaxHitPoints();
+		int const declared = 2;
+		if (!player || player->getPvpType() != declared || playerShip->getPvpType() != declared ||
+			!tangible->isEnemy() || !tangible->isAttackable())
+			return false;
+
+		// Invasion patrols share the defense marker but use creature health.
+		if (creature)
+			return !creature->isPlayer() && !creature->isDead() && !creature->isIncapacitated() &&
+				!creature->isInvulnerable() && !creature->isBeast() && !creature->getMasterId().isValid();
+		return tangible->getDamageTaken() < tangible->getMaxHitPoints();
 	}
 
-	CreatureObject const * const creature = tangible->asCreatureObject();
 	if (!creature || creature->isDead() || creature->isIncapacitated())
 		return false;
 	if (creature->isPlayer())
