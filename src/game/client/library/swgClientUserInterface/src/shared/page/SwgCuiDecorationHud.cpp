@@ -13,10 +13,16 @@
 #include "UIPage.h"
 #include "UIText.h"
 #include "clientGame/ClientObject.h"
+#include "clientGame/ClientWorld.h"
+#include "clientGame/CreatureObject.h"
 #include "clientGame/Game.h"
 #include "clientObject/GameCamera.h"
 #include "clientGame/GroundScene.h"
 #include "clientUserInterface/CuiMediatorFactory.h"
+#include "clientUserInterface/CuiSystemMessageManager.h"
+#include "sharedCollision/CollideParameters.h"
+#include "sharedCollision/CollisionInfo.h"
+#include "sharedObject/CellProperty.h"
 #include "sharedObject/NetworkIdManager.h"
 #include "sharedObject/Object.h"
 #include "swgClientUserInterface/SwgCuiMediatorTypes.h"
@@ -33,9 +39,55 @@ namespace SwgCuiDecorationHudNamespace
 	//-- metres the camera moves per mouse wheel notch
 	float const cs_wheelMetresPerNotch = 0.5f;
 
+	//-- how far a click reaches from the camera
+	float const cs_pickDistance = 128.0f;
+
+	//-- furniture and the things attached to it; no terrain, no building shell
+	uint16 const cs_pickFlags = static_cast<uint16> (ClientWorld::CF_tangible | ClientWorld::CF_tangibleNotTargetable | ClientWorld::CF_interiorObjects | ClientWorld::CF_childObjects);
+
 	GroundScene * getGroundScene ()
 	{
 		return dynamic_cast<GroundScene *> (Game::getScene ());
+	}
+
+	//-- a hit can be a child (e.g. the light on a lamp): climb to the object
+	//-- that sits directly in a cell (or in the world), never to the cell itself
+	Object * getPlacedObject (Object * object)
+	{
+		while (object)
+		{
+			Object * const parent = object->getAttachedTo ();
+			if (!parent || parent->getCellProperty ())
+				break;
+			object = parent;
+		}
+		return object;
+	}
+
+	//-- selectable: a non-creature client object in a cell of the building the player is in
+	bool isDecoratable (Object const & object)
+	{
+		ClientObject const * const clientObject = object.asClientObject ();
+		if (!clientObject || clientObject->asCreatureObject () || object.getCellProperty ())
+			return false;
+
+		CreatureObject const * const player = Game::getPlayerCreature ();
+		if (!player || &object == player)
+			return false;
+
+		CellProperty const * const objectCell = object.getParentCell ();
+		CellProperty const * const playerCell = player->getParentCell ();
+		if (!objectCell || !playerCell || objectCell->isWorldCell () || playerCell->isWorldCell ())
+			return false;
+
+		return objectCell->getPortalProperty () != 0 && objectCell->getPortalProperty () == playerCell->getPortalProperty ();
+	}
+
+	Unicode::String getDisplayName (NetworkId const & id)
+	{
+		Object * const object = NetworkIdManager::getObjectById (id);
+		ClientObject * const clientObject = object ? object->asClientObject () : 0;
+		return clientObject ? clientObject->getLocalizedName () : Unicode::String ();
 	}
 }
 
@@ -50,6 +102,7 @@ SwgCuiDecorationHud::SwgCuiDecorationHud (UIPage & page) :
 	m_textObjectId   (0),
 	m_buttonExit     (0),
 	m_target         (),
+	m_hover          (),
 	m_oldView        (0),
 	m_looking        (false),
 	m_lastMouseX     (0),
@@ -113,6 +166,64 @@ void SwgCuiDecorationHud::updateTargetText ()
 
 //-------------------------------------------------------------------
 
+ClientObject * SwgCuiDecorationHud::pickUnderCursor (bool & outRejected)
+{
+	outRejected = false;
+
+	GroundScene * const groundScene = getGroundScene ();
+	GameCamera const * const camera = groundScene ? groundScene->getCurrentCamera () : 0;
+	if (!camera)
+		return 0;
+
+	UIPoint const & mouse = UIManager::gUIManager ().GetLastMouseCoord ();
+
+	Vector const start_w = camera->getPosition_w ();
+	Vector direction_w = camera->rotate_o2w (camera->reverseProjectInScreenSpace (mouse.x, mouse.y));
+	if (!direction_w.normalize ())
+		return 0;
+	Vector const end_w = start_w + direction_w * cs_pickDistance;
+
+	CollisionInfo result;
+	if (!ClientWorld::collide (camera->getParentCell (), start_w, end_w, CollideParameters::cms_toolPickDefault, result, cs_pickFlags, Game::getPlayer ()))
+		return 0;
+
+	Object * const placed = getPlacedObject (const_cast<Object *> (result.getObject ()));
+	if (!placed)
+		return 0;
+
+	if (!isDecoratable (*placed))
+	{
+		outRejected = true;
+		return 0;
+	}
+
+	return placed->asClientObject ();
+}
+
+//-------------------------------------------------------------------
+
+void SwgCuiDecorationHud::updateHover ()
+{
+	bool rejected = false;
+	ClientObject const * const hovered = pickUnderCursor (rejected);
+	NetworkId const hoverId = hovered ? hovered->getNetworkId () : NetworkId::cms_invalid;
+
+	if (hoverId == m_hover)
+		return;
+
+	m_hover = hoverId;
+
+	if (m_textObjectId)
+	{
+		if (m_hover.isValid () && m_hover != m_target)
+			m_textObjectId->SetLocalText (Unicode::narrowToWide ("Hover: ") + getDisplayName (m_hover));
+		else
+			m_textObjectId->SetLocalText (Unicode::narrowToWide (std::string ("ID: ") + m_target.getValueString ()));
+	}
+}
+
+//-------------------------------------------------------------------
+
 //-- return value means keep processing
 bool SwgCuiDecorationHud::OnMessage (UIWidget * const context, UIMessage const & msg)
 {
@@ -143,8 +254,24 @@ bool SwgCuiDecorationHud::OnMessage (UIWidget * const context, UIMessage const &
 		m_looking = false;
 		return false;
 
+	case UIMessage::LeftMouseDown:
+		{
+			bool rejected = false;
+			ClientObject const * const picked = pickUnderCursor (rejected);
+			if (picked)
+			{
+				setTarget (picked->getNetworkId ());
+				m_hover = NetworkId::cms_invalid;
+			}
+			else if (rejected)
+				CuiSystemMessageManager::sendFakeSystemMessage (Unicode::narrowToWide ("Only items inside the house you are in can be selected."));
+			return false;
+		}
+
 	case UIMessage::MouseMove:
-		if (m_looking)
+		if (!m_looking)
+			updateHover ();
+		else
 		{
 			if (!msg.Modifiers.RightMouseDown)
 			{
@@ -217,6 +344,7 @@ void SwgCuiDecorationHud::performActivate ()
 	}
 
 	m_looking = false;
+	m_hover   = NetworkId::cms_invalid;
 	updateTargetText ();
 }
 

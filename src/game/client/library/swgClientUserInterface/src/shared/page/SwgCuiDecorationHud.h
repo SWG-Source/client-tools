@@ -6,6 +6,9 @@
 // Entered from the client-only "Move with Gizmo" / "Decoration Mode" radial
 // items under the server's ITEM_MOVE root (CuiRadialMenuManager).
 //
+// M2: left-click picks an item (cell-aware ray cast); only items inside
+// the house the player is standing in can be selected. Hover names the item.
+//
 // M1: switch to the free camera with the HUD off, show the decoration
 // panel, drive the camera with right-drag / mouse wheel (WASD comes from the
 // free camera's own input map), and leave with Esc or the Exit button.
@@ -19,6 +22,7 @@
 #include "clientUserInterface/CuiMediator.h"
 #include "sharedFoundation/NetworkId.h"
 
+class ClientObject;
 class UIButton;
 class UIText;
 
@@ -49,6 +53,11 @@ private:
 	SwgCuiDecorationHud & operator= (SwgCuiDecorationHud const &);
 
 	void         updateTargetText ();
+	void         updateHover      ();
+
+	//-- what is under the cursor; 0 if nothing selectable.
+	//-- outRejected is set when something was hit but may not be decorated
+	static ClientObject * pickUnderCursor (bool & outRejected);
 
 private:
 
@@ -57,6 +66,7 @@ private:
 	UIButton * m_buttonExit;
 
 	NetworkId  m_target;
+	NetworkId  m_hover;
 	int        m_oldView;
 	bool       m_looking;
 	int        m_lastMouseX;
