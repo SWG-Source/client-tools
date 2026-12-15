@@ -41,10 +41,10 @@ SwgCuiOptBase ("SwgCuiOptTerrain", page)
 	registerCheckbox (*checkbox, ClientProceduralTerrainAppearance::setStaticNonCollidableFloraEnabled, ClientProceduralTerrainAppearance::getStaticNonCollidableFloraEnabled, ConfigClientTerrain::getStaticNonCollidableFloraEnabled);
 
 	getCodeDataObject (TUISliderbar, slider, "sliderFloraNearRadialDistance");
-	registerSlider (*slider, ClientProceduralTerrainAppearance::setDynamicNearFloraDistance, ClientProceduralTerrainAppearance::getDynamicNearFloraDistance, ConfigClientTerrain::getDynamicNearFloraDistanceDefault, 16.f, 64.f);
+	registerSlider (*slider, ClientProceduralTerrainAppearance::setDynamicNearFloraDistance, ClientProceduralTerrainAppearance::getDynamicNearFloraDistance, ConfigClientTerrain::getDynamicNearFloraDistanceDefault, 16.f, 128.f);
 
 	getCodeDataObject (TUISliderbar, slider, "sliderFloraNonCollidableDistance");
-	registerSlider (*slider, ClientProceduralTerrainAppearance::setStaticNonCollidableFloraDistance, ClientProceduralTerrainAppearance::getStaticNonCollidableFloraDistance, ConfigClientTerrain::getStaticNonCollidableFloraDistanceDefault, 32.f, 128.f);
+	registerSlider (*slider, ClientProceduralTerrainAppearance::setStaticNonCollidableFloraDistance, ClientProceduralTerrainAppearance::getStaticNonCollidableFloraDistance, ConfigClientTerrain::getStaticNonCollidableFloraDistanceDefault, 32.f, 256.f);
 
 	getCodeDataObject (TUICheckbox, checkbox, "checkSpecular");
 	registerCheckbox (*checkbox, ClientProceduralTerrainAppearance::setDeferredSpecularTerrainEnabled, ClientProceduralTerrainAppearance::getDeferredSpecularTerrainEnabled, ClientProceduralTerrainAppearance::getSpecularTerrainCapable);

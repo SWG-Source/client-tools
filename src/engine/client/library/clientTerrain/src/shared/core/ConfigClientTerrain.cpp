@@ -51,6 +51,8 @@ namespace
 	bool  ms_dynamicFarFloraEnabled;
 	bool  ms_dynamicNearFloraEnabled;
 	bool  ms_staticNonCollidableFloraEnabled;
+	float ms_dynamicNearFloraDistance;           // QoL: was hard-coded 32
+	float ms_staticNonCollidableFloraDistance;   // QoL: was hard-coded 64
 
 	int   ms_maximumNumberOfChunksAllowed;
 }
@@ -234,14 +236,14 @@ bool  ConfigClientTerrain::getStaticNonCollidableFloraEnabled ()
 
 float ConfigClientTerrain::getDynamicNearFloraDistanceDefault ()
 {
-	return 32.f;
+	return ms_dynamicNearFloraDistance;
 }
 
 //-------------------------------------------------------------------
 
 float ConfigClientTerrain::getStaticNonCollidableFloraDistanceDefault ()
 {
-	return 64.f;
+	return ms_staticNonCollidableFloraDistance;
 }
 
 //-------------------------------------------------------------------
@@ -297,6 +299,8 @@ void ConfigClientTerrain::install()
 	KEY_BOOL   (dynamicFarFloraEnabled,              true);
 	KEY_BOOL   (dynamicNearFloraEnabled,             true);
 	KEY_BOOL   (staticNonCollidableFloraEnabled,     true);
+	KEY_FLOAT  (dynamicNearFloraDistance,            32.f);
+	KEY_FLOAT  (staticNonCollidableFloraDistance,    64.f);
 	KEY_INT    (maximumNumberOfChunksAllowed,        10 * 1024);
 }
 
