@@ -216,8 +216,10 @@ m_callbackReceiverExpMonitor (0)
 	getCodeDataObject (TUICheckbox, checkbox, "checkDoubleToolbar");
 	registerCheckbox (*checkbox, CuiPreferences::setUseDoubleToolbar, CuiPreferences::getUseDoubleToolbar, SwgCuiOptBase::getFalse);
 
-	getCodeDataObject(TUICheckbox, checkbox, "checkShowToolbarCommandCooldownTimer");
-	registerCheckbox(*checkbox, CuiPreferences::setShowToolbarCooldownTimer, CuiPreferences::getShowToolbarCooldownTimer, SwgCuiOptBase::getFalse);
+	//-- not in the final live UI data (ui_options.inc): optional, or opening Options FATALs
+	checkbox = 0;
+	if (getCodeDataObject(TUICheckbox, checkbox, "checkShowToolbarCommandCooldownTimer", true))
+		registerCheckbox(*checkbox, CuiPreferences::setShowToolbarCooldownTimer, CuiPreferences::getShowToolbarCooldownTimer, SwgCuiOptBase::getFalse);
 	
 	getCodeDataObject (TUICheckbox, checkbox, "checkLocationDisplay");
 	registerCheckbox (*checkbox, CuiPreferences::setLocationDisplayEnabled, CuiPreferences::getLocationDisplayEnabled, SwgCuiOptBase::getTrue);

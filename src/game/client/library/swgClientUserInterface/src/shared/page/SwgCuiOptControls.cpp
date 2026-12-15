@@ -199,7 +199,8 @@ m_reaquireJoysticks ( NULL )
 		checkbox->SetEnabled(false);
 
 	// Reaquire Joysticks
-	getCodeDataObject(TUIButton, m_reaquireJoysticks, "ButtonFindControllers");
+	//-- not in the final live UI data (ui_options.inc): optional, or the Controls tab FATALs
+	IGNORE_RETURN(getCodeDataObject(TUIButton, m_reaquireJoysticks, "ButtonFindControllers", true));
 	if(m_reaquireJoysticks)
 		registerMediatorObject (*m_reaquireJoysticks, true);
 }
