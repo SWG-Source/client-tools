@@ -20,12 +20,16 @@
 #include "clientGraphics/Camera.h"
 #include "clientUserInterface/CuiPreferences.h"
 #include "sharedDebug/InstallTimer.h"
+#include "sharedFoundation/ConfigFile.h"
 #include "sharedFoundation/ExitChain.h"
 #include "sharedObject/NetworkIdManager.h"
+#include "sharedObject/Appearance.h"
+#include "sharedMath/AxialBox.h"
 #include "sharedUtility/CallbackReceiver.h"
 #include "sharedUtility/Callback.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <vector>
 
 //=======================================================================
@@ -71,7 +75,7 @@ namespace ClientShipTargetingNamespace
 	float targetCenterDot(Object const * targetingObject, Object const * target);
 	bool targetIsUnderDefinedReticle(Object const * targetingObject, Object const * target, float targetingFov);
 	Object * closestAtmosphericGround(Object const * targetingObject, bool playersOnly = false);
-	Object * closestAtmosphericGroundUnderReticle(Object const * targetingObject);
+	Object * closestAtmosphericGroundUnderReticle(Object const * targetingObject, ShipTargeting::ObjectVector & targets);
 }
 
 //=======================================================================
@@ -322,7 +326,15 @@ float ClientShipTargetingNamespace::targetCenterDot(Object const * const targeti
 {
 	if (!targetingObject || !target)
 		return -1.0f;
-	Vector directionToTarget = target->getPosition_w() - targetingObject->getPosition_w();
+	Vector aimPoint = target->getPosition_w();
+	TangibleObject const * const ground = dynamic_cast<TangibleObject const *>(target);
+	if (ground && ground->hasCondition(TangibleObject::C_atmosphericHqTurret) && target->getAppearance())
+	{
+		AxialBox const box = target->getAppearance()->getTangibleExtent();
+		if (!box.isEmpty())
+			aimPoint = target->rotateTranslate_o2w(box.getCenter());
+	}
+	Vector directionToTarget = aimPoint - targetingObject->getPosition_w();
 	if (!directionToTarget.normalize())
 		return 1.0f;
 	return targetingObject->getObjectFrameK_w().dot(directionToTarget);
@@ -375,9 +387,8 @@ Object * ClientShipTargetingNamespace::closestAtmosphericGround(Object const * c
 
 // ----------------------------------------------------------------------
 
-Object * ClientShipTargetingNamespace::closestAtmosphericGroundUnderReticle(Object const * const targetingObject)
+Object * ClientShipTargetingNamespace::closestAtmosphericGroundUnderReticle(Object const * const targetingObject, ShipTargeting::ObjectVector & targets)
 {
-	ShipTargeting::ObjectVector targets;
 	appendAtmosphericGroundTargetsUnderReticle(targetingObject, getOnScreenTargetFov(), targets);
 	Object * bestTarget = 0;
 	float bestDot = -1.0f;
@@ -456,6 +467,59 @@ Object * ClientShipTargeting::closestCapShip(Object const * const targetingObjec
 
 // ----------------------------------------------------------------------
 
+namespace ClientShipTargetingNamespace
+{
+	// Opt-in QA trace. Only scan on a targeting command, never during HUD updates.
+	Object * traceAtmosphericSelection(char const * command, Object const * actor, Object * selected,
+		ShipTargeting::ObjectVector const & candidates)
+	{
+		static int samples = 0;
+		if (samples >= 100 || !ConfigFile::getKeyBool("ClientGame", "atmosphericTargetDiagnostics", false))
+			return selected;
+
+		FILE * log = 0;
+		if (fopen_s(&log, "atmospheric-targets.log", samples ? "a" : "w") || !log)
+			return selected;
+
+		CreatureObject const * const player = Game::getPlayerCreature();
+		ShipObject const * const ship = Game::getPlayerContainingShip();
+		fprintf(log, "%d %s pilotPvp=%d shipPvp=%d current=%s selected=%s candidates=%u\n",
+			++samples, command, player ? int(player->getPvpType()) : -1, ship ? int(ship->getPvpType()) : -1,
+			player ? player->getLookAtTarget().getValueString().c_str() : "-",
+			selected ? selected->getNetworkId().getValueString().c_str() : "-", unsigned(candidates.size()));
+		for (ShipTargeting::ObjectVector::const_iterator it = candidates.begin(); it != candidates.end(); ++it)
+			fprintf(log, "  candidate %s %s\n", (*it)->getNetworkId().getValueString().c_str(), (*it)->getObjectTemplateName());
+
+		int const count = ClientWorld::getNumberOfObjects(WOL_Tangible);
+		for (int i = 0; i < count; ++i)
+		{
+			TangibleObject const * const obj = dynamic_cast<TangibleObject const *>(ClientWorld::getObject(WOL_Tangible, i));
+			if (!obj || (!obj->hasCondition(TangibleObject::C_atmosphericHqTurret) && obj != selected &&
+				(!player || player->getLookAtTarget() != obj->getNetworkId())))
+				continue;
+			CreatureObject const * const mob = obj->asCreatureObject();
+			fprintf(log, "  %s %s range=%.1f eligible=%d marked=%d targetable=%d enemy=%d attackable=%d protected=%d dead=%d incap=%d owned=%d\n",
+				obj->getNetworkId().getValueString().c_str(), obj->getObjectTemplateName(),
+				actor->getPosition_w().magnitudeBetween(obj->getPosition_w()), isAtmosphericGroundTarget(actor, obj),
+				obj->hasCondition(TangibleObject::C_atmosphericHqTurret), obj->isTargettable(), obj->isEnemy(), obj->isAttackable(),
+				obj->isInvulnerable(), mob && mob->isDead(), mob && mob->isIncapacitated(), mob && mob->getMasterId().isValid());
+			if (mob && obj->getAppearance() && obj->hasCondition(TangibleObject::C_atmosphericHqTurret))
+			{
+				AxialBox const box = obj->getAppearance()->getTangibleExtent();
+				if (!box.isEmpty())
+				{
+					Vector const center = box.getCenter();
+					Vector const observer = obj->rotateTranslate_w2o(actor->getPosition_w()) - center;
+					fprintf(log, "    localCenter=(%.2f,%.2f,%.2f) size=(%.2f,%.2f,%.2f) observerFromCenter=(%.2f,%.2f,%.2f)\n",
+						center.x, center.y, center.z, box.getWidth(), box.getHeight(), box.getDepth(), observer.x, observer.y, observer.z);
+				}
+			}
+		}
+		fclose(log);
+		return selected;
+	}
+}
+
 Object * ClientShipTargeting::closestUnderReticle(Object const * const targetingObject)
 {
 	if (!atmosphericGroundTargetingEnabled(targetingObject))
@@ -463,7 +527,8 @@ Object * ClientShipTargeting::closestUnderReticle(Object const * const targeting
 
 	ShipTargeting::ObjectVector ships;
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, canCycleShip, ships);
-	Object * best = closestAtmosphericGroundUnderReticle(targetingObject);
+	ShipTargeting::ObjectVector ground;
+	Object * best = closestAtmosphericGroundUnderReticle(targetingObject, ground);
 	float bestDot = targetCenterDot(targetingObject, best);
 	for (ShipTargeting::ObjectVector::const_iterator it = ships.begin(); it != ships.end(); ++it)
 	{
@@ -474,7 +539,7 @@ Object * ClientShipTargeting::closestUnderReticle(Object const * const targeting
 			best = *it;
 		}
 	}
-	return best;
+	return traceAtmosphericSelection("underReticleGround", targetingObject, best, ground);
 }
 
 // ----------------------------------------------------------------------
@@ -549,12 +614,23 @@ namespace ClientShipTargetingNamespace
 {
 	// Patrols can stream in and out between key presses. Walk stable network IDs
 	// and use the insertion point when the previous target is no longer eligible.
-	Object * cycleAtmosphericTarget(ShipTargeting::ObjectVector & targets, Object const * current, bool forward)
+	bool isPracticeTarget(Object const * object)
+	{
+		TangibleObject const * const target = dynamic_cast<TangibleObject const *>(object);
+		return target && target->hasCondition(TangibleObject::C_atmosphericTargetPractice);
+	}
+
+	Object * cycleAtmosphericTarget(ShipTargeting::ObjectVector & targets, Object const * current, bool forward, bool combatFirst = false)
 	{
 		if (targets.empty())
 			return 0;
 
-		auto const byId = [](Object const * a, Object const * b) { return a->getNetworkId() < b->getNetworkId(); };
+		auto const byId = [combatFirst](Object const * a, Object const * b)
+		{
+			if (combatFirst && isPracticeTarget(a) != isPracticeTarget(b))
+				return !isPracticeTarget(a);
+			return a->getNetworkId() < b->getNetworkId();
+		};
 		std::sort(targets.begin(), targets.end(), byId);
 		if (!current)
 			return forward ? targets.front() : targets.back();
@@ -578,7 +654,8 @@ Object * ClientShipTargeting::getNextAnything(Object const * const targetingObje
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, canCycleShip, resultObjects);
 	appendAtmosphericGroundTargets(targetingObject, resultObjects);
 	if (atmosphericGroundTargetingEnabled(targetingObject))
-		return cycleAtmosphericTarget(resultObjects, currentTarget, true);
+		return traceAtmosphericSelection("NextAnything", targetingObject,
+			cycleAtmosphericTarget(resultObjects, currentTarget, true), resultObjects);
 	std::sort(resultObjects.begin(), resultObjects.end());
 	return getNextTarget(resultObjects, currentTarget);
 }
@@ -622,7 +699,8 @@ Object * ClientShipTargeting::getNextEnemy(Object const * const targetingObject,
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies, resultObjects);
 	appendAtmosphericGroundTargets(targetingObject, resultObjects);
 	if (atmosphericGroundTargetingEnabled(targetingObject))
-		return cycleAtmosphericTarget(resultObjects, currentTarget, true);
+		return traceAtmosphericSelection("NextEnemy", targetingObject,
+			cycleAtmosphericTarget(resultObjects, currentTarget, true, true), resultObjects);
 	std::sort(resultObjects.begin(), resultObjects.end());
 	return getNextTarget(resultObjects, currentTarget);
 }
@@ -635,7 +713,7 @@ Object * ClientShipTargeting::getPreviousEnemy(Object const * const targetingObj
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies, resultObjects);
 	appendAtmosphericGroundTargets(targetingObject, resultObjects);
 	if (atmosphericGroundTargetingEnabled(targetingObject))
-		return cycleAtmosphericTarget(resultObjects, currentTarget, false);
+		return cycleAtmosphericTarget(resultObjects, currentTarget, false, true);
 	std::sort(resultObjects.begin(), resultObjects.end());
 	return getPreviousTarget(resultObjects, currentTarget);
 }
@@ -666,7 +744,8 @@ Object * ClientShipTargeting::getNextEnemyPlayer(Object const * const targetingO
 	ShipTargeting::allShipsWithRelationshipInWorld(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemiesAndTargetIsPlayer, resultObjects);
 	appendAtmosphericGroundTargets(targetingObject, resultObjects, true);
 	if (atmosphericGroundTargetingEnabled(targetingObject))
-		return cycleAtmosphericTarget(resultObjects, currentTarget, true);
+		return traceAtmosphericSelection("NextEnemyPlayer", targetingObject,
+			cycleAtmosphericTarget(resultObjects, currentTarget, true), resultObjects);
 	std::sort(resultObjects.begin(), resultObjects.end());
 	return getNextTarget(resultObjects, currentTarget);
 }
@@ -711,7 +790,8 @@ Object * ClientShipTargeting::getNextTargetOnScreenUnderVariableReticle(Object c
 	ShipTargeting::allShipsInWorldUnderDefinedReticle(cs_sharedObjectTemplateInterface, targetingObject, onScreenTargetFov, objectsInFov);
 	appendAtmosphericGroundTargetsUnderReticle(targetingObject, onScreenTargetFov, objectsInFov);
 	if (atmosphericGroundTargetingEnabled(targetingObject))
-		return cycleAtmosphericTarget(objectsInFov, currentTarget, true);
+		return traceAtmosphericSelection("NextTargetOnScreenUnderVariableReticle", targetingObject,
+			cycleAtmosphericTarget(objectsInFov, currentTarget, true), objectsInFov);
 	std::sort(objectsInFov.begin(), objectsInFov.end());
 	return getNextTarget(objectsInFov, currentTarget);
 }
