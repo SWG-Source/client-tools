@@ -44,6 +44,7 @@
 #include "sharedTerrain/TerrainObject.h"
 #include "sharedUtility/LocalMachineOptionManager.h"
 
+#include <cmath>
 #include <map>
 
 //===================================================================
@@ -53,6 +54,9 @@ namespace
 	// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 	const float MAX_PITCH_FABS = PI_OVER_2 - PI / 64.0f;
+
+	// QoL: third-person upward pitch limit (radians, negative). Stock = -1.0 (~57 deg).
+	float ms_thirdPersonMinimumPitch = -1.f;
 
 	const ConstCharCrcLowerString ms_headName ("head");
 
@@ -157,6 +161,10 @@ FreeChaseCamera::FreeChaseCamera () :
 	{
 		ms_spinYawPerSecond = convertDegreesToRadians (ConfigFile::getKeyFloat ("ClientGame", "spinYawDegreesPerSecond", convertRadiansToDegrees (ms_spinYawPerSecond)));
 		ms_cameraZoomSpeed = ConfigClientGame::getFreeChaseCameraZoomSpeed ();
+		{
+			float const degrees = ConfigFile::getKeyFloat ("ClientGame/FreeChaseCamera", "thirdPersonMaximumLookUpDegrees", convertRadiansToDegrees (1.f));
+			ms_thirdPersonMinimumPitch = -clamp (0.f, convertDegreesToRadians (degrees), MAX_PITCH_FABS);
+		}
 
 		const char * const section = "ClientGame/FreeChaseCamera";
 		LocalMachineOptionManager::registerOption (ms_cameraMode,      section, "cameraMode", 1);
@@ -581,7 +589,7 @@ float FreeChaseCamera::alter (float elapsedTime)
 
 	//-- clamp values to the acceptable range
 	m_zoom = m_settings [ms_currentSetting];
-	ms_pitch = clamp (m_firstPerson ? -MAX_PITCH_FABS : -1.f, ms_pitch, MAX_PITCH_FABS);
+	ms_pitch = clamp (m_firstPerson ? -MAX_PITCH_FABS : ms_thirdPersonMinimumPitch, ms_pitch, MAX_PITCH_FABS);
 	if (m_settings)
 	{
 		if (isFirstPerson ())
@@ -599,7 +607,9 @@ float FreeChaseCamera::alter (float elapsedTime)
 		m_zoom *= zoomMultiplier;
 	}
 
-	m_currentZoom = linearInterpolate (m_currentZoom, m_zoom, ms_cameraZoomSpeed);
+	// QoL: frame-rate independent smoothing (same feel as the old per-frame factor at 30 FPS).
+	float const zoomT = 1.f - static_cast<float>(pow (1.0 - static_cast<double>(clamp (0.f, ms_cameraZoomSpeed, 1.f)), static_cast<double>(elapsedTime) * 30.0));
+	m_currentZoom = linearInterpolate (m_currentZoom, m_zoom, zoomT);
 
 	//-- move camera to the avatar's cell and position
 	{
