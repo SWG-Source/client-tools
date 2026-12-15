@@ -173,10 +173,10 @@ m_sliderGamma      (0)
 	registerSlider (*slider, GroundScene::setCameraFieldOfViewDegrees, GroundScene::getCameraFieldOfViewDegrees, ConfigClientGame::getCameraFieldOfView, 60.0f, 120.0f);
 
 	getCodeDataObject (TUISliderbar, slider, "sliderFarPlane");
-	registerSlider (*slider, GroundScene::setCameraFarPlane, GroundScene::getCameraFarPlane, ConfigClientGame::getCameraFarPlane, 1024.0f, 4096.0f);
+	registerSlider (*slider, GroundScene::setCameraFarPlane, GroundScene::getCameraFarPlane, ConfigClientGame::getCameraFarPlane, 1024.0f, 16384.0f);
 
 	getCodeDataObject (TUISliderbar, slider, "sliderStaticLodBias");
-	registerSlider (*slider, DetailAppearance::setDetailLevelBias, DetailAppearance::getDetailLevelBias, ConfigClientObject::getDetailLevelBias, 0.5f, 2.0f);
+	registerSlider (*slider, DetailAppearance::setDetailLevelBias, DetailAppearance::getDetailLevelBias, ConfigClientObject::getDetailLevelBias, 0.5f, 4.0f);
 
 	getCodeDataObject (TUISliderbar, slider, "sliderCharacterLodBias");
 	registerSlider (*slider, SkeletalAppearance2::setDetailLevelBias, SkeletalAppearance2::getDetailLevelBias, ConfigClientObject::getDetailLevelBias, 0.5f, 2.0f);

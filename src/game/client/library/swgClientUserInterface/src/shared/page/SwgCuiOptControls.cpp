@@ -190,7 +190,7 @@ m_reaquireJoysticks ( NULL )
 
 	//-- cockpit camera zoom multiplier
 	getCodeDataObject (TUISliderbar, slider, "sliderCockpitCameraZoomMultiplier");
-	registerSlider (*slider, CuiPreferences::setCockpitCameraZoomMultiplier, CuiPreferences::getCockpitCameraZoomMultiplier, SwgCuiOptBase::getOne, 1.0f, 3.0f);
+	registerSlider (*slider, CuiPreferences::setCockpitCameraZoomMultiplier, CuiPreferences::getCockpitCameraZoomMultiplier, SwgCuiOptBase::getOne, 1.0f, 6.0f);
 
 	//-- Client head tracking
 	getCodeDataObject(TUICheckbox, checkbox, "checkTrackIr");
