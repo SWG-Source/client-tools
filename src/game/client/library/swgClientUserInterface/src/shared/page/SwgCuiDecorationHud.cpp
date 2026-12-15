@@ -14,6 +14,7 @@
 #include "UIText.h"
 #include "clientGame/ClientObject.h"
 #include "clientGame/ClientWorld.h"
+#include "clientGame/DecorCamera.h"
 #include "clientGame/CreatureObject.h"
 #include "clientGame/Game.h"
 #include "clientObject/GameCamera.h"
@@ -101,6 +102,8 @@ SwgCuiDecorationHud::SwgCuiDecorationHud (UIPage & page) :
 	m_textObjectName (0),
 	m_textObjectId   (0),
 	m_buttonExit     (0),
+	m_buttonModeMove   (0),
+	m_buttonModeRotate (0),
 	m_panel          (0),
 	m_target         (),
 	m_hover          (),
@@ -115,6 +118,8 @@ SwgCuiDecorationHud::SwgCuiDecorationHud (UIPage & page) :
 	IGNORE_RETURN (getCodeDataObject (TUIText,   m_textObjectName, "textObjectName", true));
 	IGNORE_RETURN (getCodeDataObject (TUIText,   m_textObjectId,   "textObjectId",   true));
 	IGNORE_RETURN (getCodeDataObject (TUIButton, m_buttonExit,     "buttonExit",     true));
+	IGNORE_RETURN (getCodeDataObject (TUIButton, m_buttonModeMove,   "buttonModeMove",   true));
+	IGNORE_RETURN (getCodeDataObject (TUIButton, m_buttonModeRotate, "buttonModeRotate", true));
 
 	m_panel = dynamic_cast<UIWidget *> (getPage ().GetObjectFromPath ("panel", TUIWidget));
 }
@@ -126,6 +131,8 @@ SwgCuiDecorationHud::~SwgCuiDecorationHud ()
 	m_textObjectName = 0;
 	m_textObjectId   = 0;
 	m_buttonExit     = 0;
+	m_buttonModeMove   = 0;
+	m_buttonModeRotate = 0;
 	m_panel          = 0;
 }
 
@@ -146,6 +153,7 @@ bool SwgCuiDecorationHud::isPageAvailable ()
 void SwgCuiDecorationHud::setTarget (NetworkId const & target)
 {
 	m_target = target;
+	DecorCamera::setGizmoTarget (m_target);
 	updateTargetText ();
 }
 
@@ -226,6 +234,7 @@ void SwgCuiDecorationHud::updateHover ()
 		return;
 
 	m_hover = hoverId;
+	DecorCamera::setHoverTarget (m_hover);
 
 	if (m_textObjectId)
 	{
@@ -336,8 +345,15 @@ bool SwgCuiDecorationHud::OnMessage (UIWidget * const context, UIMessage const &
 
 void SwgCuiDecorationHud::OnButtonPressed (UIWidget * const context)
 {
-	if (context && context == m_buttonExit)
+	if (!context)
+		return;
+
+	if (context == m_buttonExit)
 		deactivate ();
+	else if (context == m_buttonModeMove)
+		DecorCamera::setGizmoMode (DecorCamera::GM_move);
+	else if (context == m_buttonModeRotate)
+		DecorCamera::setGizmoMode (DecorCamera::GM_rotate);
 }
 
 //-------------------------------------------------------------------
@@ -347,6 +363,10 @@ void SwgCuiDecorationHud::performActivate ()
 	getPage ().AddCallback (this);
 	if (m_buttonExit)
 		m_buttonExit->AddCallback (this);
+	if (m_buttonModeMove)
+		m_buttonModeMove->AddCallback (this);
+	if (m_buttonModeRotate)
+		m_buttonModeRotate->AddCallback (this);
 
 	//-- free cursor, no mouse-mode toggle while in the mode
 	setInputToggleActive (false);
@@ -365,6 +385,7 @@ void SwgCuiDecorationHud::performActivate ()
 
 	m_looking = false;
 	m_hover   = NetworkId::cms_invalid;
+	DecorCamera::setGizmoTarget (m_target);
 	updateTargetText ();
 }
 
@@ -375,6 +396,12 @@ void SwgCuiDecorationHud::performDeactivate ()
 	getPage ().RemoveCallback (this);
 	if (m_buttonExit)
 		m_buttonExit->RemoveCallback (this);
+	if (m_buttonModeMove)
+		m_buttonModeMove->RemoveCallback (this);
+	if (m_buttonModeRotate)
+		m_buttonModeRotate->RemoveCallback (this);
+
+	DecorCamera::clearGizmo ();
 
 	setPointerInputActive (false);
 	setInputToggleActive (true);

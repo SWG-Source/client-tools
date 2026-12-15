@@ -9,6 +9,9 @@
 // M2: left-click picks an item (cell-aware ray cast); only items inside
 // the house the player is standing in can be selected. Hover names the item.
 //
+// M3: the free camera (DecorCamera) draws a selection box and the gizmo
+// (move arrows or rotation rings, picked with the panel's mode buttons).
+//
 // M1: switch to the free camera with the HUD off, show the decoration
 // panel, drive the camera with right-drag / mouse wheel (WASD comes from the
 // free camera's own input map), and leave with Esc or the Exit button.
@@ -66,6 +69,8 @@ private:
 	UIText *   m_textObjectName;
 	UIText *   m_textObjectId;
 	UIButton * m_buttonExit;
+	UIButton * m_buttonModeMove;
+	UIButton * m_buttonModeRotate;
 	UIWidget * m_panel;
 
 	NetworkId  m_target;

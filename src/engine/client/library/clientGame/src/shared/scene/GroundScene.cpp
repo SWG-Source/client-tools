@@ -36,6 +36,7 @@
 #include "clientGame/DebugPortalCamera.h"
 #include "clientGame/FlyByCamera.h"
 #include "clientGame/FreeCamera.h"
+#include "clientGame/DecorCamera.h"
 #include "clientGame/FreeChaseCamera.h"
 #include "clientGame/Game.h"
 #include "clientGame/GameLight.h"
@@ -717,7 +718,8 @@ void GroundScene::init (const char* const terrainFilename, CreatureObject* const
 	m_freeChaseCamera->setActive (false);
 	ClientWorld::addCamera (m_freeChaseCamera);
 
-	m_freeCamera             = NON_NULL (new FreeCamera ());
+	//-- DecorCamera is a FreeCamera that also draws the decoration mode gizmo
+	m_freeCamera             = NON_NULL (new DecorCamera ());
 	m_cameras [CI_free]      = m_freeCamera;
 	m_freeCamera->setActive (false);
 	ClientWorld::addCamera (m_freeCamera);

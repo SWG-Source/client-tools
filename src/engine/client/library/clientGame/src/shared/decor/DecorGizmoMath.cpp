@@ -6,7 +6,12 @@
 //
 // ======================================================================
 
+#ifndef DECOR_GIZMO_STANDALONE
+#include "clientGame/FirstClientGame.h"
+#include "clientGame/DecorGizmoMath.h"
+#else
 #include "DecorGizmoMath.h"
+#endif
 
 #include <cmath>
 

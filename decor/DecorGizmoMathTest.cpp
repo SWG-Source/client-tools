@@ -1,7 +1,7 @@
 // Standalone console test for DecorGizmoMath. Returns the number of failures.
 //   cl /nologo /EHsc /W4 DecorGizmoMath.cpp DecorGizmoMathTest.cpp
 
-#include "DecorGizmoMath.h"
+#include "../src/engine/client/library/clientGame/src/shared/decor/DecorGizmoMath.h"
 
 #include <cmath>
 #include <cstdio>
