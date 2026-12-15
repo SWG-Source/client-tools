@@ -52,6 +52,7 @@
 #include "sharedMessageDispatch/Transceiver.h"
 #include "sharedNetworkMessages/ShipDamageMessage.h"
 #include "sharedObject/Appearance.h"
+#include "sharedMath/AxialBox.h"
 #include "sharedObject/CachedNetworkId.h"
 #include "sharedObject/CellProperty.h"
 #include "sharedObject/ContainedByProperty.h"
@@ -368,13 +369,15 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 				Object const * const lookAtTarget = player->getLookAtTarget().getObject();
 				bool const atmosphericGroundTarget = ClientShipTargeting::isAtmosphericGroundTarget(lookAtTarget);
 				bool const ratTarget = atmosphericGroundTarget && lookAtTarget->asClientObject()->asTangibleObject()->hasCondition(TangibleObject::C_atmosphericTargetPractice);
-				bool ratShotGeometry = false;
-				if (ratTarget)
+				bool const patrolTarget = atmosphericGroundTarget && lookAtTarget->asClientObject()->asCreatureObject() &&
+					lookAtTarget->asClientObject()->asTangibleObject()->hasCondition(TangibleObject::C_atmosphericHqTurret);
+				bool groundShotGeometry = false;
+				if (ratTarget || patrolTarget)
 				{
 					int const weaponIndex = gunnerWeaponIndex != -1 ? gunnerWeaponIndex : ShipWeaponGroupManager::getWeaponIndexFromCurrentGroup(ShipWeaponGroupManager::GT_Projectile);
 					// Atmospheric targets are outdoors: parent space is world space.
-					ratShotGeometry = ProjectileManager::getProjectileTransform_p(*ship, weaponIndex, muzzleTransform);
-					if (ratShotGeometry)
+					groundShotGeometry = ProjectileManager::getProjectileTransform_p(*ship, weaponIndex, muzzleTransform);
+					if (groundShotGeometry)
 					{
 						shotDirection = muzzleTransform.getLocalFrameK_p();
 						weaponCrosshairRange = ship->getWeaponRange(weaponIndex);
@@ -391,6 +394,12 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 					CollisionProperty const * const collision = lookAtTarget->getCollisionProperty();
 					if (ratTarget && collision)
 						newTargetLocation_w = lookAtTarget->rotateTranslate_o2w(collision->getBoundingSphere_l().getCenter());
+					if (patrolTarget && targetAppearance)
+					{
+						AxialBox const box = targetAppearance->getTangibleExtent();
+						if (!box.isEmpty())
+							newTargetLocation_w = lookAtTarget->rotateTranslate_o2w(box.getCenter());
+					}
 					isTargetOutOfRange = false;
 				}
 				else
@@ -403,7 +412,7 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 				else
 				{
 					float const distanceToTarget = (newTargetLocation_w - muzzleTransform.getPosition_p()).magnitude();
-					if (ratShotGeometry)
+					if (groundShotGeometry)
 					{
 						// Project onto the fired ray at the target depth. Smoothing this distance
 						// makes the crosshair lag behind close ground targets during a pass.
@@ -427,7 +436,7 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 				// Keep the atmospheric gun aim visible independently of diagnostic markers.
 				s_atmosphericAimValid = !Game::isSpace() && !Game::isViewFreeCamera();
 				s_atmosphericAimPoint = targetPoint_w;
-				if (ratShotGeometry && ConfigFile::getKeyBool("ClientGame", "atmosphericRatDiagnostics", false))
+				if (ratTarget && groundShotGeometry && ConfigFile::getKeyBool("ClientGame", "atmosphericRatDiagnostics", false))
 				{
 					s_ratDiagnosticValid = true;
 					s_ratDiagnosticCenter = newTargetLocation_w;

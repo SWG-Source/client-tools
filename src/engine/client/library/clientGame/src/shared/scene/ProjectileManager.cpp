@@ -37,6 +37,8 @@
 #include "sharedNetworkMessages/MessageQueueGeneric.h"
 #include "sharedNetworkMessages/MessageQueueGenericValueType.h"
 #include "sharedObject/Appearance.h"
+#include "sharedMath/AxialBox.h"
+#include <cstdio>
 #include "sharedObject/AppearanceTemplate.h"
 #include "sharedObject/AppearanceTemplateList.h"
 #include "sharedObject/Controller.h"
@@ -704,6 +706,33 @@ void ProjectileManager::createClientProjectile(Object * const object, int const 
 	CreateProjectileMessage const createProjectileMessage(0, weaponIndex, projectileIndex, slot, serverProjectileTransform_p, GameNetwork::getServerSyncStampLong());
 	GameNetwork::send(createProjectileMessage, true);
 	Object const * const diagnosticTarget = playerCreature->getLookAtTarget().getObject();
+	// Bounded QA sample of the actual transmitted ray, independent of the rendered barrels.
+	static unsigned patrolSamples = 0;
+	if (!isMissile && !isCountermeasure && patrolSamples < 300 && diagnosticTarget &&
+		ConfigFile::getKeyBool("ClientGame", "atmosphericTargetDiagnostics", false) &&
+		ClientShipTargeting::isAtmosphericGroundTarget(diagnosticTarget) &&
+		diagnosticTarget->asClientObject()->asTangibleObject()->hasCondition(TangibleObject::C_atmosphericHqTurret))
+	{
+		Vector center = diagnosticTarget->getPosition_w();
+		if (diagnosticTarget->getAppearance())
+		{
+			AxialBox const box = diagnosticTarget->getAppearance()->getTangibleExtent();
+			if (!box.isEmpty())
+				center = diagnosticTarget->rotateTranslate_o2w(box.getCenter());
+		}
+		Vector const offset = center - serverProjectileTransform_p.getPosition_p();
+		Vector const direction = serverProjectileTransform_p.getLocalFrameK_p();
+		float const depth = offset.dot(direction);
+		FILE * file = 0;
+		if (!fopen_s(&file, "atmospheric-shots.log", patrolSamples ? "a" : "w") && file)
+		{
+			fprintf(file, "%u stamp=%u target=%s type=%s weapon=%d depth=%.2f offset=%.2f range=%.2f speed=%.2f\n",
+				++patrolSamples, GameNetwork::getServerSyncStampLong(), diagnosticTarget->getNetworkId().getValueString().c_str(),
+				diagnosticTarget->getObjectTemplateName(), weaponIndex, depth, (offset - direction * depth).magnitude(),
+				shipObject->getWeaponRange(weaponIndex), shipObject->getCurrentSpeed());
+			fclose(file);
+		}
+	}
 	if (!isMissile && !isCountermeasure && ConfigFile::getKeyBool("ClientGame", "atmosphericRatDiagnostics", false) &&
 		ClientShipTargeting::isAtmosphericGroundTarget(diagnosticTarget) &&
 		diagnosticTarget->asClientObject()->asTangibleObject()->hasCondition(TangibleObject::C_atmosphericTargetPractice))
