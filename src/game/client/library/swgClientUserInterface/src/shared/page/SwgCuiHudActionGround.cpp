@@ -21,6 +21,9 @@
 #include "sharedNetworkMessages/MessageQueueGenericValueType.h"
 #include "sharedObject/Controller.h"
 #include "swgClientUserInterface/SwgCuiHudWindowManagerGround.h"
+#include "swgClientUserInterface/SwgCuiDecorationHud.h"
+#include "swgClientUserInterface/SwgCuiMediatorTypes.h"
+#include "clientUserInterface/CuiMediatorFactory.h"
 
 //======================================================================
 
@@ -44,6 +47,7 @@ SwgCuiHudAction (mediator)
 	CuiActionManager::addAction (CuiActions::spawnGroupLootLottery, this, false);
 	CuiActionManager::addAction (CuiActions::closeGroupLootLottery, this, false);
 	CuiActionManager::addAction (CuiActions::cybernetics,           this, false);
+	CuiActionManager::addAction (CuiActions::decorationMode,        this, false);
 }
 
 //----------------------------------------------------------------------
@@ -174,6 +178,24 @@ bool  SwgCuiHudActionGround::performAction (const std::string & id, const Unicod
 			}
 		}
 		getWindowManagerGround().spawnCybernetics(npc, openType);
+	}
+
+	else if (id == CuiActions::decorationMode)
+	{
+		//-- the page ships as a ui_root.ui override; without it the mediator factory would FATAL
+		if (!SwgCuiDecorationHud::isPageAvailable ())
+		{
+			CuiSystemMessageManager::sendFakeSystemMessage (Unicode::narrowToWide ("Decoration mode UI is not installed (ui/ui_decoration.inc missing)."));
+			return true;
+		}
+
+		NetworkId const target (Unicode::wideToNarrow (params));
+		SwgCuiDecorationHud * const hud = dynamic_cast<SwgCuiDecorationHud *> (CuiMediatorFactory::get (CuiMediatorTypes::DecorationHud));
+		if (hud)
+		{
+			hud->setTarget (target);
+			hud->activate ();
+		}
 	}
 
 	else

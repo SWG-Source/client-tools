@@ -2037,6 +2037,18 @@ void CuiRadialMenuManager::mergeWithServerData (const ObjectMenuRequestDataVecto
 	ms_radialComplete = true;
 	s_helper = CuiMenuInfoHelper (dataVector);
 
+	//-- decoration mode: the server only offers ITEM_MOVE on items the player may move,
+	//-- so hang the client-only entries under it. These never notify the server.
+	{
+		const ObjectMenuRequestData * const moveRoot = s_helper.findDataByType (ITEM_MOVE);
+		if (moveRoot)
+		{
+			const int moveRootId = moveRoot->m_id;
+			IGNORE_RETURN (s_helper.addSubMenu (moveRootId, DECOR_MOVE_WITH_GIZMO, Unicode::narrowToWide ("Move with Gizmo")));
+			IGNORE_RETURN (s_helper.addSubMenu (moveRootId, DECOR_ENTER_MODE,      Unicode::narrowToWide ("Decoration Mode")));
+		}
+	}
+
 	if (ms_radial)
 	{
 		const UISize oldSize = ms_radial->GetSize ();
@@ -2221,6 +2233,13 @@ void CuiRadialMenuManager::performMenuAction (int sel, int index, bool serverNot
 		return;
 
 	ClientObject * const clientObject = object ? object->asClientObject() : NULL;
+
+	//-- client-only decoration mode entries (see mergeWithServerData)
+	if (sel == DECOR_MOVE_WITH_GIZMO || sel == DECOR_ENTER_MODE)
+	{
+		IGNORE_RETURN (CuiActionManager::performAction (CuiActions::decorationMode, Unicode::narrowToWide (object->getNetworkId ().getValueString ())));
+		return;
+	}
 
 	// Atmospheric POB launch reuses the stock ship/group launch interface.
 	// Fighters keep the existing one-click server radial.  The packed ship is

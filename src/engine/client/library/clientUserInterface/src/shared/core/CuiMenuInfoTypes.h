@@ -180,6 +180,14 @@ namespace Cui
 			SERVER_MENU2 = CLIENT_MENU_LAST + 2,
 			SERVER_PET_MOUNT = CLIENT_MENU_LAST + 178,
 			SERVER_VEHICLE_ENTER_EXIT = CLIENT_MENU_LAST + 183,
+
+			// client-only decoration mode items. They sit far above the whole
+			// server range on purpose: never add client items before
+			// CLIENT_MENU_LAST, that shifts every SERVER_* id (see menu_info_types.java
+			// and radial_menu.tab). Added with serverNotify == false, so the server
+			// never sees them.
+			DECOR_MOVE_WITH_GIZMO = 0xF000,
+			DECOR_ENTER_MODE      = 0xF001,
 		};
 
 		void                  install ();

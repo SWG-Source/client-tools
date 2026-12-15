@@ -124,6 +124,7 @@
 #include "swgClientUserInterface/SwgCuiSpaceZoneMap.h"
 #include "swgClientUserInterface/SwgCuiSplash.h"
 #include "swgClientUserInterface/SwgCuiStructurePlacement.h"
+#include "swgClientUserInterface/SwgCuiDecorationHud.h"
 #include "swgClientUserInterface/SwgCuiTcgWindow.h"
 #include "swgClientUserInterface/SwgCuiTicketPurchase.h"
 #include "swgClientUserInterface/SwgCuiTrade.h"
@@ -214,6 +215,7 @@ void SwgCuiMediatorFactorySetup::install ()
 	MAKE_SWG_CTOR (IMEInput,                          "/Debug.IME");
 	MAKE_SWG_CTOR (Splash,                            "/Splash");
 	MAKE_SWG_CTOR (StructurePlacement,                "/Placement");
+	MAKE_SWG_CTOR (DecorationHud,                     "/DecorationHud");
 	MAKE_SWG_CTOR_WS (Vendor,                         "/Auction.AuctionList");
 	MAKE_SWG_CTOR_WS (VendorSetPrice,                 "/Auction.AuctionsetPrice");
 	MAKE_SWG_CTOR_WS (ChatRooms,                      "/pda.ChatRooms");

@@ -265,6 +265,7 @@ namespace CuiActions
 	MAKE_ACTION(rating);
 	MAKE_ACTION(commPlayerQuest);
 	MAKE_ACTION(gcwInfo);
+	MAKE_ACTION(decorationMode);
 }
 
 #undef MAKE_ACTION
