@@ -81,6 +81,11 @@ The pad fields are **removed** and the server is in **`fresh`** mode, which matc
 
 The script swaps both `SwgGameServer` binaries (`/opt/swg/build/bin` and `D:\SWG-Server\build\bin`), the five `serverGame` source files, and the build's generated `Packager.cpp` with the `*.stage201142` or `*.fresh` copies kept next to them. A round trip (stage → fresh) was tested.
 
+Update 2026-12-15 (step 1 of the next-client plan):
+- `fresh` now also appends `AutoDeltaVariable<int> m_jediState` (always 0) as the last PLAY9 field, matching the client (`PlayerObject.cpp:572-573`). It is listed in `codegen/package_data.txt`, which the script now swaps as well.
+- `server-02` (world snapshot bias, no server effect) and `server-03` (`DecorSetTransform`) are applied, all server binaries are rebuilt, and the changed ones are deployed. The backups are `*.pre_step1`.
+- The `stage` binary snapshot predates these changes, so switching to `stage` also drops `DecorSetTransform`. The old client never sends it.
+
 Gotcha: the build compiles `build/.../shared/generated/Packager.cpp`, which is generated from `Packager_cpp.template` and `codegen/package_data.txt`. The stage pads had been hand-added there, not in `package_data.txt`, so editing `src/.../generated/Packager.cpp` alone does nothing.
 
 ## Server compatibility reminder (original note)
