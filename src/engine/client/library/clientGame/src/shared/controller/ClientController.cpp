@@ -264,6 +264,32 @@ void ClientControllerNamespace::handleCombatActionMessage (const MessageQueueCom
 	}
 }
 
+//-----------------------------------------------------------------------
+
+namespace ClientControllerDecorNamespace
+{
+	NetworkId s_watchedId;
+	bool      s_watchedArrived = false;
+	Transform s_watchedTransform_p;
+}
+
+void ClientController::watchServerTransform (NetworkId const & id)
+{
+	ClientControllerDecorNamespace::s_watchedId      = id;
+	ClientControllerDecorNamespace::s_watchedArrived = false;
+}
+
+bool ClientController::consumeWatchedServerTransform (Transform & outTransform_p)
+{
+	if (!ClientControllerDecorNamespace::s_watchedArrived)
+		return false;
+
+	outTransform_p = ClientControllerDecorNamespace::s_watchedTransform_p;
+	ClientControllerDecorNamespace::s_watchedArrived = false;
+	ClientControllerDecorNamespace::s_watchedId      = NetworkId::cms_invalid;
+	return true;
+}
+
 // ======================================================================
 
 ClientController::ClientController (Object* newOwner) :
@@ -525,6 +551,12 @@ void ClientController::handleNetUpdateTransformWithParent(const MessageQueueData
 #endif
 			getOwner ()->setTransform_o2p(message.getTransform());
 		CellProperty::setPortalTransitionsEnabled(true);
+
+		if (ClientControllerDecorNamespace::s_watchedId.isValid () && getOwner ()->getNetworkId () == ClientControllerDecorNamespace::s_watchedId)
+		{
+			ClientControllerDecorNamespace::s_watchedTransform_p = message.getTransform ();
+			ClientControllerDecorNamespace::s_watchedArrived     = true;
+		}
 	}
 }
 

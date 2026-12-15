@@ -41,6 +41,12 @@ public:
 	virtual float         getCurrentSpeed       () const;
 
 	bool                  isSettingBaselines    () const;
+
+	//-- decoration mode: be told when the server's transform for one object arrives.
+	//-- Static objects get it as CM_netUpdateTransformWithParent inside an
+	//-- ObjControllerMessage, not as UpdateTransformWithParentMessage.
+	static void           watchServerTransform       (NetworkId const & id);
+	static bool           consumeWatchedServerTransform (Transform & outTransform_p);
 	void                  sendTransform         (const Transform& transform_p, const bool reliable = false);
 	void                  sendTransformUsingParent(const Transform& transform_p, NetworkId const &parentId, const bool reliable = false);
 

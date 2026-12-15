@@ -13,6 +13,7 @@
 #include "UIMessage.h"
 #include "UIPage.h"
 #include "UIText.h"
+#include "clientGame/ClientController.h"
 #include "clientGame/ClientObject.h"
 #include "clientGame/ClientWorld.h"
 #include "clientGame/DecorCamera.h"
@@ -886,6 +887,7 @@ bool SwgCuiDecorationHud::sendTransform (ClientObject & item, Transform const & 
 	m_pendingKind     = kind;
 	m_pendingSeconds  = 0.0f;
 	m_secondsSinceSend = 0.0f;
+	ClientController::watchServerTransform (m_pendingItem);
 
 	//-- show the wanted place while we wait
 	item.setTransform_o2p (transform_p);
@@ -900,6 +902,7 @@ void SwgCuiDecorationHud::commitResolved (bool const accepted, Transform const &
 		return;
 
 	m_pending = false;
+	ClientController::watchServerTransform (NetworkId::cms_invalid);
 
 	if (!accepted)
 	{
@@ -990,6 +993,13 @@ void SwgCuiDecorationHud::update (float const deltaTimeSecs)
 
 	if (m_pending)
 	{
+		Transform server_p;
+		if (ClientController::consumeWatchedServerTransform (server_p))
+		{
+			commitResolved (true, server_p);
+			return;
+		}
+
 		m_pendingSeconds += deltaTimeSecs;
 		if (m_pendingSeconds > cs_commitTimeoutSeconds)
 			commitResolved (false, m_pendingBefore_p);
