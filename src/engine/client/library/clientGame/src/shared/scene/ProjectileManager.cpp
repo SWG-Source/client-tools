@@ -726,10 +726,16 @@ void ProjectileManager::createClientProjectile(Object * const object, int const 
 		FILE * file = 0;
 		if (!fopen_s(&file, "atmospheric-shots.log", patrolSamples ? "a" : "w") && file)
 		{
-			fprintf(file, "%u stamp=%u target=%s type=%s weapon=%d depth=%.2f offset=%.2f range=%.2f speed=%.2f\n",
-				++patrolSamples, GameNetwork::getServerSyncStampLong(), diagnosticTarget->getNetworkId().getValueString().c_str(),
+			Transform const packed = createProjectileMessage.getTransform_p();
+			Vector const origin = packed.getPosition_p();
+			Vector const aim = packed.getLocalFrameK_p();
+			Vector const root = diagnosticTarget->getPosition_w();
+			fprintf(file, "%u stamp=%u target=%s type=%s weapon=%d depth=%.2f offset=%.2f range=%.2f speed=%.2f "
+				"origin=%.3f,%.3f,%.3f direction=%.6f,%.6f,%.6f root=%.3f,%.3f,%.3f center=%.3f,%.3f,%.3f\n",
+				++patrolSamples, createProjectileMessage.getSyncStampLong(), diagnosticTarget->getNetworkId().getValueString().c_str(),
 				diagnosticTarget->getObjectTemplateName(), weaponIndex, depth, (offset - direction * depth).magnitude(),
-				shipObject->getWeaponRange(weaponIndex), shipObject->getCurrentSpeed());
+				shipObject->getWeaponRange(weaponIndex), shipObject->getCurrentSpeed(),
+				origin.x, origin.y, origin.z, aim.x, aim.y, aim.z, root.x, root.y, root.z, center.x, center.y, center.z);
 			fclose(file);
 		}
 	}
