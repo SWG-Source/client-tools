@@ -23,6 +23,12 @@
 // means it was refused and the item snaps back. Undo / redo resend the
 // before / after transforms. Pitch and roll need force_shui_tier_02.
 //
+// M5: "Place with Gizmo" on an inventory item opens the mode with a see-through
+// ghost of it under the cursor; a click drops it there (/transferItemMisc, 6 m
+// from the character), then the wheel-chosen turn is sent as a transform.
+// Snap to Surface drops the selected item onto whatever is below it. Orbit
+// circles the camera around the selected item (right-drag turns, wheel zooms).
+//
 //===================================================================
 
 #ifndef INCLUDED_SwgCuiDecorationHud_H
@@ -38,10 +44,12 @@
 #include <vector>
 
 class ClientObject;
+class Object;
 class UIButton;
 class UISliderbar;
 class UIText;
 class UIWidget;
+class CellProperty;
 
 //===================================================================
 
@@ -62,6 +70,9 @@ public:
 	virtual void receiveMessage (MessageDispatch::Emitter const & source, MessageDispatch::MessageBase const & message);
 
 	void         setTarget (NetworkId const & target);
+
+	//-- M5: drop this inventory item with a ghost preview
+	void         beginPlacement (NetworkId const & item);
 
 	//-- true if the decoration page was loaded from the UI data
 	//-- (it comes from a ui_root.ui override, not from the stock archives)
@@ -100,6 +111,18 @@ private:
 	void         updateUndoButtons  ();
 
 	ClientObject * getTargetObject () const;
+
+	//-- M5: placing from the inventory
+	void         updatePlacement   ();
+	void         commitPlacement   ();
+	void         cancelPlacement   (bool announce);
+	void         destroyGhost      ();
+	bool         findPlacementPoint (CellProperty *& outCell, Vector & outPoint_w) const;
+
+	//-- M5: snap and orbit
+	void         snapToSurface ();
+	void         enterOrbit    ();
+	void         leaveOrbit    ();
 
 	struct Edit
 	{
@@ -155,6 +178,21 @@ private:
 	//-- undo / redo: m_undoCursor edits are applied
 	std::vector<Edit> m_edits;
 	size_t     m_undoCursor;
+
+	//-- M5
+	UIButton * m_buttonCamFree;
+	UIButton * m_buttonCamOrbit;
+	UIButton * m_buttonSnapSurface;
+
+	NetworkId  m_placeItem;           // inventory item being placed (ghost shown)
+	Object *   m_ghost;
+	float      m_placeYaw;
+	bool       m_placePending;        // transfer sent, waiting for the item to show up in the cell
+	NetworkId  m_placeCell;
+	Transform  m_placeTransform_p;
+	float      m_placeSeconds;
+
+	bool       m_orbit;
 
 	int        m_moveStepIndex;       // slider 0..99 -> 0.01..1.00 m
 	int        m_rotateSnapIndex;     // slider 0..4 -> off, 5, 15, 45, 90 degrees

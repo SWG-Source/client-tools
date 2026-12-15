@@ -188,6 +188,7 @@ namespace Cui
 			// never sees them.
 			DECOR_MOVE_WITH_GIZMO = 0xF000,
 			DECOR_ENTER_MODE      = 0xF001,
+			DECOR_PLACE_FROM_INVENTORY = 0xF002,
 		};
 
 		void                  install ();

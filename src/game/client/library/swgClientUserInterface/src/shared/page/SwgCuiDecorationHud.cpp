@@ -16,6 +16,10 @@
 #include "clientGame/ClientController.h"
 #include "clientGame/ClientObject.h"
 #include "clientGame/ClientWorld.h"
+#include "clientGame/ContainerInterface.h"
+#include "clientGame/FreeCamera.h"
+#include "clientGraphics/RenderWorld.h"
+#include "clientObject/DetailAppearance.h"
 #include "clientGame/DecorCamera.h"
 #include "clientGame/CreatureObject.h"
 #include "clientGame/Game.h"
@@ -27,8 +31,13 @@
 #include "clientUserInterface/CuiSystemMessageManager.h"
 #include "sharedCollision/CollideParameters.h"
 #include "sharedCollision/CollisionInfo.h"
+#include "sharedCollision/Extent.h"
 #include "sharedFoundation/NetworkIdArchive.h"
+#include "sharedGame/SharedObjectTemplate.h"
+#include "sharedMath/AxialBox.h"
 #include "sharedMath/Quaternion.h"
+#include "sharedObject/Appearance.h"
+#include "sharedObject/AppearanceTemplateList.h"
 #include "sharedMathArchive/QuaternionArchive.h"
 #include "sharedMathArchive/VectorArchive.h"
 #include "sharedNetworkMessages/GenericValueTypeMessage.h"
@@ -71,6 +80,47 @@ namespace SwgCuiDecorationHudNamespace
 	size_t const cs_maxEdits = 64;
 
 	char const * const cs_tiltCollection = "force_shui_tier_02";
+
+	//-- /transferItemMisc only reaches this far from the character
+	float const cs_placeRange = 6.0f;
+
+	//-- the item must show up in the cell by then
+	float const cs_placeTimeoutSeconds = 4.0f;
+
+	//-- how see-through the placement ghost is
+	float const cs_ghostAlpha = 0.45f;
+
+	//-- surfaces a dropped item can land on: furniture and the room itself
+	uint16 const cs_surfaceFlags = static_cast<uint16> (ClientWorld::CF_tangible | ClientWorld::CF_tangibleNotTargetable | ClientWorld::CF_interiorObjects | ClientWorld::CF_interiorGeometry | ClientWorld::CF_childObjects);
+
+	float const cs_orbitMinDistance = 0.75f;
+	float const cs_orbitZoomPerNotch = 0.15f;
+
+	//-- translucency recipe for .apt furniture (DetailAppearance); other kinds stay opaque
+	void makeTranslucent (Appearance * const appearance, float const alpha)
+	{
+		if (!appearance)
+			return;
+
+		appearance->setAlpha (true, alpha, true, alpha);
+
+		DetailAppearance * const detail = appearance->asDetailAppearance ();
+		if (detail)
+		{
+			detail->setCrossFadeEnabled (false);
+			for (int i = 0; i < detail->getDetailLevelCount (); ++i)
+				const_cast<Appearance *> (detail->getAppearance (i))->setAlpha (true, alpha, true, alpha);
+		}
+	}
+
+	//-- the item's extent in its own space, or a small box when it has none
+	AxialBox getLocalBox (Object const & object)
+	{
+		Appearance const * const appearance = object.getAppearance ();
+		if (appearance && appearance->getExtent ())
+			return appearance->getExtent ()->getBoundingBox ();
+		return AxialBox (Vector (-0.1f, 0.0f, -0.1f), Vector (0.1f, 0.2f, 0.1f));
+	}
 
 	float const cs_rotateSnapPresets [] = { 0.0f, 5.0f, 15.0f, 45.0f, 90.0f };
 	int const   cs_rotateSnapPresetCount = static_cast<int> (sizeof (cs_rotateSnapPresets) / sizeof (cs_rotateSnapPresets [0]));
@@ -222,6 +272,17 @@ SwgCuiDecorationHud::SwgCuiDecorationHud (UIPage & page) :
 	m_secondsSinceSend (100.0f),
 	m_edits          (),
 	m_undoCursor     (0),
+	m_buttonCamFree  (0),
+	m_buttonCamOrbit (0),
+	m_buttonSnapSurface (0),
+	m_placeItem      (),
+	m_ghost          (0),
+	m_placeYaw       (0.0f),
+	m_placePending   (false),
+	m_placeCell      (),
+	m_placeTransform_p (),
+	m_placeSeconds   (0.0f),
+	m_orbit          (false),
 	m_moveStepIndex  (9),
 	m_rotateSnapIndex (2)
 {
@@ -240,6 +301,9 @@ SwgCuiDecorationHud::SwgCuiDecorationHud (UIPage & page) :
 	IGNORE_RETURN (getCodeDataObject (TUISliderbar, m_sliderRotateSnap, "sliderRotateSnap", true));
 	IGNORE_RETURN (getCodeDataObject (TUIText,   m_textMoveStepValue,   "textMoveStepValue",   true));
 	IGNORE_RETURN (getCodeDataObject (TUIText,   m_textRotateSnapValue, "textRotateSnapValue", true));
+	IGNORE_RETURN (getCodeDataObject (TUIButton, m_buttonCamFree,      "buttonCamFree",      true));
+	IGNORE_RETURN (getCodeDataObject (TUIButton, m_buttonCamOrbit,     "buttonCamOrbit",     true));
+	IGNORE_RETURN (getCodeDataObject (TUIButton, m_buttonSnapSurface,  "buttonSnapSurface",  true));
 
 	//-- server answers to commits arrive as ordinary transform updates;
 	//-- listen for the mediator's whole life so a late answer is never missed
@@ -253,6 +317,10 @@ SwgCuiDecorationHud::SwgCuiDecorationHud (UIPage & page) :
 SwgCuiDecorationHud::~SwgCuiDecorationHud ()
 {
 	disconnectAll ();
+	destroyGhost ();
+	m_buttonCamFree  = 0;
+	m_buttonCamOrbit = 0;
+	m_buttonSnapSurface = 0;
 	m_buttonUndo     = 0;
 	m_buttonRedo     = 0;
 	m_buttonResetRotation = 0;
@@ -287,6 +355,24 @@ void SwgCuiDecorationHud::setTarget (NetworkId const & target)
 	m_target = target;
 	DecorCamera::setGizmoTarget (m_target);
 	updateTargetText ();
+
+	if (m_orbit && isActive ())
+		enterOrbit ();
+}
+
+//-------------------------------------------------------------------
+
+void SwgCuiDecorationHud::beginPlacement (NetworkId const & item)
+{
+	destroyGhost ();
+	m_placeItem    = item;
+	m_placeYaw     = 0.0f;
+	m_placePending = false;
+
+	if (m_textObjectName)
+		m_textObjectName->SetLocalText (Unicode::narrowToWide ("Placing: ") + getDisplayName (item));
+	if (m_textObjectId)
+		m_textObjectId->SetLocalText (Unicode::narrowToWide ("Click to place, wheel turns, Esc cancels"));
 }
 
 //-------------------------------------------------------------------
@@ -402,6 +488,8 @@ bool SwgCuiDecorationHud::OnMessage (UIWidget * const context, UIMessage const &
 		//-- first Esc cancels a drag, the next one leaves the mode
 		if (m_dragging)
 			endDrag (false);
+		else if (m_placeItem.isValid ())
+			cancelPlacement (true);
 		else
 			deactivate ();
 		return false;
@@ -437,6 +525,12 @@ bool SwgCuiDecorationHud::OnMessage (UIWidget * const context, UIMessage const &
 
 	case UIMessage::LeftMouseDown:
 		{
+			if (m_placeItem.isValid ())
+			{
+				commitPlacement ();
+				return false;
+			}
+
 			//-- a gizmo handle under the cursor wins over picking another item
 			if (beginDrag (msg.MouseCoords.x, msg.MouseCoords.y))
 				return false;
@@ -471,6 +565,12 @@ bool SwgCuiDecorationHud::OnMessage (UIWidget * const context, UIMessage const &
 			return false;
 		}
 
+		if (!m_looking && m_placeItem.isValid ())
+		{
+			updatePlacement ();
+			return false;
+		}
+
 		if (!m_looking)
 		{
 			updateHover ();
@@ -494,7 +594,17 @@ bool SwgCuiDecorationHud::OnMessage (UIWidget * const context, UIMessage const &
 			m_lastMouseY = msg.MouseCoords.y;
 
 			if (dx != 0 || dy != 0)
-				groundScene->flyRotate (static_cast<float> (dx) * cs_lookRadiansPerPixel, static_cast<float> (dy) * cs_lookRadiansPerPixel);
+			{
+				FreeCamera * const freeCamera = groundScene->getGodClientCamera ();
+				if (m_orbit && freeCamera)
+				{
+					//-- orbit: turn around the pivot without leaving pivot mode
+					freeCamera->setYaw   (freeCamera->getYaw ()   + static_cast<float> (dx) * cs_lookRadiansPerPixel);
+					freeCamera->setPitch (std::max (-1.5f, std::min (1.5f, freeCamera->getPitch () + static_cast<float> (dy) * cs_lookRadiansPerPixel)));
+				}
+				else
+					groundScene->flyRotate (static_cast<float> (dx) * cs_lookRadiansPerPixel, static_cast<float> (dy) * cs_lookRadiansPerPixel);
+			}
 
 			return false;
 		}
@@ -503,6 +613,23 @@ bool SwgCuiDecorationHud::OnMessage (UIWidget * const context, UIMessage const &
 	case UIMessage::MouseWheel:
 		{
 			//-- move along the view direction (the free camera's translate is in its parent/cell space)
+			if (m_placeItem.isValid () && msg.Data != 0)
+			{
+				//-- placing: the wheel turns the ghost
+				float const step = getRotateSnapDegrees () > 0.0f ? getRotateSnapDegrees () : 15.0f;
+				m_placeYaw += (msg.Data > 0 ? 1.0f : -1.0f) * step * (PI / 180.0f);
+				updatePlacement ();
+				return false;
+			}
+
+			FreeCamera * const freeCamera = groundScene->getGodClientCamera ();
+			if (m_orbit && freeCamera && msg.Data != 0)
+			{
+				float const factor = msg.Data > 0 ? (1.0f - cs_orbitZoomPerNotch) : (1.0f + cs_orbitZoomPerNotch);
+				freeCamera->setPivotDistance (std::max (cs_orbitMinDistance, freeCamera->getPivotDistance () * factor));
+				return false;
+			}
+
 			GameCamera const * const camera = groundScene->getCurrentCamera ();
 			if (camera && msg.Data != 0)
 			{
@@ -539,6 +666,12 @@ void SwgCuiDecorationHud::OnButtonPressed (UIWidget * const context)
 		undoOrRedo (true);
 	else if (context == m_buttonResetRotation)
 		resetRotation ();
+	else if (context == m_buttonSnapSurface)
+		snapToSurface ();
+	else if (context == m_buttonCamOrbit)
+		enterOrbit ();
+	else if (context == m_buttonCamFree)
+		leaveOrbit ();
 }
 
 //-------------------------------------------------------------------
@@ -572,6 +705,12 @@ void SwgCuiDecorationHud::performActivate ()
 		m_buttonRedo->AddCallback (this);
 	if (m_buttonResetRotation)
 		m_buttonResetRotation->AddCallback (this);
+	if (m_buttonCamFree)
+		m_buttonCamFree->AddCallback (this);
+	if (m_buttonCamOrbit)
+		m_buttonCamOrbit->AddCallback (this);
+	if (m_buttonSnapSurface)
+		m_buttonSnapSurface->AddCallback (this);
 	if (m_sliderMoveStep)
 	{
 		m_sliderMoveStep->SetValue (m_moveStepIndex, false);
@@ -606,9 +745,13 @@ void SwgCuiDecorationHud::performActivate ()
 
 	m_looking = false;
 	m_dragging = false;
+	m_orbit   = false;
 	m_hover   = NetworkId::cms_invalid;
 	DecorCamera::setGizmoTarget (m_target);
-	updateTargetText ();
+	if (m_placeItem.isValid ())
+		beginPlacement (m_placeItem);
+	else
+		updateTargetText ();
 }
 
 //-------------------------------------------------------------------
@@ -628,6 +771,15 @@ void SwgCuiDecorationHud::performDeactivate ()
 		m_buttonRedo->RemoveCallback (this);
 	if (m_buttonResetRotation)
 		m_buttonResetRotation->RemoveCallback (this);
+	if (m_buttonCamFree)
+		m_buttonCamFree->RemoveCallback (this);
+	if (m_buttonCamOrbit)
+		m_buttonCamOrbit->RemoveCallback (this);
+	if (m_buttonSnapSurface)
+		m_buttonSnapSurface->RemoveCallback (this);
+
+	cancelPlacement (false);
+	leaveOrbit ();
 	if (m_sliderMoveStep)
 		m_sliderMoveStep->RemoveCallback (this);
 	if (m_sliderRotateSnap)
@@ -991,6 +1143,40 @@ void SwgCuiDecorationHud::update (float const deltaTimeSecs)
 
 	m_secondsSinceSend += deltaTimeSecs;
 
+	if (m_placePending)
+	{
+		Object * const object = NetworkIdManager::getObjectById (m_placeItem);
+		ClientObject * const item = object ? object->asClientObject () : 0;
+		CellProperty const * const cell = item ? item->getParentCell () : 0;
+
+		if (item && cell && !cell->isWorldCell () && cell->getOwner ().getNetworkId () == m_placeCell)
+		{
+			//-- it is in the room: select it and send the turn chosen with the wheel
+			m_placePending = false;
+			m_placeItem    = NetworkId::cms_invalid;
+			setTarget (item->getNetworkId ());
+
+			Transform const arrived_p = item->getTransform_o2p ();
+			if (m_placeYaw != 0.0f)
+			{
+				Transform wanted_p = m_placeTransform_p;
+				wanted_p.setPosition_p (arrived_p.getPosition_p ());
+				IGNORE_RETURN (sendTransform (*item, wanted_p, arrived_p, CK_edit));
+			}
+		}
+		else
+		{
+			m_placeSeconds += deltaTimeSecs;
+			if (m_placeSeconds > cs_placeTimeoutSeconds)
+			{
+				m_placePending = false;
+				m_placeItem    = NetworkId::cms_invalid;
+				updateTargetText ();
+				systemMessage ("The item could not be placed there.");
+			}
+		}
+	}
+
 	if (m_pending)
 	{
 		Transform server_p;
@@ -1022,6 +1208,278 @@ void SwgCuiDecorationHud::receiveMessage (MessageDispatch::Emitter const &, Mess
 
 	if (update.getNetworkId () == m_pendingItem)
 		commitResolved (true, update.getTransform ());
+}
+
+//-------------------------------------------------------------------
+
+bool SwgCuiDecorationHud::findPlacementPoint (CellProperty *& outCell, Vector & outPoint_w) const
+{
+	GroundScene * const groundScene = getGroundScene ();
+	GameCamera const * const camera = groundScene ? groundScene->getCurrentCamera () : 0;
+	CreatureObject const * const player = Game::getPlayerCreature ();
+	CellProperty const * const playerCell = player ? player->getParentCell () : 0;
+	if (!camera || !playerCell || playerCell->isWorldCell ())
+		return false;
+
+	Vector start_w;
+	Vector direction_w;
+	if (!getMouseRay (start_w, direction_w))
+		return false;
+
+	CollisionInfo result;
+	if (!ClientWorld::collide (camera->getParentCell (), start_w, start_w + direction_w * cs_pickDistance, CollideParameters::cms_toolPickDefault, result, cs_surfaceFlags, Game::getPlayer ()))
+		return false;
+
+	//-- the room that was hit: the cell itself for walls and floors, else the hit object's cell
+	Object * const hit = const_cast<Object *> (result.getObject ());
+	if (!hit)
+		return false;
+
+	CellProperty * cell = hit->getCellProperty ();
+	if (!cell)
+		cell = hit->getParentCell ();
+
+	if (!cell || cell->isWorldCell () || cell->getPortalProperty () != playerCell->getPortalProperty ())
+		return false;
+
+	outCell    = cell;
+	outPoint_w = result.getPoint ();
+	return true;
+}
+
+//-------------------------------------------------------------------
+
+void SwgCuiDecorationHud::updatePlacement ()
+{
+	if (!m_placeItem.isValid () || m_placePending)
+		return;
+
+	Object * const object = NetworkIdManager::getObjectById (m_placeItem);
+	if (!object)
+	{
+		cancelPlacement (false);
+		return;
+	}
+
+	CellProperty * cell = 0;
+	Vector point_w;
+	if (!findPlacementPoint (cell, point_w))
+	{
+		if (m_ghost && m_ghost->isInWorld ())
+			m_ghost->removeFromWorld ();
+		return;
+	}
+
+	if (!m_ghost)
+	{
+		//-- the template's appearance; inventory items may not have one loaded
+		std::string appearanceName;
+		SharedObjectTemplate const * const objectTemplate = dynamic_cast<SharedObjectTemplate const *> (object->getObjectTemplate ());
+		if (objectTemplate)
+			appearanceName = objectTemplate->getAppearanceFilename ();
+		if (appearanceName.empty () && object->getAppearance () && object->getAppearance ()->getAppearanceTemplateName ())
+			appearanceName = object->getAppearance ()->getAppearanceTemplateName ();
+		if (appearanceName.empty ())
+			return;
+
+		m_ghost = new Object ();
+		m_ghost->setAppearance (AppearanceTemplateList::createAppearance (appearanceName.c_str ()));
+		m_ghost->addNotification (ClientWorld::getIntangibleNotification ());
+		RenderWorld::addObjectNotifications (*m_ghost);
+		makeTranslucent (m_ghost->getAppearance (), cs_ghostAlpha);
+	}
+
+	Transform t;
+	t.yaw_l (m_placeYaw);
+	t.setPosition_p (cell->getOwner ().rotateTranslate_w2o (point_w));
+
+	if (m_ghost->getParentCell () != cell)
+		m_ghost->setParentCell (cell);
+	m_ghost->setTransform_o2p (t);
+	if (!m_ghost->isInWorld ())
+		m_ghost->addToWorld ();
+
+	m_placeCell        = cell->getOwner ().getNetworkId ();
+	m_placeTransform_p = t;
+}
+
+//-------------------------------------------------------------------
+
+void SwgCuiDecorationHud::commitPlacement ()
+{
+	if (!m_placeItem.isValid () || m_placePending)
+		return;
+
+	Object * const object = NetworkIdManager::getObjectById (m_placeItem);
+	ClientObject * const item = object ? object->asClientObject () : 0;
+	CreatureObject const * const player = Game::getPlayerCreature ();
+
+	CellProperty * cell = 0;
+	Vector point_w;
+	if (!item || !player || !findPlacementPoint (cell, point_w))
+	{
+		systemMessage ("Point at a floor or a surface inside this house.");
+		return;
+	}
+
+	if (point_w.magnitudeBetween (player->getPosition_w ()) > cs_placeRange)
+	{
+		systemMessage ("That spot is too far from your character (6 m). Walk closer or pick a nearer spot.");
+		return;
+	}
+
+	ClientObject * const cellObject = cell->getOwner ().asClientObject ();
+	if (!cellObject)
+		return;
+
+	Transform t;
+	t.yaw_l (m_placeYaw);
+	t.setPosition_p (cell->getOwner ().rotateTranslate_w2o (point_w));
+	m_placeCell        = cellObject->getNetworkId ();
+	m_placeTransform_p = t;
+
+	//-- the server resets the turn on a transfer; it is sent once the item has arrived
+	if (!ContainerInterface::transferItemToCell (*cellObject, *item, t))
+	{
+		systemMessage ("The item could not be placed there.");
+		return;
+	}
+
+	destroyGhost ();
+	m_placePending = true;
+	m_placeSeconds = 0.0f;
+}
+
+//-------------------------------------------------------------------
+
+void SwgCuiDecorationHud::cancelPlacement (bool const announce)
+{
+	if (m_placePending)
+		return;   // already sent; let update () finish it
+
+	bool const wasPlacing = m_placeItem.isValid ();
+	destroyGhost ();
+	m_placeItem = NetworkId::cms_invalid;
+
+	if (wasPlacing && announce)
+	{
+		updateTargetText ();
+		systemMessage ("Placement cancelled.");
+	}
+}
+
+//-------------------------------------------------------------------
+
+void SwgCuiDecorationHud::destroyGhost ()
+{
+	if (!m_ghost)
+		return;
+
+	if (m_ghost->isInWorld ())
+		m_ghost->removeFromWorld ();
+	delete m_ghost;
+	m_ghost = 0;
+}
+
+//-------------------------------------------------------------------
+
+void SwgCuiDecorationHud::snapToSurface ()
+{
+	if (m_pending || m_dragging)
+		return;
+
+	ClientObject * const item = getTargetObject ();
+	CellProperty const * const cell = item ? item->getParentCell () : 0;
+	if (!item || !cell || !isDecoratable (*item))
+		return;
+
+	//-- cast down from the top of the item (it is skipped) to whatever is below
+	AxialBox const box = getLocalBox (*item);
+	Vector const center = box.getCenter ();
+	Vector const top_w    = item->rotateTranslate_o2w (Vector (center.x, box.getMax ().y + 0.02f, center.z));
+	Vector const bottom_w = item->rotateTranslate_o2w (Vector (center.x, box.getMin ().y, center.z));
+
+	CollisionInfo result;
+	if (!ClientWorld::collide (cell, top_w, top_w - Vector::unitY * 20.0f, CollideParameters::cms_toolPickDefault, result, cs_surfaceFlags, item))
+	{
+		systemMessage ("There is nothing below this item to snap to.");
+		return;
+	}
+
+	float const dy = result.getPoint ().y - bottom_w.y;
+	if (fabsf (dy) < 0.005f)
+		return;
+
+	Transform const before_p = item->getTransform_o2p ();
+	Transform t = before_p;
+	t.setPosition_p (before_p.getPosition_p () + cell->getOwner ().rotate_w2o (Vector::unitY * dy));
+	IGNORE_RETURN (sendTransform (*item, t, before_p, CK_edit));
+}
+
+//-------------------------------------------------------------------
+
+void SwgCuiDecorationHud::enterOrbit ()
+{
+	GroundScene * const groundScene = getGroundScene ();
+	FreeCamera * const camera = groundScene ? groundScene->getGodClientCamera () : 0;
+	ClientObject * const item = getTargetObject ();
+	if (!camera || !item)
+	{
+		if (!item)
+			systemMessage ("Select an item to orbit around.");
+		return;
+	}
+
+	Vector const center_w = item->rotateTranslate_o2w (getLocalBox (*item).getCenter ());
+	Vector const eye_w    = camera->getPosition_w ();
+
+	//-- the free camera keeps its pivot, yaw and pitch in its cell's space
+	CellProperty const * const cameraCell = camera->getParentCell ();
+	bool const inCell = cameraCell && !cameraCell->isWorldCell ();
+	Vector direction_p = inCell ? cameraCell->getOwner ().rotate_w2o (center_w - eye_w) : (center_w - eye_w);
+	Vector const pivot_p = inCell ? cameraCell->getOwner ().rotateTranslate_w2o (center_w) : center_w;
+
+	float distance = direction_p.magnitude ();
+	if (distance < cs_orbitMinDistance)
+	{
+		distance    = 2.5f;
+		direction_p = camera->getObjectFrameK_p ();
+	}
+	else
+		direction_p /= distance;
+
+	FreeCamera::Info info = camera->getInfo ();
+	info.translate = pivot_p;
+	info.yaw       = atan2f (direction_p.x, direction_p.z);
+	info.pitch     = -asinf (std::max (-1.0f, std::min (1.0f, direction_p.y)));
+	info.distance  = distance;
+	camera->setInterpolating (false);
+	camera->setInfo (info);
+	camera->setPivotDistance (distance);   // switches to pivot mode without moving the pivot
+
+	m_orbit = true;
+}
+
+//-------------------------------------------------------------------
+
+void SwgCuiDecorationHud::leaveOrbit ()
+{
+	if (!m_orbit)
+		return;
+
+	m_orbit = false;
+
+	GroundScene * const groundScene = getGroundScene ();
+	FreeCamera * const camera = groundScene ? groundScene->getGodClientCamera () : 0;
+	if (!camera)
+		return;
+
+	//-- keep the camera where it is: fly mode positions it at translate
+	FreeCamera::Info info = camera->getInfo ();
+	info.translate = camera->getPosition_p ();
+	info.distance  = 0.0f;
+	camera->setInfo (info);
+	camera->setMode (FreeCamera::M_fly);
 }
 
 //===================================================================

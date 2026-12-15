@@ -189,11 +189,20 @@ bool  SwgCuiHudActionGround::performAction (const std::string & id, const Unicod
 			return true;
 		}
 
-		NetworkId const target (Unicode::wideToNarrow (params));
+		//-- params: "<oid>" selects a placed item, "place <oid>" drops one from the inventory
+		std::string const narrow = Unicode::wideToNarrow (params);
+		bool const place = narrow.compare (0, 6, "place ") == 0;
+		NetworkId const target (place ? narrow.substr (6) : narrow);
 		SwgCuiDecorationHud * const hud = dynamic_cast<SwgCuiDecorationHud *> (CuiMediatorFactory::get (CuiMediatorTypes::DecorationHud));
 		if (hud)
 		{
-			hud->setTarget (target);
+			if (place)
+			{
+				hud->setTarget (NetworkId::cms_invalid);
+				hud->beginPlacement (target);
+			}
+			else
+				hud->setTarget (target);
 			hud->activate ();
 		}
 	}

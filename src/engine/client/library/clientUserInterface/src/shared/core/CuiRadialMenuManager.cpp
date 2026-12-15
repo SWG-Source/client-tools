@@ -2047,6 +2047,16 @@ void CuiRadialMenuManager::mergeWithServerData (const ObjectMenuRequestDataVecto
 			IGNORE_RETURN (s_helper.addSubMenu (moveRootId, DECOR_MOVE_WITH_GIZMO, Unicode::narrowToWide ("Move with Gizmo")));
 			IGNORE_RETURN (s_helper.addSubMenu (moveRootId, DECOR_ENTER_MODE,      Unicode::narrowToWide ("Decoration Mode")));
 		}
+
+		//-- an item in the player's own inventory while standing in a building:
+		//-- place it with the gizmo (decoration mode shows a ghost, a click drops it)
+		CreatureObject * const player = Game::getPlayerCreature ();
+		CellProperty const * const playerCell = player ? player->getParentCell () : 0;
+		if (clientObject && !clientObject->asCreatureObject () && player && playerCell && !playerCell->isWorldCell ()
+			&& player->getInventoryObject () && clientObject->getContainedBy () == player->getInventoryObject ())
+		{
+			IGNORE_RETURN (s_helper.addRootMenu (DECOR_PLACE_FROM_INVENTORY, Unicode::narrowToWide ("Place with Gizmo")));
+		}
 	}
 
 	if (ms_radial)
@@ -2238,6 +2248,12 @@ void CuiRadialMenuManager::performMenuAction (int sel, int index, bool serverNot
 	if (sel == DECOR_MOVE_WITH_GIZMO || sel == DECOR_ENTER_MODE)
 	{
 		IGNORE_RETURN (CuiActionManager::performAction (CuiActions::decorationMode, Unicode::narrowToWide (object->getNetworkId ().getValueString ())));
+		return;
+	}
+
+	if (sel == DECOR_PLACE_FROM_INVENTORY)
+	{
+		IGNORE_RETURN (CuiActionManager::performAction (CuiActions::decorationMode, Unicode::narrowToWide (std::string ("place ") + object->getNetworkId ().getValueString ())));
 		return;
 	}
 
