@@ -25,6 +25,7 @@
 class ClientObject;
 class UIButton;
 class UIText;
+class UIWidget;
 
 //===================================================================
 
@@ -54,6 +55,7 @@ private:
 
 	void         updateTargetText ();
 	void         updateHover      ();
+	bool         isMouseOverPanel () const;
 
 	//-- what is under the cursor; 0 if nothing selectable.
 	//-- outRejected is set when something was hit but may not be decorated
@@ -64,6 +66,7 @@ private:
 	UIText *   m_textObjectName;
 	UIText *   m_textObjectId;
 	UIButton * m_buttonExit;
+	UIWidget * m_panel;
 
 	NetworkId  m_target;
 	NetworkId  m_hover;

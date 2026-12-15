@@ -101,6 +101,7 @@ SwgCuiDecorationHud::SwgCuiDecorationHud (UIPage & page) :
 	m_textObjectName (0),
 	m_textObjectId   (0),
 	m_buttonExit     (0),
+	m_panel          (0),
 	m_target         (),
 	m_hover          (),
 	m_oldView        (0),
@@ -114,6 +115,8 @@ SwgCuiDecorationHud::SwgCuiDecorationHud (UIPage & page) :
 	IGNORE_RETURN (getCodeDataObject (TUIText,   m_textObjectName, "textObjectName", true));
 	IGNORE_RETURN (getCodeDataObject (TUIText,   m_textObjectId,   "textObjectId",   true));
 	IGNORE_RETURN (getCodeDataObject (TUIButton, m_buttonExit,     "buttonExit",     true));
+
+	m_panel = dynamic_cast<UIWidget *> (getPage ().GetObjectFromPath ("panel", TUIWidget));
 }
 
 //-------------------------------------------------------------------
@@ -123,6 +126,7 @@ SwgCuiDecorationHud::~SwgCuiDecorationHud ()
 	m_textObjectName = 0;
 	m_textObjectId   = 0;
 	m_buttonExit     = 0;
+	m_panel          = 0;
 }
 
 //-------------------------------------------------------------------
@@ -202,6 +206,16 @@ ClientObject * SwgCuiDecorationHud::pickUnderCursor (bool & outRejected)
 
 //-------------------------------------------------------------------
 
+bool SwgCuiDecorationHud::isMouseOverPanel () const
+{
+	if (!m_panel || !m_panel->IsVisible ())
+		return false;
+
+	return m_panel->GetWorldRect ().ContainsPoint (UIManager::gUIManager ().GetLastMouseCoord ());
+}
+
+//-------------------------------------------------------------------
+
 void SwgCuiDecorationHud::updateHover ()
 {
 	bool rejected = false;
@@ -234,8 +248,14 @@ bool SwgCuiDecorationHud::OnMessage (UIWidget * const context, UIMessage const &
 		return false;
 	}
 
-	//-- camera control only on the empty (world) part of the page, not on the panel
+	//-- camera control and picking only on the empty (world) part of the page.
+	//-- The page sees mouse messages before its children, so test the panel's
+	//-- rectangle too, or its buttons never get their clicks. A drag that started
+	//-- in the world keeps going even when it crosses the panel.
 	if (context != &getPage ())
+		return true;
+
+	if (!m_looking && isMouseOverPanel ())
 		return true;
 
 	GroundScene * const groundScene = getGroundScene ();
