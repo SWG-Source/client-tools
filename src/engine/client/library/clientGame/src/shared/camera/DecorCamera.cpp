@@ -29,12 +29,21 @@ namespace DecorCameraNamespace
 	NetworkId             s_hover;
 	DecorCamera::GizmoMode s_mode         = DecorCamera::GM_move;
 	DecorCamera::Handle   s_activeHandle  = DecorCamera::H_none;
+	bool                  s_pitchRollAllowed = false;
+
+	//-- how close (pixels) the cursor must be to a handle to grab it
+	float const cs_pickPixels = 12.0f;
 
 	int const   cs_ringTessellation = 48;
 
 	//-- the gizmo never gets smaller than this on screen (fraction of camera distance)
 	float const cs_minScreenFraction = 0.12f;
 	float const cs_minSize           = 0.25f;
+
+	//-- The frame buffer's alpha channel is the bloom (glow) mask, so the opaque
+	//-- passes write this instead of 1.0. Without blending it does not change the
+	//-- colour; 0 means no glow at all.
+	float const cs_glowAlpha         = 0.0f;
 
 	//-- alpha of the pass that shows through walls and furniture
 	float const cs_occludedAlpha     = 0.35f;
@@ -127,8 +136,11 @@ namespace DecorCameraNamespace
 		}
 	}
 
-	VectorArgb axisColor (int axis, float alpha, bool active)
+	VectorArgb axisColor (int axis, float alpha, bool active, bool enabled)
 	{
+		if (!enabled)
+			return VectorArgb (alpha, 0.35f, 0.35f, 0.35f);
+
 		if (active)
 			return VectorArgb (alpha, 1.0f, 1.0f, 0.2f);
 
@@ -247,6 +259,95 @@ bool DecorCamera::getGizmoFrame (Vector & origin, Vector * const axes, float & s
 
 //-------------------------------------------------------------------
 
+void DecorCamera::setPitchRollAllowed (bool const allowed)
+{
+	s_pitchRollAllowed = allowed;
+}
+
+//-------------------------------------------------------------------
+
+bool DecorCamera::isHandleEnabled (Handle const handle)
+{
+	if (handle == H_none)
+		return false;
+
+	if (s_mode == GM_rotate && (handle == H_x || handle == H_z))
+		return s_pitchRollAllowed;
+
+	return true;
+}
+
+//-------------------------------------------------------------------
+
+DecorCamera::Handle DecorCamera::pickHandle (int const screenX, int const screenY) const
+{
+	Vector origin;
+	Vector axes [3];
+	float size = 0.0f;
+	if (!getGizmoFrame (origin, axes, size))
+		return H_none;
+
+	float const mx = static_cast<float> (screenX);
+	float const my = static_cast<float> (screenY);
+
+	Handle best = H_none;
+	float bestDistance = cs_pickPixels;
+
+	for (int i = 0; i < 3; ++i)
+	{
+		Handle const handle = static_cast<Handle> (H_x + i);
+		if (!isHandleEnabled (handle))
+			continue;
+
+		//-- the handle as a polyline in world space
+		std::vector<Vector> points;
+		bool closed = false;
+		if (s_mode == GM_move)
+		{
+			points.push_back (origin);
+			points.push_back (origin + axes [i] * size);
+		}
+		else
+		{
+			Vector const & u = axes [(i + 1) % 3];
+			Vector const & w = axes [(i + 2) % 3];
+			for (int k = 0; k < cs_ringTessellation; ++k)
+			{
+				float const angle = PI_TIMES_2 * static_cast<float> (k) / static_cast<float> (cs_ringTessellation);
+				points.push_back (origin + (u * cosf (angle) + w * sinf (angle)) * size);
+			}
+			closed = true;
+		}
+
+		//-- distance from the cursor to each projected segment
+		size_t const segments = closed ? points.size () : points.size () - 1;
+		for (size_t k = 0; k < segments; ++k)
+		{
+			float ax, ay, bx, by;
+			if (!projectInWorldSpace (points [k], &ax, &ay, 0, false) || !projectInWorldSpace (points [(k + 1) % points.size ()], &bx, &by, 0, false))
+				continue;
+
+			float const dx = bx - ax;
+			float const dy = by - ay;
+			float const lengthSquared = dx * dx + dy * dy;
+			float t = lengthSquared > 0.0f ? ((mx - ax) * dx + (my - ay) * dy) / lengthSquared : 0.0f;
+			t = std::max (0.0f, std::min (1.0f, t));
+			float const px = ax + dx * t - mx;
+			float const py = ay + dy * t - my;
+			float const distance = sqrtf (px * px + py * py);
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = handle;
+			}
+		}
+	}
+
+	return best;
+}
+
+//-------------------------------------------------------------------
+
 void DecorCamera::drawScene () const
 {
 	FreeCamera::drawScene ();
@@ -258,8 +359,8 @@ void DecorCamera::drawScene () const
 	Object const * const hover = (s_hover.isValid () && s_hover != s_target) ? NetworkIdManager::getObjectById (s_hover) : 0;
 	if (hover)
 	{
-		Graphics::setStaticShader (ShaderTemplateList::get3dVertexColorAZStaticShader ());
-		drawBoxAround (*hover, VectorArgb (0.6f, 0.8f, 0.8f, 0.8f));
+		Graphics::setStaticShader (ShaderTemplateList::get3dVertexColorZStaticShader ());
+		drawBoxAround (*hover, VectorArgb (cs_glowAlpha, 0.55f, 0.6f, 0.6f));
 	}
 
 	Object const * const target = NetworkIdManager::getObjectById (s_target);
@@ -270,7 +371,7 @@ void DecorCamera::drawScene () const
 	Graphics::setStaticShader (ShaderTemplateList::get3dVertexColorAStaticShader ());
 	drawBoxAround (*target, VectorArgb (cs_occludedAlpha, 1.0f, 0.85f, 0.2f));
 	Graphics::setStaticShader (ShaderTemplateList::get3dVertexColorZStaticShader ());
-	drawBoxAround (*target, VectorArgb (1.0f, 1.0f, 0.85f, 0.2f));
+	drawBoxAround (*target, VectorArgb (cs_glowAlpha, 1.0f, 0.85f, 0.2f));
 
 	drawGizmo (*target, true);
 	drawGizmo (*target, false);
@@ -288,7 +389,7 @@ void DecorCamera::drawGizmo (Object const & target, bool const occludedPass) con
 	if (!getGizmoFrame (origin, axes, size))
 		return;
 
-	float const alpha = occludedPass ? cs_occludedAlpha : 1.0f;
+	float const alpha = occludedPass ? cs_occludedAlpha : cs_glowAlpha;
 	Vector const eye = getPosition_w ();
 
 	GlCullMode const oldCullMode = Graphics::getCullMode ();
@@ -328,7 +429,7 @@ void DecorCamera::drawGizmo (Object const & target, bool const occludedPass) con
 			addRibbon (triangles, ring, true, eye, size * cs_ringBandWidth * 0.5f);
 		}
 
-		drawTriangles (triangles, axisColor (i, alpha, active));
+		drawTriangles (triangles, axisColor (i, alpha, active, isHandleEnabled (static_cast<Handle> (H_x + i))));
 	}
 
 	Graphics::setCullMode (oldCullMode);

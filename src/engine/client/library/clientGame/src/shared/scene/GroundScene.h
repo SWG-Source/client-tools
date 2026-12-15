@@ -86,6 +86,10 @@ private:
 
 	//-- free camera input
 	InputMap*               m_freeCameraInputMap;
+
+	//-- decoration mode: the free camera is driven by the player's own key bindings
+	bool                    m_freeCameraUsesPlayerKeys;
+	MessageQueue*           m_savedPlayerInputQueue;
 	MouseCursor*            m_mouseCursor;
 	Vector2d*               m_lastYawPitchMod;
 
@@ -231,6 +235,9 @@ public:
 	void                      pivotZoom      (real dz);
 
 	void                      flyRotate      (real x, real y);
+
+	//-- route the player's movement keys (keyboard only) to the free camera
+	void                      setFreeCameraUsesPlayerKeys (bool enabled);
 	void                      flyTranslate   (real x, real y, real z);
 
 	void                      activateGodClientCamera ();

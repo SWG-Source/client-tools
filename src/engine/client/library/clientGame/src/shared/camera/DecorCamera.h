@@ -56,6 +56,14 @@ public:
 
 	static void       setActiveHandle (Handle handle);
 
+	//-- pitch/roll rings (X, Z) are drawn greyed out and cannot be picked
+	//-- unless the player may tilt furniture (force_shui_tier_02 or god)
+	static void       setPitchRollAllowed (bool allowed);
+	static bool       isHandleEnabled     (Handle handle);
+
+	//-- the handle within a few pixels of the screen point, or H_none
+	Handle            pickHandle (int screenX, int screenY) const;
+
 	//-- gizmo geometry for the current target, in world space.
 	//-- Returns false when there is no target.
 	//-- origin: the target's position; axis[0..2]: unit X/Y/Z axes of the handles

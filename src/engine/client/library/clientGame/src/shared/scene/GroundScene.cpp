@@ -894,6 +894,8 @@ GroundScene::GroundScene(
 	m_debugPortalCameraInputMap (0),
 	m_structurePlacementCameraInputMap (0),
 	m_freeCameraInputMap (0),
+	m_freeCameraUsesPlayerKeys (false),
+	m_savedPlayerInputQueue (0),
 	m_mouseCursor (new MouseCursor (0, MouseCursor::S_relative)),
 	m_lastYawPitchMod (new Vector2d),
 	m_cockpitCamera(0),
@@ -1003,6 +1005,8 @@ GroundScene::GroundScene(
 	m_debugPortalCameraInputMap (0),
 	m_structurePlacementCameraInputMap (0),
 	m_freeCameraInputMap (0),
+	m_freeCameraUsesPlayerKeys (false),
+	m_savedPlayerInputQueue (0),
 	m_mouseCursor (new MouseCursor (0, MouseCursor::S_relative)),
 	m_lastYawPitchMod (new Vector2d),
 	m_cockpitCamera(0),
@@ -1243,6 +1247,29 @@ void GroundScene::setView (int newView, float value)
 
 	m_currentView = newView;
 	m_cameras [m_currentView]->setActive (true);
+}
+
+//-------------------------------------------------------------------
+
+void GroundScene::setFreeCameraUsesPlayerKeys (bool const enabled)
+{
+	if (enabled == m_freeCameraUsesPlayerKeys || !m_inputMap || !m_freeCameraInputMap)
+		return;
+
+	m_inputMap->handleInputReset ();
+
+	if (enabled)
+	{
+		m_savedPlayerInputQueue = m_inputMap->getMessageQueue ();
+		m_inputMap->setMessageQueue (m_freeCameraInputMap->getMessageQueue ());
+	}
+	else
+	{
+		m_inputMap->setMessageQueue (m_savedPlayerInputQueue);
+		m_savedPlayerInputQueue = 0;
+	}
+
+	m_freeCameraUsesPlayerKeys = enabled;
 }
 
 //-------------------------------------------------------------------
@@ -1628,6 +1655,25 @@ void GroundScene::handleInputMapEvent (IoEvent* event)
 	case CI_free:
 		inputMap = m_freeCameraInputMap;
 		handleMouseWheel = false;
+
+		//-- decoration mode: keys go through the player's map (WASD or whatever
+		//-- they bound), the mouse belongs to the decoration HUD
+		if (m_freeCameraUsesPlayerKeys && m_inputMap)
+		{
+			switch (event->type)
+			{
+			case IOET_KeyDown:
+			case IOET_KeyUp:
+			case IOET_Update:
+			case IOET_InputReset:
+			case IOET_Prepare:
+				inputMap = m_inputMap;
+				break;
+			default:
+				inputMap = 0;
+				break;
+			}
+		}
 		break;
 
 	case CI_debugPortal:
@@ -3838,6 +3884,12 @@ void GroundScene::loadInputMap()
 	NOT_NULL (m_inputMap);
 	m_inputMap->setMessageQueue (getPlayer()->getController()->getMessageQueue ());
 
+	//-- reloaded while decoration mode has the keys: keep them on the free camera
+	if (m_freeCameraUsesPlayerKeys && m_freeCameraInputMap)
+	{
+		m_savedPlayerInputQueue = m_inputMap->getMessageQueue ();
+		m_inputMap->setMessageQueue (m_freeCameraInputMap->getMessageQueue ());
+	}
 }
 
 //----------------------------------------------------------------------
