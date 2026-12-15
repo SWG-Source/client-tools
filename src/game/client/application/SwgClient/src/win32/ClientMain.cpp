@@ -90,6 +90,7 @@
 #include <string>
 #include <ctime>
 #include <cstdio>
+#include <mmsystem.h> // QoL: timeBeginPeriod (winmm.lib is already linked)
 
 extern void externalCommandHandler(const char*);
 
@@ -169,6 +170,9 @@ int ClientMain(
 	data.demoMode = true;
 #endif
 	data.writeMiniDumps = true; // SWG Source Change - Just always write crash log .txt files, there's no reason not to
+
+	// QoL: 1 ms scheduler granularity so Clock::limitFrameRate()'s Sleep() can hold 144+ FPS caps.
+	IGNORE_RETURN(timeBeginPeriod(1));
 
 	SetupSharedFoundation::install(data);
 
@@ -383,6 +387,8 @@ int ClientMain(
 
 	SetupSharedFoundation::remove();
 	SetupSharedThread::remove();
+
+	IGNORE_RETURN(timeEndPeriod(1));
 
 	if (semaphore)
 		CloseHandle(semaphore);
