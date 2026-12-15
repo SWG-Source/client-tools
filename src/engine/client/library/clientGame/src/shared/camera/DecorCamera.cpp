@@ -7,6 +7,7 @@
 #include "clientGame/FirstClientGame.h"
 #include "clientGame/DecorCamera.h"
 
+#include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
 #include "clientGraphics/ShaderTemplateList.h"
 #include "sharedMath/Transform.h"
@@ -17,6 +18,8 @@
 #include "sharedObject/Object.h"
 
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 //===================================================================
 
@@ -35,6 +38,94 @@ namespace DecorCameraNamespace
 
 	//-- alpha of the pass that shows through walls and furniture
 	float const cs_occludedAlpha     = 0.35f;
+
+	//-- thickness, as fractions of the gizmo size
+	float const cs_ringBandWidth     = 0.07f;
+	float const cs_shaftWidth        = 0.045f;
+	float const cs_coneLength        = 0.22f;
+	float const cs_coneRadius        = 0.08f;
+	int const   cs_coneSides         = 12;
+
+	typedef std::vector<Vector> Triangles;
+
+	//-- one draw call per handle: a triangle list in world space, single colour
+	void drawTriangles (Triangles const & triangles, VectorArgb const & color)
+	{
+		if (triangles.empty ())
+			return;
+
+		VertexBufferFormat format;
+		format.setPosition ();
+		format.setColor0 ();
+		DynamicVertexBuffer vertexBuffer (format);
+
+		vertexBuffer.lock (static_cast<int> (triangles.size ()));
+		{
+			VertexBufferWriteIterator v = vertexBuffer.begin ();
+			for (Triangles::const_iterator i = triangles.begin (); i != triangles.end (); ++i, ++v)
+			{
+				v.setPosition (*i);
+				v.setColor0 (color);
+			}
+		}
+		vertexBuffer.unlock ();
+
+		Graphics::setVertexBuffer (vertexBuffer);
+		Graphics::drawTriangleList ();
+	}
+
+	void addQuad (Triangles & out, Vector const & a, Vector const & b, Vector const & c, Vector const & d)
+	{
+		out.push_back (a); out.push_back (b); out.push_back (c);
+		out.push_back (a); out.push_back (c); out.push_back (d);
+	}
+
+	//-- a strip of constant world width through the points that always faces the eye
+	void addRibbon (Triangles & out, std::vector<Vector> const & points, bool closed, Vector const & eye, float halfWidth)
+	{
+		size_t const count = points.size ();
+		if (count < 2)
+			return;
+
+		std::vector<Vector> sides (count);
+		for (size_t i = 0; i < count; ++i)
+		{
+			size_t const prev = (i == 0) ? (closed ? count - 1 : 0) : i - 1;
+			size_t const next = (i == count - 1) ? (closed ? 0 : count - 1) : i + 1;
+			Vector const tangent = points [next] - points [prev];
+			Vector side = tangent.cross (points [i] - eye);
+			if (!side.normalize ())
+				side = Vector::unitY;
+			sides [i] = side * halfWidth;
+		}
+
+		size_t const segments = closed ? count : count - 1;
+		for (size_t i = 0; i < segments; ++i)
+		{
+			size_t const j = (i + 1) % count;
+			addQuad (out, points [i] - sides [i], points [i] + sides [i], points [j] + sides [j], points [j] - sides [j]);
+		}
+	}
+
+	//-- solid cone with its base on base, pointing along axis
+	void addCone (Triangles & out, Vector const & base, Vector const & axis, float length, float radius)
+	{
+		Vector u = axis.cross (fabsf (axis.y) < 0.9f ? Vector::unitY : Vector::unitX);
+		IGNORE_RETURN (u.normalize ());
+		Vector w = axis.cross (u);
+		IGNORE_RETURN (w.normalize ());
+
+		Vector const tip = base + axis * length;
+		for (int i = 0; i < cs_coneSides; ++i)
+		{
+			float const a0 = PI_TIMES_2 * static_cast<float> (i) / static_cast<float> (cs_coneSides);
+			float const a1 = PI_TIMES_2 * static_cast<float> (i + 1) / static_cast<float> (cs_coneSides);
+			Vector const p0 = base + (u * cosf (a0) + w * sinf (a0)) * radius;
+			Vector const p1 = base + (u * cosf (a1) + w * sinf (a1)) * radius;
+			out.push_back (tip);  out.push_back (p0); out.push_back (p1);
+			out.push_back (base); out.push_back (p1); out.push_back (p0);
+		}
+	}
 
 	VectorArgb axisColor (int axis, float alpha, bool active)
 	{
@@ -198,41 +289,49 @@ void DecorCamera::drawGizmo (Object const & target, bool const occludedPass) con
 		return;
 
 	float const alpha = occludedPass ? cs_occludedAlpha : 1.0f;
+	Vector const eye = getPosition_w ();
+
+	GlCullMode const oldCullMode = Graphics::getCullMode ();
+	Graphics::setCullMode (GCM_none);
 	Graphics::setStaticShader (occludedPass ? ShaderTemplateList::get3dVertexColorAStaticShader () : ShaderTemplateList::get3dVertexColorZStaticShader ());
+	Graphics::setObjectToWorldTransformAndScale (Transform::identity, Vector::xyz111);
 
-	if (s_mode == GM_move)
+	for (int i = 0; i < 3; ++i)
 	{
-		Graphics::setObjectToWorldTransformAndScale (Transform::identity, Vector::xyz111);
-		for (int i = 0; i < 3; ++i)
-		{
-			bool const active = (s_activeHandle == static_cast<Handle> (H_x + i));
-			VectorArgb const color = axisColor (i, alpha, active);
-			Vector const tip = origin + axes [i] * size;
-			Graphics::drawLine (origin, tip, color);
-			Graphics::drawOctahedron (tip, size * 0.07f, color);
-		}
-	}
-	else
-	{
-		//-- drawXZCircle draws in the local XZ plane (normal = local Y):
-		//-- Y ring as is, X ring rolled 90 degrees, Z ring pitched 90 degrees
-		Transform frame;
-		frame.setLocalFrameIJK_p (axes [0], axes [1], axes [2]);
-		frame.setPosition_p (origin);
+		bool const active = (s_activeHandle == static_cast<Handle> (H_x + i));
+		Triangles triangles;
 
-		for (int i = 0; i < 3; ++i)
+		if (s_mode == GM_move)
 		{
-			Transform ring = frame;
-			if (i == 0)
-				ring.roll_l (PI_OVER_2);
-			else if (i == 2)
-				ring.pitch_l (PI_OVER_2);
+			//-- shaft ribbon from the origin to the cone base, then the cone
+			float const coneLength = size * cs_coneLength;
+			Vector const coneBase = origin + axes [i] * (size - coneLength);
 
-			bool const active = (s_activeHandle == static_cast<Handle> (H_x + i));
-			Graphics::setObjectToWorldTransformAndScale (ring, Vector::xyz111);
-			Graphics::drawXZCircle (Vector::zero, size, cs_ringTessellation, axisColor (i, alpha, active));
+			std::vector<Vector> shaft;
+			shaft.push_back (origin);
+			shaft.push_back (coneBase);
+			addRibbon (triangles, shaft, false, eye, size * cs_shaftWidth * 0.5f);
+			addCone (triangles, coneBase, axes [i], coneLength, size * cs_coneRadius);
 		}
+		else
+		{
+			//-- band in the plane of the other two axes (normal = axes[i])
+			Vector const & u = axes [(i + 1) % 3];
+			Vector const & w = axes [(i + 2) % 3];
+
+			std::vector<Vector> ring (cs_ringTessellation);
+			for (int k = 0; k < cs_ringTessellation; ++k)
+			{
+				float const angle = PI_TIMES_2 * static_cast<float> (k) / static_cast<float> (cs_ringTessellation);
+				ring [k] = origin + (u * cosf (angle) + w * sinf (angle)) * size;
+			}
+			addRibbon (triangles, ring, true, eye, size * cs_ringBandWidth * 0.5f);
+		}
+
+		drawTriangles (triangles, axisColor (i, alpha, active));
 	}
+
+	Graphics::setCullMode (oldCullMode);
 }
 
 //===================================================================
