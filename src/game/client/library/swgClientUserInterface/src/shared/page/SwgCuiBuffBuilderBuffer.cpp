@@ -162,6 +162,13 @@ SwgCuiBuffBuilderBuffer::~SwgCuiBuffBuilderBuffer ()
 void SwgCuiBuffBuilderBuffer::performActivate   ()
 {
 	CuiManager::requestPointer (true);
+
+	// QoL: this mediator is a workspace singleton built once per session, so expertise
+	// changes (respec / new Creativity or Inspired-* ranks) were never picked up.
+	// Re-evaluate bonus points, component bonuses and the expertise-filtered tree on every open.
+	// setRecipient() -> setupPage() runs after this and refreshes points/lists from the session.
+	initializeExpertiseModifiers();
+	initializeBuffTree();
 }
 
 //----------------------------------------------------------------------
@@ -485,7 +492,7 @@ void SwgCuiBuffBuilderBuffer::initializeBuffTree()
 	SharedBuffBuilderManager::getCategoryNames(categoryList);
 	std::sort(categoryList.begin(),categoryList.end());
 	SharedBuffBuilderManager::getRecordNames(buffList);
-	std::sort(categoryList.begin(),categoryList.end());
+	std::sort(buffList.begin(),buffList.end());
 
 	int numCategories = categoryList.size();
 	int numBuffs = buffList.size();
