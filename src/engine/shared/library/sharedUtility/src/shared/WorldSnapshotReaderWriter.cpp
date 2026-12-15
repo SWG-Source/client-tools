@@ -56,6 +56,8 @@ void WorldSnapshotReaderWriter::Node::install ()
 {
 	installMemoryBlockManager ();
 
+	// QoL: honour [ClientGame] worldSnapshotDetailLevelBias (ConfigClientGame read it but nothing ever applied it).
+	ms_detailLevelBias = ConfigFile::getKeyFloat ("ClientGame", "worldSnapshotDetailLevelBias", 0.f);
 	LocalMachineOptionManager::registerOption (ms_detailLevelBias, "SharedUtility/WorldSnapshot", "detailLevelBias");
 
 #ifdef _DEBUG
@@ -303,7 +305,7 @@ const Sphere WorldSnapshotReaderWriter::Node::getSphere () const
 {
 	const float minimum = getRadius ();
 	const float maximum = 512.f;
-	const float radius = minimum >= maximum ? getRadius () : linearInterpolate (minimum, maximum, clamp (0.f, ms_detailLevelBias, 1.f));
+	const float radius = minimum >= maximum ? getRadius () : linearInterpolate (minimum, maximum, clamp (0.f, ms_detailLevelBias, 4.f)); // QoL: was capped at 1.0 (512 m)
 
 	return Sphere (m_transform_p.getPosition_p (), radius);
 }
