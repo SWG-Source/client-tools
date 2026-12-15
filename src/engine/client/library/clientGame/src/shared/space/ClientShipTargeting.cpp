@@ -74,6 +74,8 @@ namespace ClientShipTargetingNamespace
 	void appendAtmosphericGroundTargetsUnderReticle(Object const * targetingObject, float targetingFov, ShipTargeting::ObjectVector & resultObjects);
 	float targetCenterDot(Object const * targetingObject, Object const * target);
 	bool targetIsUnderDefinedReticle(Object const * targetingObject, Object const * target, float targetingFov);
+	bool isPracticeTarget(Object const * object);
+	void preferCombatTargets(ShipTargeting::ObjectVector & targets);
 	Object * closestAtmosphericGround(Object const * targetingObject, bool playersOnly = false);
 	Object * closestAtmosphericGroundUnderReticle(Object const * targetingObject, ShipTargeting::ObjectVector & targets);
 }
@@ -371,6 +373,8 @@ Object * ClientShipTargetingNamespace::closestAtmosphericGround(Object const * c
 {
 	ShipTargeting::ObjectVector targets;
 	appendAtmosphericGroundTargets(targetingObject, targets, playersOnly);
+	if (!playersOnly)
+		preferCombatTargets(targets);
 	Object * bestTarget = 0;
 	float bestDistance = 0.0f;
 	for (ShipTargeting::ObjectVector::const_iterator iter = targets.begin(); iter != targets.end(); ++iter)
@@ -562,6 +566,8 @@ Object * ClientShipTargeting::closestEnemy(Object const * const targetingObject)
 {
 	Object * const shipTarget = closestShipInWorldWithRelationShip(cs_sharedObjectTemplateInterface, targetingObject, actorAndTargetAreEnemies);
 	Object * const playerTarget = closestAtmosphericGround(targetingObject);
+	if (shipTarget && isPracticeTarget(playerTarget))
+		return shipTarget;
 	if (!shipTarget)
 		return playerTarget;
 	if (!playerTarget)
@@ -612,25 +618,33 @@ Object * ClientShipTargeting::closestFriendPlayer(Object const * const targeting
 
 namespace ClientShipTargetingNamespace
 {
-	// Patrols can stream in and out between key presses. Walk stable network IDs
-	// and use the insertion point when the previous target is no longer eligible.
 	bool isPracticeTarget(Object const * object)
 	{
 		TangibleObject const * const target = dynamic_cast<TangibleObject const *>(object);
 		return target && target->hasCondition(TangibleObject::C_atmosphericTargetPractice);
 	}
 
+	// Enemy commands fall back to practice targets only in the absence of combat targets.
+	void preferCombatTargets(ShipTargeting::ObjectVector & targets)
+	{
+		if (std::find_if(targets.begin(), targets.end(), [](Object const * obj) { return !isPracticeTarget(obj); }) != targets.end())
+			targets.erase(std::remove_if(targets.begin(), targets.end(), isPracticeTarget), targets.end());
+	}
+
+	// Patrols can stream in and out between key presses. Walk stable network IDs
+	// and use the insertion point when the previous target is no longer eligible.
 	Object * cycleAtmosphericTarget(ShipTargeting::ObjectVector & targets, Object const * current, bool forward, bool combatFirst = false)
 	{
 		if (targets.empty())
 			return 0;
 
-		auto const byId = [combatFirst](Object const * a, Object const * b)
+		if (combatFirst)
 		{
-			if (combatFirst && isPracticeTarget(a) != isPracticeTarget(b))
-				return !isPracticeTarget(a);
-			return a->getNetworkId() < b->getNetworkId();
-		};
+			preferCombatTargets(targets);
+			if (isPracticeTarget(current) && !isPracticeTarget(targets.front()))
+				current = 0;
+		}
+		auto const byId = [](Object const * a, Object const * b) { return a->getNetworkId() < b->getNetworkId(); };
 		std::sort(targets.begin(), targets.end(), byId);
 		if (!current)
 			return forward ? targets.front() : targets.back();
