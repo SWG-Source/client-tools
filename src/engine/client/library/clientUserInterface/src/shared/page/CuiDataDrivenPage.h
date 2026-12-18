@@ -75,6 +75,7 @@ public:
 	const bool                 isClosed              () const;
 
 protected:
+	virtual bool               requestsPointer       () const { return true; }
 	virtual void               onSetProperty         (std::string const & widgetPath, bool isThisPage, std::string const & propertyName, Unicode::String const & propertyValue);
 	virtual void               performActivate       ();
 	virtual void               performDeactivate     ();

@@ -219,7 +219,8 @@ void CuiDataDrivenPage::onSetProperty(std::string const & widgetPath, bool isThi
  */
 void CuiDataDrivenPage::performActivate()
 {
-	CuiManager::requestPointer(true);
+	if (requestsPointer())
+		CuiManager::requestPointer(true);
 
 	m_ok = false;
 
@@ -241,7 +242,8 @@ void CuiDataDrivenPage::performDeactivate()
 		for (MediatorVector::iterator it = m_mediators->begin (); it != m_mediators->end (); ++it)
 			(*it)->deactivate ();
 	}
-	CuiManager::requestPointer(false);
+	if (requestsPointer())
+		CuiManager::requestPointer(false);
 }
 
 

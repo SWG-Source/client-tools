@@ -24,6 +24,7 @@ public:
 	virtual void               update                         (float deltaTimeSecs);
 
 protected:
+	virtual bool               requestsPointer () const { return false; }
 	virtual void               onSetProperty   (std::string const & widgetPath, bool isThisPage, std::string const & propertyName, Unicode::String const & propertyValue);
 
 private:
