@@ -112,6 +112,8 @@ private:
 
 	void setSlot(int slot, Object *obj);
 	void clearSlot(int slot);
+	bool readHydrolasePurity(NetworkId const & id);
+	void onAttributesChanged(NetworkId const & id);
 
 private:
 	class ContainerFilter;
@@ -160,6 +162,7 @@ private:
 	ProviderFilter * m_providerFilter;
 	UICheckbox * m_checkFilter;
 	int m_pointsToSpend;
+	bool m_waitingForPurity;
 	int m_newCreatureColorIndex;
 
 	bool m_committed;

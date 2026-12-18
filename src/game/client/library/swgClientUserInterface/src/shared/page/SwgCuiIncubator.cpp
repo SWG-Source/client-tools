@@ -209,6 +209,7 @@ m_containerFilter(new ContainerFilter),
 m_providerFilter(new ProviderFilter),
 m_checkFilter(NULL),
 m_pointsToSpend(0),
+m_waitingForPurity(false),
 m_newCreatureColorIndex(0),
 m_committed(false)
 {
@@ -624,6 +625,7 @@ bool SwgCuiIncubator::close()
 		}
 	}
 	
+	m_waitingForPurity = false;
 	ClientIncubatorManager::resetSlots();
 	return CuiMediator::close();
 }
@@ -655,6 +657,9 @@ void SwgCuiIncubator::performActivate   ()
 	}
 
 	m_callback->connect (m_containerInventory->getTransceiverSelection (),    *this, &SwgCuiIncubator::onSelectionChanged);
+	m_callback->connect (*this, &SwgCuiIncubator::onAttributesChanged, static_cast<ObjectAttributeManager::Messages::AttributesChanged *>(0));
+	if (m_waitingForPurity)
+		onAttributesChanged(ClientIncubatorManager::getNetworkId(ClientIncubatorManager::slot_slot4));
 
 	setIsUpdating(true);
 }
@@ -667,6 +672,7 @@ void SwgCuiIncubator::performDeactivate ()
 	m_inventoryInfo->deactivate ();
 
 	m_callback->disconnect (m_containerInventory->getTransceiverSelection (), *this, &SwgCuiIncubator::onSelectionChanged);
+	m_callback->disconnect (*this, &SwgCuiIncubator::onAttributesChanged, static_cast<ObjectAttributeManager::Messages::AttributesChanged *>(0));
 
 	m_containerInventory->deactivate ();
 	if (m_containerInventory && m_containerInventory->getVolumePage ())
@@ -1973,28 +1979,9 @@ void SwgCuiIncubator::setSlot(int slot, Object *obj)
 	{
 		resetChecksToInitialPoints();
 		m_pointsToSpend = 0;
-		if(obj && obj->getNetworkId() != NetworkId::cms_invalid)
-		{
-			std::vector<std::pair<std::string, Unicode::String> > attribs;
-			bool const result = ObjectAttributeManager::getAttributes(obj->getNetworkId(), attribs, false, true);
-			if(result)
-			{
-				for(unsigned int i = 0; i < attribs.size(); ++i)
-				{
-					if(attribs[i].first == ms_enzymePointsAttribName)
-					{
-						m_pointsToSpend = Unicode::toInt(attribs[i].second);
-						if(m_pointsToSpend < 0)
-						{
-							m_pointsToSpend = 0;
-						}
-						break;
-
-					}
-					
-				}
-			}
-		}
+		m_waitingForPurity = networkId != NetworkId::cms_invalid && !readHydrolasePurity(networkId);
+		if (m_waitingForPurity)
+			ObjectAttributeManager::requestUpdate(networkId);
 		distributePointsToSpend();
 	}
 
@@ -2004,6 +1991,32 @@ void SwgCuiIncubator::setSlot(int slot, Object *obj)
 	ClientIncubatorManager::setNetworkId(networkIdSlot,networkId);
 
 	updateButtonStates();
+}
+
+bool SwgCuiIncubator::readHydrolasePurity(NetworkId const & id)
+{
+	ObjectAttributeManager::AttributeVector attribs;
+	if (!ObjectAttributeManager::getAttributes(id, attribs, false, false))
+		return false;
+
+	for (size_t i = 0; i < attribs.size(); ++i)
+	{
+		if (attribs[i].first == ms_enzymePointsAttribName)
+		{
+			m_pointsToSpend = std::max(0, Unicode::toInt(attribs[i].second));
+			return true;
+		}
+	}
+	return false;
+}
+
+void SwgCuiIncubator::onAttributesChanged(NetworkId const & id)
+{
+	if (m_waitingForPurity && id == ClientIncubatorManager::getNetworkId(ClientIncubatorManager::slot_slot4) && readHydrolasePurity(id))
+	{
+		m_waitingForPurity = false;
+		distributePointsToSpend();
+	}
 }
 
 void SwgCuiIncubator::clearSlot(int slot)
@@ -2023,7 +2036,8 @@ void SwgCuiIncubator::updateButtonStates()
 
 	// commit button
 	m_buttonCommit->SetEnabled(
-		!getDefensiveSkillPointsLeft() 
+		!m_waitingForPurity
+		&& !getDefensiveSkillPointsLeft()
 		&& !getIntelligenceSkillPointsLeft() 
 		&& !getOffensiveSkillPointsLeft()
 		&& ClientIncubatorManager::getNetworkId(ClientIncubatorManager::slot_slot1) != NetworkId::cms_invalid
