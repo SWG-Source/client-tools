@@ -102,6 +102,19 @@ namespace SwgCuiGalacticCivilWarNamespace
 	std::pair<std::string, int> ms_lastKey;
 
 	PlanetMapManagerClient::GcwEntriesSet ms_requestSet;
+
+	Unicode::String formatCategoryScore(int rebel, int imperial, int weight)
+	{
+		// Each group totals one billion units. Keep all seven fractional percent digits when needed.
+		int const unitsPerPercent = 10000000;
+		char buffer[64];
+		snprintf(buffer, sizeof(buffer), " R:%d%% I:%d%% Weight %d.%07d", rebel, imperial, weight / unitsPerPercent, weight % unitsPerPercent);
+		std::string label(buffer);
+		label.erase(label.find_last_not_of('0') + 1);
+		if (label[label.size() - 1] == '.')
+			label.erase(label.size() - 1);
+		return Unicode::narrowToWide(label + "%");
+	}
 }
 
 using namespace SwgCuiGalacticCivilWarNamespace;
@@ -1260,13 +1273,9 @@ void SwgCuiGalacticCivilWar::updateCategoryTree(std::string & rootCategory)
 
 				StringId entryName("gcw_regions", entryString);
 
-				char buffer[32];
-				memset(buffer, 0, 32);
-				sprintf(buffer, " R:%d%% I:%d%%", RebelScore, ImperialScore);
-
 				// Key = Localized Name
 				// Value Pair = Localized Name with Score, Category(internal) name;
-				childMap.insert(std::make_pair(Unicode::wideToNarrow(entryName.localize()), std::make_pair(entryName.localize() + Unicode::narrowToWide(buffer), Unicode::narrowToWide(entryString))));
+				childMap.insert(std::make_pair(Unicode::wideToNarrow(entryName.localize()), std::make_pair(entryName.localize() + formatCategoryScore(RebelScore, ImperialScore, iter->second), Unicode::narrowToWide(entryString))));
 			}
 
 			std::map<std::string, std::pair<Unicode::String, Unicode::String> >::const_iterator childIter = childMap.begin();
@@ -1323,13 +1332,9 @@ void SwgCuiGalacticCivilWar::updateCategoryTree(std::string & rootCategory)
 
 				StringId entryName("gcw_regions", name);
 
-				char buffer[32];
-				memset(buffer, 0, 32);
-				sprintf(buffer, " R:%d%% I:%d%%", RebelScore, ImperialScore);
-
 				// Key = Localized Name
 				// Value Pair = Localized Name with Score, Category(internal) name
-				childMap.insert(std::make_pair(Unicode::wideToNarrow(entryName.localize()), std::make_pair(entryName.localize() + Unicode::narrowToWide(buffer), Unicode::narrowToWide(iter->first))));
+				childMap.insert(std::make_pair(Unicode::wideToNarrow(entryName.localize()), std::make_pair(entryName.localize() + formatCategoryScore(RebelScore, ImperialScore, iter->second), Unicode::narrowToWide(iter->first))));
 			}
 
 			std::map<std::string, std::pair<Unicode::String, Unicode::String> >::const_iterator childIter = childMap.begin();
