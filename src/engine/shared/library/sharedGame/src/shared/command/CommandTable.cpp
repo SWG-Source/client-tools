@@ -259,6 +259,8 @@ void CommandTableNamespace::loadCommandRow(DataTable const &t, int row)
 
 	cmd.m_toolbarOnly = t.getIntValue("toolbarOnly", row) ? true : false;
 	cmd.m_fromServerOnly = t.getIntValue("fromServerOnly", row) ? true : false;
+	int const autoAddColumn = t.findColumnNumber("autoAddToToolbar");
+	cmd.m_autoAddToToolbar = autoAddColumn < 0 || t.getIntValue(autoAddColumn, row) != 0;
 }
 
 // ----------------------------------------------------------------------

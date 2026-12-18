@@ -53,7 +53,8 @@ Command::Command() :
 	m_coolGroup2(0),
 	m_coolTime2(0),
 	m_toolbarOnly(false),
-	m_fromServerOnly(false)
+	m_fromServerOnly(false),
+	m_autoAddToToolbar(true)
 {
 }
 
@@ -92,7 +93,8 @@ Command::Command(Command const &rhs) :
 	m_coolGroup2(rhs.m_coolGroup2),
 	m_coolTime2(rhs.m_coolTime2),
 	m_toolbarOnly(rhs.m_toolbarOnly),
-	m_fromServerOnly(rhs.m_fromServerOnly)
+	m_fromServerOnly(rhs.m_fromServerOnly),
+	m_autoAddToToolbar(rhs.m_autoAddToToolbar)
 {
 }
 
@@ -135,6 +137,7 @@ Command &Command::operator=(Command const &rhs)
 		m_coolTime2 = rhs.m_coolTime2;
 		m_toolbarOnly = rhs.m_toolbarOnly;
 		m_fromServerOnly = rhs.m_fromServerOnly;
+		m_autoAddToToolbar = rhs.m_autoAddToToolbar;
 	}
 	return *this;
 }

@@ -2451,6 +2451,9 @@ void SwgCuiToolbar::onCommandAdded (const CreatureObject::Messages::CommandAdded
 		CuiSystemMessageManager::sendFakeSystemMessage (result);
 	}
 	
+	if (!cmd.m_autoAddToToolbar)
+		return;
+
 	const std::string & slashCommand = std::string ("/") + commandName;
 
 	// we won't look in the pet toolbar item pane here, as we don't

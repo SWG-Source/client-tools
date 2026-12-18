@@ -133,6 +133,7 @@ public:
 	float                                          m_coolTime2;
 	bool                                           m_toolbarOnly;
 	bool                                           m_fromServerOnly;
+	bool                                           m_autoAddToToolbar;
 };
 
 //----------------------------------------------------------------------
