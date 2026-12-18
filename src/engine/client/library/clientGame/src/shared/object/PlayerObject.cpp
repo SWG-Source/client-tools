@@ -2569,11 +2569,12 @@ bool PlayerObject::isObjectABackpack(Appearance* const appearance)
 		return false;
 	if(!appearance->getAppearanceTemplateName())
 		return false;
-	if(std::string(appearance->getAppearanceTemplateName()).find("backpack") != std::string::npos || 
-		std::string(appearance->getAppearanceTemplateName()).find("bandolier") != std::string::npos)
-		return true;
 
-	return false;
+	std::string const name(appearance->getAppearanceTemplateName());
+	return name.find("backpack") != std::string::npos ||
+		name.find("bandolier") != std::string::npos ||
+		name.find("tcg_back_pack_01_") != std::string::npos ||
+		name.find("tcg_back_pack_02_") != std::string::npos;
 }
 
 // ----------------------------------------------------------------------
