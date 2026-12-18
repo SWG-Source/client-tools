@@ -338,6 +338,19 @@ void CockpitCamera::setActive(bool const active)
 
 				if (shipObject)
 				{
+					if (m_shipTarget.getPointer() != shipObject)
+					{
+						// The frame watcher is shared, even when the previous ship is still alive.
+						const_cast<ShipObject *>(shipObject)->setCockpitFrame(0);
+						_setFrameAppearanceTemplate(0);
+						m_cameraOffset_p = Transform::identity;
+						m_hyperspaceOffset_p = Transform::identity;
+						m_1stPersonCameraOffset = Vector::zero;
+						m_hyperspaceCameraOffset = Vector::zero;
+						m_zoomSetting = 0;
+						m_currentZoom = 0.f;
+					}
+
 					m_shipTarget = shipObject;
 					SharedShipObjectTemplate const * const sharedShipObjectTemplate = safe_cast<SharedShipObjectTemplate const *>(shipObject->getObjectTemplate());
 					if (sharedShipObjectTemplate)
