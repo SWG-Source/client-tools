@@ -856,7 +856,9 @@ void SwgCuiChatWindow::onChatStartInput(const Game::Messages::ChatStartInput::Pa
 
 void SwgCuiChatWindow::onSystemMessageReceived(const CuiSystemMessageManagerData & msg)
 {
-	if ((msg.flags & CuiSystemMessageManagerData::F_quest) != 0)
+	if (msg.gcwBaseAnnouncement)
+		appendTextToChannel(ChannelId(CT_gcw), ClientTextManager::colorAndFilterText(msg.translated, ClientTextManager::TT_systemMessage, false));
+	else if ((msg.flags & CuiSystemMessageManagerData::F_quest) != 0)
 		appendTextToChannel(ChannelId(CT_quest), ClientTextManager::colorAndFilterText(msg.translated, ClientTextManager::TT_systemMessage, false));
 	else
 		appendTextToChannel(ChannelId(CT_systemMessage), ClientTextManager::colorAndFilterText(msg.translated, ClientTextManager::TT_systemMessage, false));

@@ -16,8 +16,16 @@ CuiSystemMessageManagerData::CuiSystemMessageManagerData (uint32 _flags, const U
 flags      (_flags),
 msg        (_msg),
 oob        (_oob),
-translated ()
+translated (),
+gcwBaseAnnouncement (false)
 {
+	static const Unicode::String prefix = Unicode::narrowToWide("[GCW BASE] ");
+	if ((flags & F_broadcast) != 0 && msg.compare(0, prefix.size(), prefix) == 0)
+	{
+		gcwBaseAnnouncement = true;
+		flags |= F_chatBoxOnly;
+		msg.erase(0, prefix.size());
+	}
 	UIManager::gUIManager ().CreateLocalizedString (msg, translated);
 }
 

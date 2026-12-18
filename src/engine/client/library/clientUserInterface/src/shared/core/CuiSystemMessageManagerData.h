@@ -31,6 +31,7 @@ public:
 	Unicode::String msg;
 	Unicode::String oob;
 	Unicode::String translated;
+	bool            gcwBaseAnnouncement;
 
 	CuiSystemMessageManagerData (uint32 _flags, const Unicode::String & _msg, const Unicode::String & _oob);
 };
