@@ -204,7 +204,7 @@ void SwgCuiChatWindow::Tab::appendText (const ChannelId & id, const Unicode::Str
 	}
 	Unicode::String fixupStr;
 	
-	if (CuiChatManager::getChatBoxTimestamp ())
+	if (id.type == CT_gcw || CuiChatManager::getChatBoxTimestamp ())
 	{
 		const time_t t = time (0);
 		const tm * localTime = localtime (&t);
