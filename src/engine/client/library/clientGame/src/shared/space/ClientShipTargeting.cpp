@@ -271,11 +271,24 @@ bool ClientShipTargetingNamespace::isAtmosphericGroundTarget(Object const * cons
 	CreatureObject const * const creature = tangible->asCreatureObject();
 	if (tangible->hasCondition(TangibleObject::C_atmosphericHqTurret))
 	{
-		// Ship ground PvP faction can be zero. The server checks the separate space faction.
-		int const declared = 2;
-		if (!player || player->getPvpType() != declared || playerShip->getPvpType() != declared ||
-			!tangible->isEnemy() || !tangible->isAttackable())
+		if (!player || !tangible->isEnemy() || !tangible->isAttackable())
 			return false;
+
+		// Only server-marked open-world soldiers accept Combatants. The ship's
+		// ground faction may be zero, so the server verifies space allegiance.
+		int const combatant = 1;
+		int const declared = 2;
+		int const combatantNpc = static_cast<int>(0x80000000u); // atmospheric_base_turret
+		int const pilotStatus = player->getPvpType();
+		int const shipStatus = playerShip->getPvpType();
+		if (pilotStatus != declared || shipStatus != declared)
+		{
+			if (!creature || !tangible->hasCondition(combatantNpc) ||
+				(pilotStatus != combatant && pilotStatus != declared) ||
+				(shipStatus != combatant && shipStatus != declared) ||
+				(playerShip->getPvpFaction() && playerShip->getPvpFaction() != player->getPvpFaction()))
+				return false;
+		}
 
 		// Invasion patrols share the defense marker but use creature health.
 		if (creature)
