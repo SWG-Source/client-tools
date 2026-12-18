@@ -76,6 +76,7 @@ namespace ClientShipTargetingNamespace
 	bool targetIsUnderDefinedReticle(Object const * targetingObject, Object const * target, float targetingFov);
 	bool isPracticeTarget(Object const * object);
 	void preferCombatTargets(ShipTargeting::ObjectVector & targets);
+	Object * traceAtmosphericSelection(char const * command, Object const * actor, Object * selected, ShipTargeting::ObjectVector const & candidates);
 	Object * closestAtmosphericGround(Object const * targetingObject, bool playersOnly = false);
 	Object * closestAtmosphericGroundUnderReticle(Object const * targetingObject, ShipTargeting::ObjectVector & targets);
 }
@@ -386,6 +387,8 @@ Object * ClientShipTargetingNamespace::closestAtmosphericGround(Object const * c
 			bestDistance = distance;
 		}
 	}
+	if (atmosphericGroundTargetingEnabled(targetingObject))
+		return traceAtmosphericSelection(playersOnly ? "ClosestEnemyPlayerGround" : "ClosestEnemyGround", targetingObject, bestTarget, targets);
 	return bestTarget;
 }
 
