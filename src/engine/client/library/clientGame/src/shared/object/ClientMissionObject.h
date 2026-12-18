@@ -25,6 +25,10 @@ class ClientMissionObject : public IntangibleObject
 public:
 	struct Messages
 	{
+		struct BountyTitleChanged
+		{
+			typedef ClientMissionObject Payload;
+		};
 		struct EnteredMissionBag
 		{
 			typedef ClientMissionObject Payload;
@@ -77,6 +81,7 @@ private:
 			void modified (ClientMissionObject & target, const U & old, const U & value, bool isLocal) const;
 		};
 
+		typedef DefaultCallback<StringId>        TitleChange;
 		typedef DefaultCallback<int>             StatusChange;
 		typedef DefaultCallback<unsigned int>    TypeChange;
 		typedef DefaultCallback<Waypoint>        WaypointChange;
@@ -97,7 +102,7 @@ private:
 	Archive::AutoDeltaVariable<int>                                                               m_reward;
 	Archive::AutoDeltaVariable<Location>                                                          m_startLocation;
 	Archive::AutoDeltaVariable<uint32>                                                            m_targetAppearanceCrc;
-	Archive::AutoDeltaVariable<StringId>                                                          m_title;
+	Archive::AutoDeltaVariableCallback<StringId, Callbacks::TitleChange, ClientMissionObject>     m_title;
 	Archive::AutoDeltaVariableCallback<int, Callbacks::StatusChange, ClientMissionObject>         m_status;
 	Archive::AutoDeltaVariable<std::string>                                                       m_targetName;
 	Archive::AutoDeltaVariableCallback<Waypoint, Callbacks::WaypointChange, ClientMissionObject>  m_waypoint;

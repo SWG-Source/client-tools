@@ -68,6 +68,7 @@ private:
 	void                    setCraftingDetails    (const ClientMissionObject& mission);
 	void                    setHuntingDetails     (const ClientMissionObject& mission);
 	void                    setAssassinDetails    (const ClientMissionObject& mission);
+	void                    onBountyTitleChanged(const ClientMissionObject & mission);
 	void                    onMissionAccept(const MessageQueueMissionGenericResponse&);
 	void                    onMissionRemove(const MessageQueueMissionGenericResponse&);
 	void                    onMissionAbort (const MessageQueueNetworkId&);

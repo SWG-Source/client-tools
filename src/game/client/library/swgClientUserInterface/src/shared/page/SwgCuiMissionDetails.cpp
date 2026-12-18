@@ -275,6 +275,7 @@ void SwgCuiMissionDetails::performActivate   ()
 		workspace->focusMediator(*this, true);
 	}
 
+	m_callback->connect (*this, &SwgCuiMissionDetails::onBountyTitleChanged, static_cast<ClientMissionObject::Messages::BountyTitleChanged *>(0));
 	m_callback->connect (*this, &SwgCuiMissionDetails::onMissionAccept,       static_cast<CuiMissionManager::Messages::ResponseAccept *>  (0));
 	m_callback->connect (*this, &SwgCuiMissionDetails::onMissionRemove,       static_cast<CuiMissionManager::Messages::ResponseRemove *>  (0));
 	m_callback->connect (*this, &SwgCuiMissionDetails::onMissionAbort,        static_cast<CuiMissionManager::Messages::ResponseAbort  *>  (0));
@@ -287,6 +288,7 @@ void SwgCuiMissionDetails::performActivate   ()
 
 void SwgCuiMissionDetails::performDeactivate ()
 {
+	m_callback->disconnect (*this, &SwgCuiMissionDetails::onBountyTitleChanged, static_cast<ClientMissionObject::Messages::BountyTitleChanged *>(0));
 	m_callback->disconnect (*this, &SwgCuiMissionDetails::onMissionAccept,       static_cast<CuiMissionManager::Messages::ResponseAccept *>  (0));
 	m_callback->disconnect (*this, &SwgCuiMissionDetails::onMissionRemove,       static_cast<CuiMissionManager::Messages::ResponseRemove *>  (0));
 	m_callback->disconnect (*this, &SwgCuiMissionDetails::onMissionAbort,        static_cast<CuiMissionManager::Messages::ResponseAbort  *>  (0));
@@ -412,6 +414,14 @@ void SwgCuiMissionDetails::clearDetails()
 		(*i)->SetProperty (UILowerString ("location.text"),     Unicode::emptyString);
 		(*i)->SetProperty (UILowerString ("efficiency.text"),   Unicode::emptyString);
 	}
+}
+
+//-------------------------------------------------------------------------
+
+void SwgCuiMissionDetails::onBountyTitleChanged(const ClientMissionObject & mission)
+{
+	if (&mission == m_missionObjectDetails)
+		m_textTitle->SetText(mission.getTitle().localize());
 }
 
 //-------------------------------------------------------------------------

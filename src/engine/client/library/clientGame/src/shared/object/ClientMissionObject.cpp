@@ -71,6 +71,7 @@ namespace ClientMissionObjectNamespace
 
 	namespace Transceivers
 	{
+		MessageDispatch::Transceiver<const ClientMissionObject::Messages::BountyTitleChanged::Payload &, ClientMissionObject::Messages::BountyTitleChanged> bountyTitleChanged;
 		MessageDispatch::Transceiver<const ClientMissionObject::Messages::EnteredMissionBag::Payload &, ClientMissionObject::Messages::EnteredMissionBag> enteredMissionBag;
 		MessageDispatch::Transceiver<const ClientMissionObject::Messages::LeftMissionBag::Payload &,    ClientMissionObject::Messages::LeftMissionBag>    leftMissionBag;
 	}
@@ -102,6 +103,7 @@ m_targetName(),
 m_waypoint(),
 m_localWaypoint()
 {
+	m_title.setSourceObject(this);
 	m_status.setSourceObject(this);
 	m_missionType.setSourceObject  (this);
 	m_waypoint.setSourceObject (this);
@@ -137,6 +139,17 @@ void ClientMissionObject::updateName ()
 {
 	if(getTitle().isValid())
 		setObjectName(getTitle().localize());
+}
+
+//-----------------------------------------------------------------------
+
+void ClientMissionObject::Callbacks::TitleChange::modified (ClientMissionObject & target, const StringId &, const StringId &, bool) const
+{
+	if (target.getType() == ClientMissionObjectNamespace::bounty)
+	{
+		target.updateName();
+		ClientMissionObjectNamespace::Transceivers::bountyTitleChanged.emitMessage(target);
+	}
 }
 
 //-----------------------------------------------------------------------
