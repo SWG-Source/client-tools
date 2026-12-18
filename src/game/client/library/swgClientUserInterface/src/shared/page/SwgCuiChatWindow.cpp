@@ -33,6 +33,7 @@
 #include "clientUserInterface/CuiCombatManager.h"
 #include "clientUserInterface/CuiConsoleHelperOutputGenerated.h"
 #include "clientUserInterface/CuiCSManagerListener.h"
+#include "clientUserInterface/CuiDataDrivenPageManager.h"
 #include "clientUserInterface/CuiDragInfo.h"
 #include "clientUserInterface/CuiFontSizer.h"
 #include "clientUserInterface/CuiInstantMessageManager.h"
@@ -927,7 +928,8 @@ void SwgCuiChatWindow::receiveMessage(const MessageDispatch::Emitter & , const M
 	}
 	else if (message.isType(CuiIoWin::Messages::POINTER_INPUT_TOGGLED))
 	{
-		acceptTextInput(false);
+		if (!CuiDataDrivenPageManager::isPreservingChatInput())
+			acceptTextInput(false);
 	}
 	else if (message.isType(CuiSpatialChatManager::Messages::CHAT_RECEIVED))
 	{

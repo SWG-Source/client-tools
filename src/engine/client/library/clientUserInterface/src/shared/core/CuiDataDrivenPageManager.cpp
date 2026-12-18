@@ -87,6 +87,71 @@ namespace CuiDataDrivenPageManagerNamespace
 	Listener * s_listener = 0;
 
 	const std::string sc_titleLocation = "bg.caption.lblTitle";
+	bool s_preservingChatInput = false;
+
+	// A fishing tick closes the old list and opens its replacement. Either
+	// operation can toggle the pointer and synchronously cancel chat input.
+	class FishingChatFocus
+	{
+	public:
+		explicit FishingChatFocus(CuiDataDrivenPage & page)
+		: m_previous(s_preservingChatInput), m_chat(0), m_input(0)
+		{
+			s_preservingChatInput = false;
+			if (!page.getPage().IsName("listBox") || page.getMediatorDebugName() != "@fishing:sui_title")
+				return;
+
+			CuiWorkspace * const workspace = page.getContainingWorkspace();
+			UIWidget * const input = UIManager::gUIManager().GetFocusedLeafWidget();
+			if (!workspace || !input || !input->IsA(TUITextbox) || !input->IsName("input"))
+				return;
+
+			// Both chat layouts mark their input with this CuiIoWin property.
+			static const UILowerString noArrow("CuiIoWinNoArrow");
+			bool chatInput = false;
+			if (!input->GetPropertyBoolean(noArrow, chatInput) || !chatInput)
+				return;
+
+			for (UIWidget * parent = input->GetParentWidget(); parent; parent = parent->GetParentWidget())
+			{
+				UIPage * const container = dynamic_cast<UIPage *>(parent);
+				if (container)
+					m_chat = workspace->findMediatorByPage(*container);
+				if (m_chat)
+				{
+					m_chat->fetch();
+					m_input = input;
+					s_preservingChatInput = true;
+					break;
+				}
+			}
+		}
+
+		~FishingChatFocus()
+		{
+			if (m_chat)
+			{
+				// The workspace disables sticky windows when the last
+				// pointer request ends, including during a server refresh.
+				if (m_chat->isActive())
+				{
+					if (!m_chat->isEnabled())
+						m_chat->setEnabled(true);
+					m_input->SetFocus();
+				}
+				m_chat->release();
+			}
+			s_preservingChatInput = m_previous;
+		}
+
+	private:
+		FishingChatFocus(FishingChatFocus const &);
+		FishingChatFocus & operator=(FishingChatFocus const &);
+
+		bool const m_previous;
+		CuiMediator * m_chat;
+		UIWidget * m_input;
+	};
 }
 
 using namespace CuiDataDrivenPageManagerNamespace;
@@ -95,6 +160,13 @@ using namespace CuiDataDrivenPageManagerNamespace;
 
 bool CuiDataDrivenPageManager::ms_installed;
 std::map<int, CuiDataDrivenPage*>CuiDataDrivenPageManager::ms_pages;
+
+//-----------------------------------------------------------------
+
+bool CuiDataDrivenPageManager::isPreservingChatInput()
+{
+	return s_preservingChatInput;
+}
 
 //-----------------------------------------------------------------
 
@@ -160,9 +232,18 @@ void CuiDataDrivenPageManager::createPage (SuiPageData const &pageData)
 	if (workspace)
 	{
 		workspace->addMediator(*mediator);
+		FishingChatFocus const focus(*mediator);
+		// Keep activation's page and WidgetToFocus requests local to the
+		// list. Restore mouse interaction without queuing a workspace raise.
+		bool const getsInput = newPage->GetsInput();
+		if (isPreservingChatInput())
+			newPage->SetGetsInput(false);
 		mediator->activate();
 		mediator->setEnabled (true);
-		workspace->focusMediator (*mediator, true);
+		if (isPreservingChatInput())
+			newPage->SetGetsInput(getsInput);
+		else
+			workspace->focusMediator (*mediator, true);
 	}
 
 	newPage->Link();
@@ -193,6 +274,7 @@ void CuiDataDrivenPageManager::removePage(CuiDataDrivenPage* page, bool alreadyC
 
 	if(!alreadyClosing)
 	{
+		FishingChatFocus const focus(*page);
 		page->closeThroughWorkspace();
 	}
 	page->release();
