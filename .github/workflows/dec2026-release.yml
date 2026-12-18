@@ -1,0 +1,95 @@
+name: December 2026 parity release
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parity-release-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ticket:
+    name: Parity release tickets and test evidence
+    if: github.head_ref == 'dec2026-parity-bug-bash' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify each parity commit since the branch point
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: cb613733d570ae65aeb98a237505d423bcbafa2e
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api --paginate --slurp \
+            "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD_SHA?per_page=100" \
+            > "$RUNNER_TEMP/changes.json"
+          python3 - "$RUNNER_TEMP/changes.json" <<'PY'
+          import json, os, re, sys
+
+          with open(sys.argv[1]) as stream:
+              pages = json.load(stream)
+          commits = [c for page in pages for c in page["commits"]]
+          if not commits or any(p["status"] != "ahead" or p["base_commit"]["sha"] != os.environ["BASE"] for p in pages):
+              sys.exit("The release must descend from the parity baseline.")
+          shas = {c["sha"] for c in commits}
+          if len(shas) != pages[0]["total_commits"] or os.environ["HEAD_SHA"] not in shas:
+              sys.exit("Incomplete comparison for the parity release.")
+
+          for commit in commits:
+              sha = commit["sha"][:12]
+              title, _, body = commit["commit"]["message"].replace("\r", "").partition("\n")
+              match = re.match(r"(SWG-[1-9][0-9]*)\b", title)
+              if not match:
+                  sys.exit(f"{sha} must start with an SWG ticket key.")
+              key = match[1]
+              link = "https://cekisswg.atlassian.net/browse/" + key
+              if not re.search(re.escape(link) + r"(?=[\s)?#>]|$)", body):
+                  sys.exit(f"{sha} must include {link} in the commit body.")
+              gu = re.search(r"\b(?:GU|Game Update)\s*-?(\d+(?:\.(?:\d+|BugBash))*)\b", title, re.I)
+              if not gu:
+                  sys.exit(f"{sha} needs the Game Update in its subject, for example GU16.10.")
+              update = gu[1]
+              if update == "16" and re.search(r"Bug\s*Bash", title, re.I):
+                  update = "16.BugBash"
+              notes = re.findall(r"\bGU-([\d.]+(?:BugBash)?)-\d+\b", body, re.I)
+              if notes and update.lower() not in {note.lower() for note in notes}:
+                  sys.exit(f"{sha} has conflicting Game Update and note IDs.")
+              for label in ("Tested", "Result"):
+                  line = re.search(r"^" + label + r"\b[ :\t]+([^\n]+)", body, re.M | re.I)
+                  value = line[1].strip() if line else ""
+                  if not value or re.match(r"(?:todo|tbd|pending|n/a|none|not run|<|\[)", value, re.I):
+                      sys.exit(f"{sha} needs a {label} line with actual focused test evidence.")
+          print(f"Verified {len(commits)} parity commits.")
+          PY
+
+  build:
+    if: github.head_ref == 'dec2026-parity-bug-bash' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Parity release Win32 incubator compile
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile the Win32 incubator with the UI project's Release settings
+        shell: pwsh
+        run: |
+          $install = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & "$install\Common7\Tools\Launch-VsDevShell.ps1" -Arch x86 -HostArch amd64 -SkipAutomaticLocation
+          Set-Location src/game/client/library/swgClientUserInterface/build/win32
+          [xml]$project = Get-Content -Raw swgClientUserInterface.vcxproj
+          $release = ($project.Project.ItemDefinitionGroup | Where-Object { $_.Condition -like '*Release|Win32*' }).ClCompile
+          $options = @('/nologo','/c','/MD','/EHsc','/Zc:wchar_t-','/W1')
+          $options += $release.AdditionalIncludeDirectories.Split(';') | Where-Object { $_ -and !$_.StartsWith('%') } | ForEach-Object { "/I$_" }
+          $options += $release.PreprocessorDefinitions.Split(';') | Where-Object { $_ -and !$_.StartsWith('%') } | ForEach-Object { "/D$_" }
+          # STLport searches ../include for the C runtime, which modern SDKs call ucrt.
+          $ucrt = $env:INCLUDE.Split(';') | Where-Object { $_ -match '\\ucrt\\?$' } | Select-Object -First 1
+          New-Item -Type Junction -Path "$env:RUNNER_TEMP/include" -Target $ucrt | Out-Null
+          $options += "/I$env:RUNNER_TEMP/include"
+          # Load the SDK's snprintf before PlatformGlue and avoid reimporting the removed gets.
+          $options += @('/FIstdio.h', '/D_STLP_NO_CSTD_FUNCTION_IMPORTS')
+          & cl.exe @options ..\..\src\shared\page\SwgCuiIncubator.cpp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
