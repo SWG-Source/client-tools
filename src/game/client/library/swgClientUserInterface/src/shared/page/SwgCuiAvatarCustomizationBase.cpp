@@ -39,6 +39,7 @@
 #include "swgClientUserInterface/SwgCuiAvatarCreationHelper.h"
 #include "swgClientUserInterface/SwgCuiMediatorTypes.h"
 
+#include "StringId.h"
 #include "UIButton.h"
 #include "UIComposite.h"
 #include "UIData.h"
@@ -47,6 +48,7 @@
 #include "UIPage.h"
 #include "UISliderbar.h"
 #include "UIText.h"
+#include "UIUtils.h"
 #include "UIVolumePage.h"
 #include "UnicodeUtils.h"
 
@@ -131,7 +133,24 @@ namespace SwgCuiAvatarCustomizationBaseNamespace
 
 	//----------------------------------------------------------------------
 
-	void updateSliderVector (SwgCuiAvatarCustomizationBase::SliderVector & sliders, SwgCuiAvatarCustomizationBase::MorphParameterVector const & v, bool const notify)
+	void updateSliderCaption (UISliderbar & slider, Unicode::String const & name, bool const showValue)
+	{
+		static const UILowerString prop_ptt ("parent.text.text");
+		Unicode::String caption = cms_textPre + name;
+		if (showValue)
+		{
+			// Resolve the name before appending the value so it stays out of the string key.
+			caption = StringId ("ui_cust", Unicode::wideToNarrow (name)).localize ();
+			Unicode::String value;
+			IGNORE_RETURN (UIUtils::FormatLong (value, slider.GetValue ()));
+			caption += Unicode::narrowToWide (" (") + value + Unicode::narrowToWide (")");
+		}
+		slider.SetProperty (prop_ptt, caption);
+	}
+
+	//----------------------------------------------------------------------
+
+	void updateSliderVector (SwgCuiAvatarCustomizationBase::SliderVector & sliders, SwgCuiAvatarCustomizationBase::MorphParameterVector const & v, bool const notify, bool const showValues)
 	{
 		size_t index = 0;
 		const size_t numSliders = sliders.size ();
@@ -143,11 +162,6 @@ namespace SwgCuiAvatarCustomizationBaseNamespace
 			const CustomizationManager::MorphParameter & morphParam = *it;
 
 			UISliderbar * const slider = sliders [index];
-	
-			static const UILowerString prop_ptt = UILowerString ("parent.text.text");
-
-			Unicode::String sliderName = cms_textPre + morphParam.name;
-			slider->SetProperty (prop_ptt, sliderName );
 
 			if (morphParam.isDiscrete)
 			{
@@ -159,6 +173,7 @@ namespace SwgCuiAvatarCustomizationBaseNamespace
 				slider->SetUpperLimit (100, notify);
 				slider->SetValue (floatToDataValue (morphParam.current, static_cast<float>(morphParam.discreteRange)), notify);
 			}
+			updateSliderCaption (*slider, morphParam.name, showValues);
 		}
 	}
  
@@ -544,6 +559,9 @@ void SwgCuiAvatarCustomizationBase::OnSliderbarChanged            ( UIWidget * c
 	{
 		if (morphParam)
 		{
+			if (!m_creation)
+				updateSliderCaption (*slider, morphParam->name, true);
+
 			float value = 0.0f;
 			
 			value = dataValueToFloat (slider->GetValue (), static_cast<float>(morphParam->discreteRange));
@@ -872,8 +890,8 @@ void SwgCuiAvatarCustomizationBase::update (float const deltaTimeSecs)
 
 		if (group)
 		{
-			updateSliderVector (*m_morphSlidersH, group->horizontal, false);
-			updateSliderVector (*m_morphSlidersV, group->vertical,   false);
+			updateSliderVector (*m_morphSlidersH, group->horizontal, false, !m_creation);
+			updateSliderVector (*m_morphSlidersV, group->vertical,   false, !m_creation);
 		}
 
 		viewDirty = somethingChanged;
@@ -1288,8 +1306,8 @@ void SwgCuiAvatarCustomizationBase::updateMorphSliders (bool const notify)
 
 	if (group)
 	{
-		updateSliderVector (*m_morphSlidersH, group->horizontal, notify);
-		updateSliderVector (*m_morphSlidersV, group->vertical, notify);
+		updateSliderVector (*m_morphSlidersH, group->horizontal, notify, !m_creation);
+		updateSliderVector (*m_morphSlidersV, group->vertical, notify, !m_creation);
 	}
 }
 

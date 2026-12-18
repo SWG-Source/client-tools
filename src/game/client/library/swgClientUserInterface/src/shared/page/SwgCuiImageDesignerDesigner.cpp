@@ -133,6 +133,7 @@ SwgCuiImageDesignerDesigner::SwgCuiImageDesignerDesigner (UIPage & page)
   m_originalHairId(),
   m_originalHairCustomizations()
 {
+	setIsCreation(false);
 	m_objectViewer->setPaused                (true);
 	m_objectViewer->setCameraTransformToObj  (false);
 	m_objectViewer->setAlterObjects        (true);

@@ -74,6 +74,7 @@ protected:
 	virtual void               performDeactivate              ();
 
 protected:
+	void                       setIsCreation                  (bool isCreation);
 	void                       randomize                        (bool all);
 	void                       setCustomizationGroupNameVisible (bool visible);
 	void                       SetDisableSubPagesWhenNotSelected(bool disableSubPages);
@@ -119,8 +120,6 @@ private:
 	void                       randomizeHairColors            (const std::string & varName, int value = -1);
 
 	void                       createCustomizationLink        (TangibleObject & wearable);
-
-	void                       setIsCreation                  (bool isCreation);
 
 protected:
 	UIVolumePage *                   m_hairVolumePage;
