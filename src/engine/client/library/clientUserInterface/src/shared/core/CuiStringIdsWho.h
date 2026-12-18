@@ -58,6 +58,8 @@ namespace CuiStringIdsWho
 	MAKE_STRING_ID(ui_who, warden);
 	MAKE_STRING_ID(ui_who, quality_assurance);
 	MAKE_STRING_ID(ui_who, outofcharacter);
+	MAKE_STRING_ID(ui_who, ooc_true);
+	MAKE_STRING_ID(ui_who, ooc_false);
 	MAKE_STRING_ID(ui_who, looking_for_work);
 	MAKE_STRING_ID(ui_who, lfw_true);
 	MAKE_STRING_ID(ui_who, lfw_false);

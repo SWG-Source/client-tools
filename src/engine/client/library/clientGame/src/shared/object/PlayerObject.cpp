@@ -249,6 +249,12 @@ void PlayerObject::Callbacks::MatchMakingCharacterIdChanged::modified(PlayerObje
 			}
 		}
 
+		if (oldValue.isBitSet(MatchMakingId::B_outOfCharacter) != newValue.isBitSet(MatchMakingId::B_outOfCharacter))
+		{
+			StringId const & message = newValue.isBitSet(MatchMakingId::B_outOfCharacter) ? CuiStringIdsWho::ooc_true : CuiStringIdsWho::ooc_false;
+			Transceivers::whoStatusMessage.emitMessage(message.localize());
+		}
+
 		// Newbie helper
 
 		if (oldValue.isBitSet(MatchMakingId::B_helper) != newValue.isBitSet(MatchMakingId::B_helper))
