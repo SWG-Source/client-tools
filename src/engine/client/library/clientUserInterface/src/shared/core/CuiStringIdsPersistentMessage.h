@@ -33,6 +33,7 @@ namespace CuiStringIdsPersistentMessage
 	MAKE_STRING_ID(ui_pm,   loading_msg);
 	MAKE_STRING_ID(ui_pm,   message_bodies_requested);
 	MAKE_STRING_ID(ui_pm,   new_message_received);
+	MAKE_STRING_ID(ui_pm,   not_in_tutorial);
 	MAKE_STRING_ID(ui_pm,   popup_delete);
 	MAKE_STRING_ID(ui_pm,   popup_save);
 	MAKE_STRING_ID(ui_pm,   popup_save_all);

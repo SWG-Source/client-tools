@@ -455,6 +455,13 @@ void SwgCuiPersistentMessageComposer::setNextParameters (const std::string & rec
 
 void SwgCuiPersistentMessageComposer::send ()
 {
+	// Game::isTutorial() only recognizes Ord Mantell in space.
+	if (Game::isTutorial() || Game::getNonInstanceSceneId() == "space_npe_falcon")
+	{
+		CuiMessageBox::createInfoBox (CuiStringIdsPersistentMessage::not_in_tutorial.localize ());
+		return;
+	}
+
 	Unicode::String recepients;
 	m_comboboxRecepient->GetProperty(UIComboBox::PropertyName::SelectedText, recepients);
 
