@@ -97,6 +97,7 @@
 #include "UIRadialMenu.h"
 #include "UnicodeUtils.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <list>
@@ -141,6 +142,16 @@ namespace CuiRadialMenuManagerNamespace
 	typedef std::pair<NetworkId, uint8> RequestId;
 	typedef stdmap<RequestId, uint16>::fwd PendingServerNotifyMap;
 	PendingServerNotifyMap s_pendingServerNotifications;
+
+	int const cs_launchShip = CLIENT_MENU_LAST + 5;
+	RequestId s_pendingShipLaunch;
+	float s_shipLaunchDeadline = 0.f;
+
+	bool isLaunchAction(ObjectMenuRequestData const & item)
+	{
+		return item.m_menuItemType == cs_launchShip && item.m_parent == 0 &&
+			item.isServerNotify() && item.isEnabled() && !item.isOutOfRange();
+	}
 
 	uint8 s_sequenceGlobal = 0;
 	uint8 s_sequenceActive = 0;
@@ -684,6 +695,7 @@ void CuiRadialMenuManager::remove ()
 	s_listener = 0;
 
 	s_pendingServerNotifications.clear ();
+	s_pendingShipLaunch = RequestId();
 	
 	s_installed = false;
 
@@ -698,6 +710,9 @@ void CuiRadialMenuManager::update()
 
 	CreatureObject * const player = Game::getPlayerCreature();
 	Object const * const object = s_object.getPointer();
+
+	if (s_pendingShipLaunch.second && (!player || Game::isSpace() || Game::getElapsedTime() >= s_shipLaunchDeadline))
+		s_pendingShipLaunch = RequestId();
 
 	if (!s_pendingResponses.empty())
 	{
@@ -1832,6 +1847,30 @@ bool CuiRadialMenuManager::populateMenu (CuiMenuInfoHelper & helper, const Objec
 
 //----------------------------------------------------------------------
 
+void CuiRadialMenuManager::requestShipLaunch(ClientObject & device)
+{
+	s_pendingShipLaunch = RequestId();
+	CuiMenuInfoHelper helper;
+	if (Game::isSpace() || !CuiInventoryManager::isNestedDatapad(device) || !populateMenu(helper, device, false))
+		return;
+
+	updateRanges(helper, device);
+	helper.purgeLabels();
+	if (++s_sequenceGlobal == 0)
+		++s_sequenceGlobal;
+
+	// Require a server reply even if this device has a cached Launch Ship entry.
+	ObjectMenuRequestDataVector combinedData;
+	uint8 sequence = 0;
+	if (!findOrRequestCache(device.getNetworkId(), helper.getDataVector(), 0.f, combinedData, sequence))
+	{
+		s_pendingShipLaunch = RequestId(device.getNetworkId(), sequence);
+		s_shipLaunchDeadline = Game::getElapsedTime() + s_responseTimeout;
+	}
+}
+
+//----------------------------------------------------------------------
+
 void CuiRadialMenuManager::performDefaultAction (Object & object, bool allowOpenOnly, int typeToUse, bool fromButton)
 {
 	DEBUG_FATAL (!s_installed, ("not installed\n"));
@@ -1999,6 +2038,33 @@ void CuiRadialMenuManager::handleObjectMenuRequestMessage (const MessageQueueObj
 
 	{
 		const RequestId rid (msg.getTargetId (), msg.m_sequence);
+		if (rid == s_pendingShipLaunch)
+		{
+			s_pendingShipLaunch = RequestId();
+			CacheMap::const_iterator const cached = s_cacheMap.find(id);
+			CreatureObject const * const player = Game::getPlayerCreature();
+			Object * const object = NetworkIdManager::getObjectById(id);
+			ClientObject * const device = object ? object->asClientObject() : 0;
+			if (cached != s_cacheMap.end() && cached->second.sequence == msg.m_sequence &&
+				player && player->getNetworkId() == msg.getRequestorId() && !Game::isSpace() &&
+				Game::getElapsedTime() < s_shipLaunchDeadline && device &&
+				device->getGameObjectType() == SharedObjectTemplate::GOT_data_ship_control_device &&
+				CuiInventoryManager::isNestedDatapad(*device))
+			{
+				CuiMenuInfoHelper const helper(cached->second.combinedData);
+				ObjectMenuRequestData const * const launch = helper.findDataByType(cs_launchShip);
+				if (launch && isLaunchAction(*launch))
+				{
+					Watcher<Object> const previous = s_object;
+					s_object = device;
+					performMenuAction(launch->m_menuItemType, -1, true, msg.m_sequence, true);
+					s_object = previous;
+				}
+				else
+					CuiSoundManager::play(CuiSounds::negative);
+			}
+		}
+
 		const PendingServerNotifyMap::iterator it = s_pendingServerNotifications.find (rid);
 		if (it != s_pendingServerNotifications.end ())
 		{
@@ -2040,6 +2106,19 @@ void CuiRadialMenuManager::mergeWithServerData (const ObjectMenuRequestDataVecto
 	if (ms_radial)
 	{
 		const UISize oldSize = ms_radial->GetSize ();
+
+		if (!Game::isSpace() && got == SharedObjectTemplate::GOT_data_ship_control_device)
+		{
+			ObjectMenuRequestDataVector ordered(dataVector);
+			ObjectMenuRequestDataVector::iterator launch = std::find_if(ordered.begin(), ordered.end(), isLaunchAction);
+			if (launch != ordered.end())
+			{
+				// Rebuild the numbered roots without changing the inventory double-click default.
+				std::rotate(ordered.begin(), launch, launch + 1);
+				ms_radial->ClearItems();
+				s_helper = CuiMenuInfoHelper(ordered);
+			}
+		}
 		
 		s_helper.updateRadialMenu (*ms_radial, got);
 		
@@ -2226,7 +2305,7 @@ void CuiRadialMenuManager::performMenuAction (int sel, int index, bool serverNot
 	// Fighters keep the existing one-click server radial.  The packed ship is
 	// contained by its control device, so no additional network message is
 	// needed to identify it here.
-	if (serverNotify && sel == (CLIENT_MENU_LAST + 5) && clientObject && clientObject->getGameObjectType() == SharedObjectTemplate::GOT_data_ship_control_device)
+	if (serverNotify && sel == cs_launchShip && clientObject && clientObject->getGameObjectType() == SharedObjectTemplate::GOT_data_ship_control_device)
 	{
 		Container const * const container = ContainerInterface::getContainer(*clientObject);
 		if (container)

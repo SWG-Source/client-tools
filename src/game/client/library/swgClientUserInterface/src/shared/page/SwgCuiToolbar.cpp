@@ -2111,9 +2111,15 @@ bool SwgCuiToolbar::performToolbarAction(int slot, bool pet)
 	parent->SetColor (grey);
 	parent->ExecuteEffector (*m_effectorUse);
 
+	ClientObject * const toolbarObject = item->type == CuiDragInfoTypes::CDIT_object ? item->getClientObject() : 0;
+
 	if (item->type == CuiDragInfoTypes::CDIT_none)
 	{
 		CuiSoundManager::play (CuiSounds::negative);
+	}
+	else if (m_sceneType == Game::ST_ground && toolbarObject && toolbarObject->getGameObjectType() == SharedObjectTemplate::GOT_data_ship_control_device)
+	{
+		CuiRadialMenuManager::requestShipLaunch(*toolbarObject);
 	}
 	else if (!CuiDragManager::handleAction (*item))
 	{
@@ -4238,6 +4244,15 @@ void SwgCuiToolbar::setDefaultAction(int slot, bool activateActionIfNeeded)
 		}
 
 		ClientObject * object = getObjectFromSlot(slot);
+
+		if (object && object->getGameObjectType() == SharedObjectTemplate::GOT_data_ship_control_device)
+		{
+			// Restoring or scrolling slots also calls setDefaultAction, without activation.
+			if (activateActionIfNeeded)
+				performToolbarAction(slot);
+			m_clickedInActionBar = false;
+			return;
+		}
 
 		if (actionString == s_objectKey && !canBeSlotted(object))
 		{
