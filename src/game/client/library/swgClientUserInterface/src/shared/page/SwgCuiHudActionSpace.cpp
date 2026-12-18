@@ -13,6 +13,7 @@
 #include "clientGame/ClientShipTargeting.h"
 #include "clientGame/CockpitCamera.h"
 #include "clientGame/Game.h"
+#include "clientGame/GameNetwork.h"
 #include "clientGame/GroupObject.h"
 #include "clientGame/PlayerShipController.h"
 #include "clientGame/ShipObject.h"
@@ -26,6 +27,7 @@
 #include "sharedFoundation/Clock.h"
 #include "sharedFoundation/Crc.h"
 #include "sharedGame/SharedStringIds.h"
+#include "sharedNetworkMessages/GameNetworkMessage.h"
 #include "sharedNetworkMessages/MessageQueueSpatialChat.h"
 #include "swgClientUserInterface/SwgCuiHudWindowManagerSpace.h"
 #include "swgClientUserInterface/SwgCuiMediatorTypes.h"
@@ -49,6 +51,7 @@ m_toggleDebounceCounterMsBooster(0),
 m_toggleDebounceCounterMsTargetLock(0)
 {
 	CuiActionManager::addAction (CuiActions::autopilotLevelShip,         this, false);
+	CuiActionManager::addAction (CuiActions::fireMissileAtGround,        this, false);
 	CuiActionManager::addAction (CuiActions::onPointerToggled,           this, false);
 	CuiActionManager::addAction (CuiActions::boosterToggleDown,          this, false);
 	CuiActionManager::addAction (CuiActions::boosterToggleUp,            this, false);
@@ -81,6 +84,15 @@ SwgCuiHudWindowManagerSpace & SwgCuiHudActionSpace::getWindowManagerSpace () con
 
 bool  SwgCuiHudActionSpace::performAction (const std::string & id, const Unicode::String & params) const
 {
+	//----------------------------------------------------------------------
+
+	if (id == CuiActions::fireMissileAtGround)
+	{
+		if (!Game::isSpace() && Game::getPlayerPilotedShip())
+			GameNetwork::send(GameNetworkMessage("FireMissileAtGround"), true);
+		return true;
+	}
+
 	//----------------------------------------------------------------------
 
 	if (id == CuiActions::autopilotLevelShip)

@@ -215,6 +215,7 @@ namespace CuiActions
 	MAKE_ACTION(cycleComponentTargetForward);
 	MAKE_ACTION(cycleComponentTargetBackward);
 	MAKE_ACTION(autopilotLevelShip);
+	MAKE_ACTION(fireMissileAtGround);
 	MAKE_ACTION(boosterToggleDown);
 	MAKE_ACTION(boosterToggleUp);
 	MAKE_ACTION(hyperspaceMap);
