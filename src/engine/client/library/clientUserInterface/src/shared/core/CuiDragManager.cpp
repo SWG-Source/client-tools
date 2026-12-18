@@ -15,6 +15,7 @@
 #include "clientGame/CreatureObject.h"
 #include "clientGame/ObjectAttributeManager.h"
 #include "clientGame/Game.h"
+#include "clientGame/GameNetwork.h"
 #include "clientGame/ResourceContainerObject.h"
 #include "clientGame/TangibleObject.h"
 #include "clientGame/TemplateCommandMappingManager.h"
@@ -32,12 +33,20 @@
 #include "sharedGame/GameObjectTypes.h"
 #include "sharedGame/SharedObjectTemplate.h"
 #include "sharedGame/SharedResourceContainerObjectTemplate.h"
+#include "sharedNetworkMessages/GenericValueTypeMessage.h"
 #include "sharedObject/SlotIdManager.h"
 #include "sharedObject/SlottedContainer.h"
 
 namespace CuiDragManagerNamespace
 {
 	//----------------------------------------------------------------------
+
+	bool isGroundMissileDrop(ClientObject const & source, ClientObject const & dest)
+	{
+		return source.getGameObjectType() == SharedObjectTemplate::GOT_ship_component_missilepack &&
+			dest.getGameObjectType() == SharedObjectTemplate::GOT_misc_item_usable &&
+			Crc::normalizeAndCalculate(dest.getTemplateName()) == Crc::normalizeAndCalculate("object/tangible/item/shared_ground_air_rocket.iff");
+	}
 
 	CuiMessageBox *              s_messageBoxConfirmGiveItem;
 	NetworkId s_source;
@@ -124,6 +133,13 @@ bool CuiDragManager::handleDrop (ClientObject & source, ClientObject & dest, con
 
 	if (!findTarget (source, dest, tinfo))
 		return false;
+
+	if (isGroundMissileDrop(source, dest))
+	{
+		GenericValueTypeMessage<std::pair<NetworkId, NetworkId> > const msg("LoadGroundMissileLauncher", std::make_pair(dest.getNetworkId(), source.getNetworkId()));
+		GameNetwork::send(msg, true);
+		return true;
+	}
 
 	if (tinfo.creature)
 	{
@@ -289,6 +305,9 @@ bool CuiDragManager::findTarget (ClientObject & source, ClientObject & dest, Tar
 
 	if (&source == &dest)
 		return false;
+
+	if (isGroundMissileDrop(source, dest))
+		return true;
 
 	if ((tinfo.creature = dynamic_cast<CreatureObject *>(&dest)) != 0)
 		return true;
