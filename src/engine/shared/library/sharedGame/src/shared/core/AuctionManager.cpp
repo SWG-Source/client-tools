@@ -8,23 +8,13 @@
 #include "sharedGame/FirstSharedGame.h"
 #include "sharedGame/AuctionManager.h"
 
-#include "UnicodeUtils.h"
 #include "sharedFoundation/NetworkId.h"
-#include "sharedMath/Vector.h"
-#include <vector>
+#include <cstdlib>
 
 //======================================================================
 
 bool AuctionManager::separateLocation          (const std::string & location, std::string & planet, std::string & region, std::string & name, NetworkId & id, int & x, int & z)
 {
-	const char * const whitespace = ".";
-	size_t endpos = 0;
-	std::string token;
-
-	typedef std::vector<std::string> StringVector;
-	static StringVector sv;
-	sv.clear ();
-
 	std::string first;
 	std::string vectorString;
 
@@ -35,24 +25,22 @@ bool AuctionManager::separateLocation          (const std::string & location, st
 		vectorString = location.substr (hashPos + 1);
 	}
 
-	while (endpos != Unicode::String::npos && Unicode::getFirstToken (first, endpos, endpos, token, whitespace))
-	{
-		sv.push_back (token);
-		if (endpos != Unicode::String::npos)
-			++endpos;
-	}
-
-	if (sv.size () != 4)
+	// A saved terminal name can contain periods. The network ID follows the last one.
+	const size_t planetEnd = first.find ('.');
+	const size_t regionEnd = planetEnd == std::string::npos ? std::string::npos : first.find ('.', planetEnd + 1);
+	const size_t nameEnd = first.rfind ('.');
+	if (planetEnd == 0 || regionEnd == std::string::npos || regionEnd == planetEnd + 1 ||
+		nameEnd <= regionEnd + 1 || nameEnd + 1 == first.size ())
 	{
 		WARNING (true, ("AuctionManagerClient invalid location [%s]", location.c_str ()));
 		return false;
 	}
 
-	planet = sv [0];
-	region = sv [1];
-	name   = sv [2];
-	id = NetworkId (sv [3]);
-	
+	planet = first.substr (0, planetEnd);
+	region = first.substr (planetEnd + 1, regionEnd - planetEnd - 1);
+	name   = first.substr (regionEnd + 1, nameEnd - regionEnd - 1);
+	id = NetworkId (first.substr (nameEnd + 1));
+
 	x = 0;
 	z = 0;
 	
