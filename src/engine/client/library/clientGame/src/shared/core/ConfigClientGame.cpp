@@ -222,8 +222,6 @@ namespace ConfigClientGameNamespace
 	float           ms_debounceLightsaberBlade = 2.0f;
 
 	char const *    ms_csTrackingBaseUrl;
-	bool            ms_useTcgRealmTypeStage = false;
-	std::string     ms_tcgDirectory;
 
 #if PRODUCTION == 0
 	int ms_2fa8673b89f9443bb24e40c3d6127118 = 0; // additionalCharacterSelectionStationId
@@ -1216,14 +1214,6 @@ void ConfigClientGame::install(void)
 	KEY_STRING(csTrackingBaseUrl, CS_TRACKING_BASE_URL);
 #endif
 
-#if PRODUCTION
-	ms_useTcgRealmTypeStage = false;
-#else
-	KEY_BOOL(useTcgRealmTypeStage, false);
-#endif
-
-	KEY_STRING(tcgDirectory, "TradingCardGame");
-
 #if PRODUCTION == 0
 	KEY_INT(2fa8673b89f9443bb24e40c3d6127118, 0); // additionalCharacterSelectionStationId
 	KEY_STRING(e7e3221d29dd405dbfc3bd274b010854, ""); // additionalCharacterSelectionNetworkId
@@ -1479,20 +1469,6 @@ float ConfigClientGame::getDebounceLightsaberBlade()
 char const * ConfigClientGame::getCsTrackingBaseUrl()
 {
 	return ms_csTrackingBaseUrl;
-}
-
-// ----------------------------------------------------------------------
-
-bool ConfigClientGame::getUseTcgRealmTypeStage()
-{
-	return ms_useTcgRealmTypeStage;
-}
-
-// ----------------------------------------------------------------------
-
-std::string const & ConfigClientGame::getTcgDirectory()
-{
-	return ms_tcgDirectory;
 }
 
 // ----------------------------------------------------------------------

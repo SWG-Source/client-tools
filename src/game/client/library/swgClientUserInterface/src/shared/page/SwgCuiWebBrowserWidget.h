@@ -13,7 +13,7 @@
 
 #include "clientUserInterface/CuiLayer_TextureCanvas.h"
 
-#include "libMozilla/libMozilla.h"
+namespace libMozilla { class Window; }
 
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/Timer.h"
 

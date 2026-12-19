@@ -103,7 +103,6 @@ namespace CuiMediatorTypes
 	MAKE_MEDIATOR_TYPE (WS_Collections);
 	MAKE_MEDIATOR_TYPE (WS_VoiceFlyBar);
 	MAKE_MEDIATOR_TYPE (WS_VoiceActiveSpeakers);
-	MAKE_MEDIATOR_TYPE (WS_TcgWindow);
 	MAKE_MEDIATOR_TYPE (WS_Mahjong);
 	MAKE_MEDIATOR_TYPE (WS_AppearanceTab);
 	MAKE_MEDIATOR_TYPE (WS_QuestBuilder);

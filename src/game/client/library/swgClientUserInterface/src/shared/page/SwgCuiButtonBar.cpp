@@ -55,7 +55,7 @@ namespace SwgCuiButtonBarNamespace
 	const StringId squelched = StringId("ui_chatroom", "squelched");
 	const StringId lotsOverLimitSpam = StringId("ui", "lots_over_limit_spam");
 
-	// these numbers were reduced based on the removal of the help/cs and tcg menu buttons otherwise the hover offset is fucked
+	// Hover offsets reflect the reduced number of menu buttons.
 	// also for some reason these numbers need to be 2 less than the actual number of menu items, thanks SOE
 	const int NORMAL_NUMBER_BUTTONS_SPACE = 16;
 	const int NORMAL_NUMBER_BUTTONS_GROUND = 14;
@@ -124,7 +124,6 @@ m_submenuButton(0),
 m_shipDetailsButton(0),
 m_homePortButton(0),
 m_myCollectionsButton(0),
-//m_tcgButton(0),
 m_appearanceButton(0),
 m_questBuilderButton(0),
 m_gcwInfoButton(0),
@@ -159,7 +158,6 @@ m_opacityCallback      (0)
 	getCodeDataObject (TUIButton,     m_shipDetailsButton,       "buttonShipDetails",    true);
 	getCodeDataObject (TUIButton,     m_homePortButton,          "buttonHomePort",       true);
 	getCodeDataObject (TUIButton,     m_myCollectionsButton,     "buttonMyCollections");
-	//getCodeDataObject (TUIButton,     m_tcgButton,               "buttonTcg");
 	getCodeDataObject (TUIButton,     m_appearanceButton,        "buttonAppearance");
 	getCodeDataObject (TUIButton,     m_questBuilderButton,		 "buttonQuestBuilder");
 	getCodeDataObject (TUIButton,     m_gcwInfoButton,           "buttonGCW");
@@ -190,7 +188,6 @@ m_opacityCallback      (0)
 	//registerMediatorObject (*m_serviceButton,        true);
 	registerMediatorObject (*m_submenuButton,        true);
 	registerMediatorObject (*m_myCollectionsButton,  true);
-	//registerMediatorObject (*m_tcgButton,            true);
 	registerMediatorObject (*m_appearanceButton,     true);
 	registerMediatorObject (*m_questBuilderButton,   true);
 	registerMediatorObject (*m_gcwInfoButton,        true);

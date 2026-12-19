@@ -60,6 +60,24 @@ class AuditTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "no DLL imports"):
             self.check()
 
+    def test_retired_launcher(self):
+        with patch.object(audit, "OUTPUTS", {"app.exe": "SwgClient"}):
+            (audit.BUILD / "app").rename(audit.BUILD / "SwgClient")
+            exe = audit.BUILD / "SwgClient/Release/app.exe"
+            with exe.open("ab") as f:
+                f.write(b"SWGTCG\x00misc_tcg_card\x00")
+            self.check()
+            with exe.open("ab") as f:
+                f.write(b"SWGTCG.dll\x00")
+            with self.assertRaisesRegex(SystemExit, "old TCG launcher"):
+                self.check()
+
+    def test_retired_link_inputs(self):
+        for lib in ("libEverQuestTCG", "libMozilla", "QtCore4", "xul"):
+            with self.subTest(lib=lib):
+                self.assertRegex("a.lib\nC:\\libs\\" + lib + ".LIB\n", audit.RETIRED_LINK)
+        self.assertNotRegex(r"C:\libMozilla\other.lib", audit.RETIRED_LINK)
+
     def test_x64(self):
         self.write_image(0x8664)
         with self.assertRaisesRegex(SystemExit, "expected a Win32 x86 image"):

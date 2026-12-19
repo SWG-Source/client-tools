@@ -11,11 +11,23 @@ LEGACY = re.compile(
     r"(?:msvc[pr]|mfc[m]?|vcomp|vccorlib|concrt|vcamp)120", re.I)
 
 
+# The TCG wrapper loaded these at runtime, outside the PE import table.
+# Keep the SWGTCG account flag and misc_tcg_card item type valid.
+RETIRED_LAUNCHER = re.compile(rb"SWGTCG\.dll|SwgCuiTcgWindow|/pda\.Tcg\b|tcgDirectory\x00", re.I)
+RETIRED_LINK = re.compile(
+    r"(?:^|[\\/])(?:libEverQuestTCG|libMozilla|xpcom|xul|qt-mt334|QtCore[d]?4|QtGui[d]?4)\.lib$",
+    re.I | re.M)
+
+
 def audit():
     logs = list(BUILD.glob("*/Release/**/*.read.*.tlog"))
     errors = []
     for log in logs:
         text = log.read_text(encoding="utf-16")
+        if log.name.lower().startswith("link.read.") and log.parents[2].name == "SwgClient":
+            retired = RETIRED_LINK.search(text)
+            if retired:
+                errors.append(f"{log}: retired link input {retired.group()}")
         match = LEGACY.search(text)
         if match:
             errors.append(f"{log}: possible legacy input {match.group()}")
@@ -31,6 +43,8 @@ def audit():
             image.seek(struct.unpack("<I", image.read(4))[0])
             if image.read(6) != b"PE\0\0\x4c\x01":
                 errors.append(f"{name}: expected a Win32 x86 image")
+        if project == "SwgClient" and RETIRED_LAUNCHER.search(binary.read_bytes()):
+            errors.append(f"{name}: old TCG launcher found")
         report = subprocess.check_output(
             ["dumpbin", "/nologo", "/dependents", binary],
             text=True, errors="replace")

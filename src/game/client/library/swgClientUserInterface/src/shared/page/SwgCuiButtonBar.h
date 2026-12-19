@@ -88,7 +88,6 @@ private:
 	UIButton *           m_shipDetailsButton;
 	UIButton *           m_homePortButton;
 	UIButton *           m_myCollectionsButton;
-	//UIButton *           m_tcgButton;
 	UIButton *           m_appearanceButton;
 	UIButton *			 m_questBuilderButton;
 	UIButton *           m_gcwInfoButton;

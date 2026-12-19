@@ -32,6 +32,28 @@ A full build runs the dependency audit automatically. To repeat it from the same
 
 For the optional crash formatter check, run `python tools\build-vs2026\build.py --streams-only --check-crash-summary`. Expect both stream and crash summary tests to pass. If Windows blocks the test executable, record the error and any protection alert. Leave protection enabled and report the test as blocked.
 
+## Retired Trading Card Game integration
+
+The last revision with the old launcher is `b695767e65419668bb6d7c1c9934256dca773c8f`.
+For a future rebuild, inspect the old manager, control and window under
+`src/game/client/library/swgClientUserInterface/src/shared` and the wrapper under
+`src/external/3rd/library/libEverQuestTCG`. For example, from the repository root run
+
+```bat
+git show b695767e6:src/game/client/library/swgClientUserInterface/src/shared/core/SwgCuiTcgManager.cpp
+```
+
+The wrapper remains in the solution for older tools. The game no longer registers the
+window, reads the launch settings or runs the launcher update loop. The Release game
+target also drops the Qt and Mozilla libraries. The debug browser source remains.
+The audit checks the game link log and launcher markers in the executable.
+Keep any existing installation files in place. Testers only need the six-file update.
+
+On Kuat, open the HUD menu and inventory, inspect an existing TCG card if available,
+and check that the original item and radial menu still work. Confirm that opening the
+menu and exiting the game produce no TCG login, missing DLL or window errors.
+The shared card type and account feature bit are still used for compatibility.
+
 ## Try the game
 
 Use a separate, complete copy of your working SWG 3.0 installation with your own server settings. Close the test client before copying files. Keep the original installation unchanged. Copy these six outputs from `src\compile\win32\` into the root of the **test copy**. Keep the filenames.
