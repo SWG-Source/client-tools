@@ -12,7 +12,6 @@
 #include "clientAnimation/SetupClientAnimation.h"
 #include "clientAudio/Audio.h"
 #include "clientAudio/SetupClientAudio.h"
-#include "clientBugReporting/SetupClientBugReporting.h"
 #include "clientDirectInput/DirectInput.h"
 #include "clientDirectInput/SetupClientDirectInput.h"
 #include "clientGame/Game.h"
@@ -347,8 +346,6 @@ int ClientMain(
 
 			CuiManager::setImplementationInstallFunctions(SwgCuiManager::install, SwgCuiManager::remove, SwgCuiManager::update);
 			CuiManager::setImplementationTestFunction(SwgCuiManager::test);
-
-			SetupClientBugReporting::install();
 
 			//-- iowin
 			SetupSharedIoWin::install();

@@ -20,7 +20,6 @@
 #include "UIUtils.h"
 #include "UIVolumePage.h"
 #include "UnicodeUtils.h"
-#include "clientBugReporting/ClientBugReporting.h"
 #include "clientGame/CustomerServiceManager.h"
 #include "clientGame/Game.h"
 #include "clientGame/GameNetwork.h"
@@ -48,7 +47,6 @@
 namespace CuiBugSubmissionPageNamespace
 {
 	bool  s_createCSTicket       = true;
-	bool  s_sendMail             = false;
 	float s_maxTimeWait          = 3.0f;
 }
 
@@ -66,7 +64,6 @@ m_repeatableCombo (0),
 m_bugTypeCombo    (0),
 m_bugSubTypeCombo (0),
 m_descriptionText (0),
-m_sendMiniDump    (false),
 m_addedBody       (),
 m_timeoutTimer       (0.0f)
 {
@@ -126,9 +123,6 @@ CuiBugSubmissionPage::~CuiBugSubmissionPage()
 void CuiBugSubmissionPage::performActivate   ()
 {
 	CuiManager::requestPointer (true);
-
-	if(m_sendMiniDump)
-		m_bugTypeCombo->SetSelectedIndex (0);
 
 	UIPage * const parent = safe_cast<UIPage *>(getPage ().GetParent ());
 	if (parent)
@@ -200,52 +194,34 @@ void CuiBugSubmissionPage::OnButtonPressed (UIWidget *context)
 
 		FormattedString<256> fs;
 
-		Unicode::String mail_body;
+		Unicode::String ticketBody;
 
-		mail_body.append(Unicode::narrowToWide(fs.sprintf("StationId: %d\n", GameNetwork::getStationId())));
+		ticketBody.append(Unicode::narrowToWide(fs.sprintf("StationId: %d\n", GameNetwork::getStationId())));
 
-		mail_body.append(Unicode::narrowToWide("Bug Type: "));
-		mail_body.append(bugType.c_str());
-		mail_body.append(Unicode::narrowToWide("\n"));
+		ticketBody.append(Unicode::narrowToWide("Bug Type: "));
+		ticketBody.append(bugType.c_str());
+		ticketBody.append(Unicode::narrowToWide("\n"));
 
-		mail_body.append(Unicode::narrowToWide("Repeatable: "));
-		mail_body.append(repeatable.c_str());
-		mail_body.append(Unicode::narrowToWide("\n"));
+		ticketBody.append(Unicode::narrowToWide("Repeatable: "));
+		ticketBody.append(repeatable.c_str());
+		ticketBody.append(Unicode::narrowToWide("\n"));
 
-		mail_body.append(Unicode::narrowToWide("Game System: "));
-		mail_body.append(system.c_str());
-		mail_body.append(Unicode::narrowToWide("\n"));
+		ticketBody.append(Unicode::narrowToWide("Game System: "));
+		ticketBody.append(system.c_str());
+		ticketBody.append(Unicode::narrowToWide("\n"));
 
-		mail_body.append(Unicode::narrowToWide("Severity: "));
-		mail_body.append(severity.c_str());
-		mail_body.append(Unicode::narrowToWide("\n"));
+		ticketBody.append(Unicode::narrowToWide("Severity: "));
+		ticketBody.append(severity.c_str());
+		ticketBody.append(Unicode::narrowToWide("\n"));
 
 		//add in the data set by other systems (via the addLineToBody function)
-		mail_body.append(Unicode::narrowToWide(m_addedBody));
+		ticketBody.append(Unicode::narrowToWide(m_addedBody));
 		m_addedBody.clear ();
 
-		mail_body.append(Unicode::narrowToWide("\n"));
-		mail_body.append(description);
+		ticketBody.append(Unicode::narrowToWide("\n"));
+		ticketBody.append(description);
 
-		bool result = true;
-		//do we want to send a mail, or a cs ticket?
-		if(s_sendMail)
-		{
-			//Build a short description to add in the subject
-			std::string short_desc(Unicode::wideToNarrow(description.substr(0, 50)));
-			if(short_desc.size() > 50)
-				short_desc += "...";
-
-			std::string const subject(fs.sprintf("%s Bug: %s", Unicode::wideToNarrow(bugType).c_str(), short_desc.c_str()));
-			std::string const from(fs.sprintf("StationId_%d@swgbetatest.station.sony.com", GameNetwork::getStationId()));
-
-			// NOTE: This mail will not correctly send Unicode data. If the entire mail bug report is non-unicode text, everything will work fine.
-
-			std::vector<std::string> attachments;
-			result = ClientBugReporting::sendMail("swgbetatestbugs@soe.sony.com", from.c_str(), subject, Unicode::wideToNarrow(mail_body), attachments, m_sendMiniDump);
-		}
-
-		//also create CS ticket
+		bool ticketQueued = false;
 		if(!Game::getSinglePlayer() && s_createCSTicket)
 		{
 			if (CustomerServiceManager::getBugCategoryList().size() > 0)
@@ -260,11 +236,12 @@ void CuiBugSubmissionPage::OnButtonPressed (UIWidget *context)
 				m_bugSubTypeCombo->GetSelectedIndexName(subCategoryString);
 				unsigned int const subCategory = static_cast<unsigned int>(atoi(subCategoryString.c_str()));
 
-				GameNetwork::send(CreateTicketMessage(characterName, category, subCategory, mail_body, Unicode::emptyString, Unicode::emptyString, UIManager::gUIManager().GetLocaleString(), true), true);
+				GameNetwork::send(CreateTicketMessage(characterName, category, subCategory, ticketBody, Unicode::emptyString, Unicode::emptyString, UIManager::gUIManager().GetLocaleString(), true), true);
+				ticketQueued = true;
 			}
 		}
 
-		if(!result)
+		if(!ticketQueued)
 		{
 			CuiMessageBox::createInfoBox (CuiStringIds::bug_failed.localize());
 		}
@@ -279,21 +256,11 @@ void CuiBugSubmissionPage::OnButtonPressed (UIWidget *context)
 			m_bugSubTypeCombo->SetSelectedIndex(-1);
 			m_systemCombo->SetSelectedIndex(0);
 			m_severityCombo->SetSelectedIndex(0);
-			//if we sent a minidump, don't do so again this session
-			m_sendMiniDump = false;
 			deactivate();
 		}
 	}
 	else if (context == m_cancelButton)
 	{
-		//if they cancel the startup-minidump mail sending, clear out the bug type (crash) entry
-		if(m_sendMiniDump)
-		{
-			m_bugTypeCombo->SetSelectedIndex(-1);
-			m_bugSubTypeCombo->SetSelectedIndex(-1);
-		}
-		//if we sent a minidump, don't do so again this session
-		m_sendMiniDump = false;
 		m_addedBody.clear ();
 
 		deactivate();

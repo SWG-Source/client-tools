@@ -33,7 +33,8 @@ namespace VideoListNamespace
 
 	// ------------------------------------------------------------------
 
-	static bool        s_ready;
+	static bool        s_codecInstalled;
+	static void       *s_audioDriver;
 	static VideoMap   *s_videoMap;
 
 	// ------------------------------------------------------------------
@@ -60,11 +61,8 @@ namespace BinkVideoNamespace
 
 void VideoList::install(void *hMilesDigitalDriver)
 {
-	bool binkInstalled = BinkVideoNamespace::install(hMilesDigitalDriver);
-	if (!binkInstalled)
-	{
-		return;
-	}
+	// The codec and its GPU resources are only needed when a cutscene is requested.
+	s_audioDriver = hMilesDigitalDriver;
 
 	ExitChain::add(VideoListNamespace::remove, "VideoList");
 
@@ -79,7 +77,10 @@ void VideoListNamespace::remove()
 	delete s_videoMap;
 	s_videoMap = NULL;
 
-	BinkVideoNamespace::remove();
+	if (s_codecInstalled)
+		BinkVideoNamespace::remove();
+	s_codecInstalled = false;
+	s_audioDriver = NULL;
 }
 	
 // ----------------------------------------------------------------------
@@ -111,18 +112,22 @@ Video *VideoList::fetch(const char *name)
 		if (i != s_videoMap->end())
 		{
 			// file was already loaded, so return it
-			i->second->fetch();
+			result = i->second;
+			result->fetch();
 		}
 		else
 		{
-			result = BinkVideo::newBinkVideo(name);
+			if (!s_codecInstalled)
+				s_codecInstalled = BinkVideoNamespace::install(s_audioDriver);
+			if (s_codecInstalled)
+				result = BinkVideo::newBinkVideo(name);
 
 			if (result)
 			{
 				{
 					VideoMap::value_type entry(result->getName(), result);
-					std::pair<VideoMap::iterator, bool> result = s_videoMap->insert(entry);
-					DEBUG_FATAL(!result.second, ("insert failed"));
+					std::pair<VideoMap::iterator, bool> inserted = s_videoMap->insert(entry);
+					DEBUG_FATAL(!inserted.second, ("insert failed"));
 				}
 
 				result->fetch();

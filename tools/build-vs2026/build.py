@@ -45,12 +45,15 @@ def main():
         run(OUT / "crashsummarytest.exe")
 
     if not options.streams_only:
+        import vendor
+        vendor.build()
+        vendor.test()
         env = os.environ.copy()
         # VC targets replace LIB during evaluation. Supply the local archive to link.exe.
         env["LINK"] = f'/LIBPATH:"{OUT}" ' + env.get("LINK", "")
         run("MSBuild.exe", "src/build/win32/swg.sln", "-nologo", "-m:8",
             "-t:SwgClient", "-p:Configuration=Release", "-p:Platform=Win32",
-            "-p:PlatformToolset=v145", "-p:MultiProcessorCompilation=false",
+            "-p:PlatformToolset=v145", f"-p:SwgVendor={vendor.PREFIX}", "-p:MultiProcessorCompilation=false",
             "-v:minimal", cwd=ROOT, env=env)
         from audit import audit
         audit()

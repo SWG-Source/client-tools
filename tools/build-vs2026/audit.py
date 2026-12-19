@@ -15,16 +15,19 @@ LEGACY = re.compile(
 # Keep the SWGTCG account flag and misc_tcg_card item type valid.
 RETIRED_LAUNCHER = re.compile(rb"SWGTCG\.dll|SwgCuiTcgWindow|/pda\.Tcg\b|tcgDirectory\x00", re.I)
 RETIRED_LINK = re.compile(
-    r"(?:^|[\\/])(?:libEverQuestTCG|libMozilla|lcdui|lgLcd|xpcom|xul|qt-mt334|QtCore[d]?4|QtGui[d]?4)\.lib$",
+    r"(?:^|[\\/])(?:libEverQuestTCG|libMozilla|lcdui|lgLcd|binkw32|blat|clientBugReporting|"
+    r"vivox[^\\/]*|zlib|libxml2-win32-[a-z]+|xpcom|xul|qt-mt334|QtCore[d]?4|QtGui[d]?4)\.lib$",
     re.I | re.M)
 
 
 def audit():
     logs = list(BUILD.glob("*/Release/**/*.read.*.tlog"))
     errors = []
+    client_inputs = set()
     for log in logs:
         text = log.read_text(encoding="utf-16")
         if log.name.lower().startswith("link.read.") and log.parents[2].name == "SwgClient":
+            client_inputs.update(line.lower() for line in text.splitlines())
             retired = RETIRED_LINK.search(text)
             if retired:
                 errors.append(f"{log}: retired link input {retired.group()}")
@@ -43,8 +46,12 @@ def audit():
             image.seek(struct.unpack("<I", image.read(4))[0])
             if image.read(6) != b"PE\0\0\x4c\x01":
                 errors.append(f"{name}: expected a Win32 x86 image")
-        if project == "SwgClient" and RETIRED_LAUNCHER.search(binary.read_bytes()):
-            errors.append(f"{name}: old TCG launcher found")
+        if project == "SwgClient":
+            data = binary.read_bytes()
+            if RETIRED_LAUNCHER.search(data):
+                errors.append(f"{name}: old TCG launcher found")
+            if re.search(rb"vivoxsdk\.dll|mail\.station\.sony\.com", data, re.I):
+                errors.append(f"{name}: retired voice or email service found")
         report = subprocess.check_output(
             ["dumpbin", "/nologo", "/dependents", binary],
             text=True, errors="replace")
@@ -55,6 +62,11 @@ def audit():
             if LEGACY.search(dll):
                 errors.append(f"{name}: legacy dependency {dll}")
         print(f"{name}: {', '.join(imports)}")
+    if "SwgClient_r.exe" in OUTPUTS:
+        for name in ("libzs.lib", "libxml2s.lib"):
+            expected = BUILD / "vendor145/prefix/lib" / name
+            if str(expected).lower() not in client_inputs:
+                errors.append(f"Missing modern static link input {expected}")
     if errors:
         raise SystemExit("\n".join(errors))
     print("No VS2013 markers in tracked inputs or direct DLL imports")

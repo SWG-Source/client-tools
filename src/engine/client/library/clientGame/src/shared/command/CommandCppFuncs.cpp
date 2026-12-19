@@ -54,7 +54,6 @@
 #include "clientUserInterface/CuiStringVariablesData.h"
 #include "clientUserInterface/CuiStringVariablesManager.h"
 #include "clientUserInterface/CuiSystemMessageManager.h"
-#include "clientUserInterface/CuiVoiceChatManager.h"
 #include "sharedCollision/CollisionProperty.h"
 #include "sharedCollision/Footprint.h"
 #include "sharedDebug/InstallTimer.h"
@@ -264,9 +263,7 @@ namespace CommandCppFuncsNamespace
 	void commandFuncExternalCommand(Command const & command, NetworkId const & actor, NetworkId const & target, Unicode::String const & params);
 	void commandFuncCollections(Command const & command, NetworkId const & , NetworkId const & target, Unicode::String const &);
 
-	void commandFuncVoiceInvite(Command const & command, NetworkId const & actor, NetworkId const & target, Unicode::String const & params);
-	void commandFuncVoiceKick(Command const & command, NetworkId const & actor, NetworkId const & target, Unicode::String const & params);
-
+	void commandFuncRetiredVoice(Command const &, NetworkId const &, NetworkId const &, Unicode::String const &) {}
 
 	void commandFuncToggleOutOfCharacter(Command const & command, NetworkId const & actor, NetworkId const & target, Unicode::String const &);
 
@@ -2418,58 +2415,6 @@ void CommandCppFuncsNamespace::commandFuncCollections(Command const & , NetworkI
 
 //----------------------------------------------------------------------
 
-void CommandCppFuncsNamespace::commandFuncVoiceInvite(Command const &, NetworkId const & , NetworkId const & target, Unicode::String const &)
-{
-	if(target.isValid() && CuiVoiceChatManager::isLoggedIn())
-	{
-		Object const * const o = NetworkIdManager::getObjectById(target);
-		if(o)
-		{
-			ClientObject const * const co = o->asClientObject();
-			if(co)
-			{
-				CreatureObject const * const creature = co->asCreatureObject();
-				if(creature)
-				{
-					PlayerObject const * const player = creature->getPlayerObject();
-					if(player)
-					{
-						CuiVoiceChatManager::channelInvite(target, Unicode::wideToNarrow(creature->getLocalizedFirstName()), CuiVoiceChatManager::getMyPrivateChannelName());
-					}
-				}
-			}
-		}
-	}
-}
-
-//----------------------------------------------------------------------
-
-void CommandCppFuncsNamespace::commandFuncVoiceKick(Command const &, NetworkId const & , NetworkId const & target, Unicode::String const &)
-{
-	if(target.isValid() && CuiVoiceChatManager::isLoggedIn())
-	{
-		Object const * const o = NetworkIdManager::getObjectById(target);
-		if(o)
-		{
-			ClientObject const * const co = o->asClientObject();
-			if(co)
-			{
-				CreatureObject const * const creature = co->asCreatureObject();
-				if(creature)
-				{
-					PlayerObject const * const player = creature->getPlayerObject();
-					if(player)
-					{
-						CuiVoiceChatManager::channelKick(target, Unicode::wideToNarrow(creature->getLocalizedFirstName()), CuiVoiceChatManager::getMyPrivateChannelName());
-					}
-				}
-			}
-		}
-	}
-}
-
-//----------------------------------------------------------------------
-
 void CommandCppFuncsNamespace::commandFuncGCWInfo(Command const & , NetworkId const & , NetworkId const & , Unicode::String const & params)
 {
 	CuiActionManager::performAction(CuiActions::gcwInfo, params);
@@ -2648,8 +2593,9 @@ void CommandCppFuncs::install()
 	CommandTable::addCppFunction("collections", commandFuncCollections);
 	//endspace
 
-	CommandTable::addCppFunction("voiceInvite", commandFuncVoiceInvite);
-	CommandTable::addCppFunction("voiceKick", commandFuncVoiceKick);
+	// Old command tables still reference these client-only hooks.
+	CommandTable::addCppFunction("voiceInvite", commandFuncRetiredVoice);
+	CommandTable::addCppFunction("voiceKick", commandFuncRetiredVoice);
 
 
 	CommandTable::addCppFunction("equipAppearance", commandFuncEquipAppearance);

@@ -17,6 +17,7 @@ namespace Bink
 	// ======================================================================
 
 	static int       s_bindCount;
+	static bool      s_missingExport;
    static HINSTANCE s_hModule;
 
 	// ======================================================================
@@ -66,7 +67,11 @@ namespace Bink
 	{
 		if (!s_hModule) return 0;
 		const void *const returnValue = GetProcAddress(s_hModule, i_funcname);
-		DEBUG_FATAL(!returnValue, ("Failed to get %s procedure address from Bink DLL.", i_funcname));
+		if (!returnValue)
+		{
+			s_missingExport = true;
+			WARNING(true, ("Missing Bink procedure %s.", i_funcname));
+		}
 		return returnValue;
 	}
 
@@ -136,6 +141,7 @@ namespace Bink
 
 		// ---------------------------
 
+		s_missingExport = false;
 		s_hModule=LoadLibrary(i_name);
 		if (s_hModule==0)
 		{
@@ -182,6 +188,11 @@ namespace Bink
 		BinkOpenMiles = (BINKSNDOPEN (BINK_CALL *)(U32))_bind("_BinkOpenMiles@4");
 		BinkDX9SurfaceType = (BINK_COPY_FLAGS (BINK_CALL *)(LPDIRECT3DSURFACE9))_bind("_BinkDX9SurfaceType@4");
 		RADTimerRead = (U32 (BINK_CALL *)())_bind("_RADTimerRead@0");
+		if (s_missingExport)
+		{
+			_destroy();
+			return false;
+		}
 
 		// ---------------------------
 
@@ -213,7 +224,6 @@ namespace Bink
 			return;
 		}
 		_destroy();
-		s_bindCount--;
 	}
 
 	// ==========================================================

@@ -120,8 +120,8 @@ XmlTreeDocument const *XmlTreeDocumentList::fetch(CrcString const &filename)
 	unsigned long const preDomBytesAllocated = MemoryManager::getCurrentNumberOfBytesAllocated();
 #endif
 
-	xmlDocPtr const xmlDocument = xmlParseMemory(reinterpret_cast<char const *>(fileContents), fileSize);
-	FATAL(!xmlDocument, ("xmlParseMemory() returned NULL when parsing contents of file [%s].", cPathName));
+	xmlDocPtr const xmlDocument = xmlReadMemory(reinterpret_cast<char const *>(fileContents), fileSize, 0, 0, XML_PARSE_NONET);
+	FATAL(!xmlDocument, ("xmlReadMemory() returned NULL when parsing contents of file [%s].", cPathName));
 
 #ifdef _DEBUG
 	unsigned long const postDomBytesAllocated = MemoryManager::getCurrentNumberOfBytesAllocated();

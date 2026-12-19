@@ -14,7 +14,6 @@
 #include "clientUserInterface/CuiBackdrop.h"
 #include "clientUserInterface/CuiMediatorFactory.h"
 #include "clientAudio/Audio.h"
-#include "clientBugReporting/ClientBugReporting.h"
 #include "clientGame/ClientWorld.h"
 #include "clientGame/ConfigClientGame.h"
 #include "clientGame/CreatureController.h"

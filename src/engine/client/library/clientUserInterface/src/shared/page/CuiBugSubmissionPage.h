@@ -45,7 +45,6 @@ public:
 	virtual void                  OnButtonPressed              (UIWidget * context);
 	virtual void                  OnGenericSelectionChanged    (UIWidget *context);
 
-	void                          setSendMiniDump(bool sendMiniDump);
 	void                          addLineToBody(const std::string& line);
 
 	void                          update(float deltaTimeSecs);
@@ -77,17 +76,9 @@ private:
 	UIComboBox *               m_severityCombo;
 	UIText *                   m_descriptionText;
 
-	bool                       m_sendMiniDump;
 	std::string                m_addedBody;
 	float                      m_timeoutTimer;
 };
-
-//----------------------------------------------------------------------
-
-inline void CuiBugSubmissionPage::setSendMiniDump(bool s)
-{
-	m_sendMiniDump = s;
-}
 
 //======================================================================
 

@@ -4,7 +4,19 @@ This branch builds the Release game client and its dependencies. The solution st
 
 ## Build on a clean Windows machine
 
-Use a machine without VS2013, its build tools, or copied VS2013 SDK directories. Install Git, Python 3 and Visual Studio 2026 with Desktop development with C++, the v145 x86/x64 MSVC tools and a Windows SDK. The initial build used MSVC 14.50.35717 and Windows SDK 10.0.26100.0. Keep the checkout path short and free of spaces.
+Use a machine without VS2013, its build tools, or copied VS2013 SDK directories. Install Git, Python 3.12 or later and Visual Studio 2026 with Desktop development with C++, the v145 x86/x64 MSVC tools, C++ CMake tools for Windows and a Windows SDK. The initial build used MSVC 14.50.35717 and Windows SDK 10.0.26100.0. Keep the checkout path short and free of spaces.
+
+Leave the laptop clean. Skip every installer in `deps`. Do not copy any build outputs,
+SDKs, DLLs, old Visual C++ redistributables or game installation into the checkout.
+Do the compile and audit before copying a separate game folder for playtesting.
+If the build fails, keep the log and check the first error before installing anything.
+
+The first build needs Internet access to download [zlib 1.4](https://zlib.net/)
+and [libxml2 2.15.4](https://download.gnome.org/sources/libxml2/2.15/).
+The driver verifies SHA-256, then builds x86 static libraries with the VS-bundled
+CMake and Ninja under `src/compile/win32/vendor145`. The install prefix is local
+to that checkout. Subsequent builds reuse the cache. The build still uses
+repository-supplied third-party code and libraries.
 
 Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Choose a new checkout location if the example path is occupied.
 
@@ -19,7 +31,7 @@ echo %WindowsSDKVersion%
 python --version
 python tools\build-vs2026\build.py > "%TEMP%\swg-v145-build.log" 2>&1
 echo Build exit code %ERRORLEVEL%
-findstr /C:"Stream tests passed" /C:"error " "%TEMP%\swg-v145-build.log"
+findstr /C:"Compression and XML tests passed" /C:"No VS2013 markers" /C:"Stream tests passed" /C:"error " "%TEMP%\swg-v145-build.log"
 dumpbin /headers src\compile\win32\SwgClient\Release\SwgClient_r.exe | findstr /i "machine linker"
 dumpbin /dependents src\compile\win32\SwgClient\Release\SwgClient_r.exe
 ```
@@ -31,6 +43,23 @@ Expect x86, a successful stream test, build exit code 0, and a PE32 x86 executab
 A full build runs the dependency audit automatically. To repeat it from the same VS2026 prompt, run `python tools\build-vs2026\audit.py`. It checks for x86 binaries, compiler and linker tracking logs for all six deliverables, VS2013 path markers in Release input logs, and legacy runtime names in direct DLL imports. Use a fresh checkout to avoid stale tracking logs. This check cannot cover dynamically loaded components, statically linked vendor internals or every library search path. Keep the separate build test on a machine without VS2013.
 
 For the optional crash formatter check, run `python tools\build-vs2026\build.py --streams-only --check-crash-summary`. Expect both stream and crash summary tests to pass. If Windows blocks the test executable, record the error and any protection alert. Leave protection enabled and report the test as blocked.
+
+## Cutscenes
+
+Bink is loaded when the first cutscene is requested. The test client still
+needs its original Bink DLL for playback and Miles for game audio. Keep both
+in the game directory and out of the build environment. Verify a cinematic
+plays with sound, skip it, then play it again and return to gameplay.
+
+## Voice and reporting checks
+
+Vivox voice chat and Blat email reporting have been removed from the game.
+The shared command table still recognizes the old voice invite and kick hooks
+as no-ops. Existing voice preferences should have no effect. Test an old profile,
+text chat, group invitations and the player radial menu. Check that no voice bar
+or speaker indicator appears. No Discord software is required.
+Local crash reports and the server ticket path remain separate. Check the ticket
+form without submitting a live test ticket.
 
 ## Retired Trading Card Game integration
 

@@ -105,7 +105,6 @@
 #include "swgClientUserInterface/SwgCuiSpaceConversation.h"
 #include "swgClientUserInterface/SwgCuiToolbar.h"
 #include "swgClientUserInterface/SwgCuiWebBrowserManager.h"
-#include "swgClientUserInterface/SwgCuiVoiceFlyBar.h"
 
 
 #if PRODUCTION != 0
@@ -281,8 +280,6 @@ m_toggleDownTimeNames          (0.0f)
 	CuiActionManager::addAction (CuiActions::myCollections, this, false);
 
 	CuiActionManager::addAction(CuiActions::sendSavedPlayerInterestsToServer, this, false);
-	CuiActionManager::addAction (SwgCuiActions::toggleVoiceFlyBar, this, false);
-
 
 	CuiActionManager::addAction (CuiActions::appearanceTab, this, false);
 
@@ -1599,15 +1596,6 @@ bool  SwgCuiHudAction::performAction (const std::string & id, const Unicode::Str
 		SwgCuiLfg::sendSavedInterests();
 	}
 
-	//else if (id == SwgCuiActions::toggleVoiceFlyBar)
-	//{
-	//	CuiMediatorFactory::toggleInWorkspace(CuiMediatorTypes::WS_VoiceFlyBar);
-	//}
-
-	//else if (id == SwgCuiActions::toggleVoiceActiveSpeakers)
-	//{
-	//	CuiMediatorFactory::toggleInWorkspace(CuiMediatorTypes::WS_VoiceActiveSpeakers);
-	//}
 	else if (id == CuiActions::appearanceTab)
 	{
 		CuiMediatorFactory::toggleInWorkspace(CuiMediatorTypes::WS_AppearanceTab);
