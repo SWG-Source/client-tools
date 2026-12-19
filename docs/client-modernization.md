@@ -78,3 +78,11 @@ The first executable hung while constructing CuiVoiceChatManager. Removing the r
 The Talus build corresponds to source commit 43f882a73. Its linker read log included both the new archive and stlport_vc71_static.lib. A follow-up change excludes both legacy VC7.1 STLport default libraries for v145. The new link passed with only stlport_ucrt.lib in the STLport read list. The updated executable still needs a gameplay test.
 
 Before merging, reproduce the build without VS2013 installed, then verify audio, normal shutdown, reconnect and longer-session stability. Keep x64 work separate.
+
+## Win32 shutdown regression check
+
+Two dumps from the initial Win32 playtest showed an access violation in MemoryManager::free during FileManifest::remove on the exit chain. Successful manifest insertions had left dangling pointers. Commit 8a4963ca4 applies the existing shared-file ownership fix from 0f79dcc06. It changes no platform configuration.
+
+The clean-check worktree was rebuilt with VS2013 paths removed from the build environment. The STLport regression test and Release Win32 build passed. The build read logs showed stlport_ucrt.lib and no VC7.1 STLport or VS2013 paths. The six outputs, Miles and Bink showed no direct VS2013 CRT imports. VS2013 remains installed on this machine.
+
+Two launches in a separate copy of the client exited with code 0 and left no minidumps. On the second run, the login screen rendered, the process was responsive and the Back button exited normally. The loaded modules included gl07_r.dll, dpvs.dll, mss32.dll and binkw32.dll. These checks did not sign in. Repeat the in-world test, shutdown and reconnect with this build before merging.
