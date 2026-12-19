@@ -1,5 +1,7 @@
 # SWG client modernization
 
+See the [clean build and playtest guide](vs2026-win32-test.md) for current instructions.
+
 ## Phase 1 baseline
 
 On 2026-12-19 local master matched upstream master at ea41440e357b7f17531f77ddbf3d87c43703de73. The clean original checkout and installed VS2013 environment remain the fallback. Use the separate feature/vs2026-win32 worktree. Keep all generated files and staged binaries separate from the playable installation. The reference SwgClient_r.exe SHA-256 is DE840BB7A2967DC4687B17E9352CFA0924497055C5A439270399F5876A619762. Its source revision is unverified.
@@ -48,9 +50,9 @@ MSBuild.exe src/build/win32/swg.sln -nologo -m:4 -t:SwgClient -p:Configuration=R
 
 The project defaults still select v120. The command overrides them for this build only. For a shorter renderer check replace the target argument with `-t:Direct3d9,Direct3d9_ffp,Direct3d9_vsps,dpvs`.
 
-The Win32 renderer builds instantiate STLport containers from headers without the legacy stream library. They use the current MSVC legacy_stdio_definitions import support for references from old DirectX and JPEG inputs. The delay-load hook still routes DllExport requests to the main executable. Runtime behavior remains untested.
+The Win32 renderer builds instantiate STLport containers from headers without the legacy stream library. They use the current MSVC legacy_stdio_definitions import support for references from old DirectX and JPEG inputs. The delay-load hook still routes DllExport requests to the main executable. The later Talus playtest exercised this path with the game client.
 
-DUMPBIN verified x86 machine type and linker 14.50 on gl05_r.dll, gl06_r.dll, gl07_r.dll, DllExport.dll and dpvs.dll under src/compile/win32. The renderer output names still disagree with MSBuild TargetPath (MSB8012). Check actual filenames before staging. No deployment to the original client was performed.
+DUMPBIN verified x86 machine type and linker 14.50 on gl05_r.dll, gl06_r.dll, gl07_r.dll, DllExport.dll and dpvs.dll under src/compile/win32. The v145 Release Win32 projects now set TargetName to match each renderer and client output. No deployment to the original client was performed.
 
 ## UCRT stream support
 
@@ -72,5 +74,7 @@ The regression test checks string formatting and extraction, a 32 KiB buffer, bi
 **Passed initial live gameplay check.** The tester entered Dearic on Talus during an invasion with the VS2026 Release Win32 playtest client. The screenshot shows the world, NPCs, HUD, chat, combat feedback and faction updates. The overlay showed 50 FPS, 12 ms ping and 0% packet loss in that frame. These are snapshot readings.
 
 The first executable hung while constructing CuiVoiceChatManager. Removing the recursive singleton lookup allowed startup to proceed. The corrected executable was linked in the separate VoiceFix output directory after a PDB write failure. Its SHA-256 is 5A3BDE8D72338085E64840865DD53F140473E4D3B36BA979A02DF582ADBF8D4B.
+
+The Talus build corresponds to source commit 43f882a73. Its linker read log included both the new archive and stlport_vc71_static.lib. A follow-up change excludes both legacy VC7.1 STLport default libraries for v145. The new link passed with only stlport_ucrt.lib in the STLport read list. The updated executable still needs a gameplay test.
 
 Before merging, reproduce the build without VS2013 installed, then verify audio, normal shutdown, reconnect and longer-session stability. Keep x64 work separate.

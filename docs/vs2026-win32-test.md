@@ -1,0 +1,51 @@
+# Test the VS2026 Win32 client
+
+This branch builds the Release game client and its dependencies. The solution still defaults to v120 for legacy builds. Use the Python driver below for VS2026. Editors, Debug, Optimized and x64 are outside this test.
+
+## Build on a clean Windows machine
+
+Use a machine without VS2013, its build tools, or copied VS2013 SDK directories. Install Git, Python 3 and Visual Studio 2026 with Desktop development with C++, the v145 x86/x64 MSVC tools and a Windows SDK. The initial build used MSVC 14.50.35717 and Windows SDK 10.0.26100.0. Keep the checkout path short and free of spaces.
+
+Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Choose a new checkout location if the example path is occupied.
+
+```bat
+git clone --single-branch --branch feature/vs2026-win32 https://github.com/SWG-Source/client-tools.git C:\swg-v145
+cd /d C:\swg-v145
+git rev-parse HEAD
+where cl
+where msbuild
+echo %VSCMD_ARG_TGT_ARCH%
+echo %WindowsSDKVersion%
+python --version
+python tools\build-vs2026\build.py > "%TEMP%\swg-v145-build.log" 2>&1
+echo Build exit code %ERRORLEVEL%
+findstr /C:"Stream tests passed" /C:"error " "%TEMP%\swg-v145-build.log"
+dumpbin /headers src\compile\win32\SwgClient\Release\SwgClient_r.exe | findstr /i "machine linker"
+dumpbin /dependents src\compile\win32\SwgClient\Release\SwgClient_r.exe
+```
+
+Expect x86, a successful stream test, build exit code 0, and a PE32 x86 executable. Review the build log if the exit code is nonzero. The driver rebuilds STLport, runs its regression test and builds the SwgClient solution target. Use `python tools\build-vs2026\build.py --streams-only` to isolate the library test.
+
+## Try the game
+
+Use a separate, complete copy of your working SWG 3.0 installation with your own server settings. Close the test client before copying files. Keep the original installation unchanged. Copy these six outputs from `src\compile\win32\` into the root of the **test copy**. Keep the filenames.
+
+| Build subdirectory | File |
+| --- | --- |
+| SwgClient\Release | SwgClient_r.exe |
+| Direct3d9\Release | gl05_r.dll |
+| Direct3d9_ffp\Release | gl06_r.dll |
+| Direct3d9_vsps\Release | gl07_r.dll |
+| dpvs\Release | dpvs.dll |
+| DllExport\Release | DllExport.dll |
+
+Start `SwgClient_r.exe` directly from the test directory. An updater may replace the new files. The game still needs the original assets, Miles and Bink runtime files. Use an authorized account and a connection with access to Kuat.
+
+1. Confirm startup reaches login and remains responsive.
+2. Enter the world, move, open the inventory and chat, and check effects, music and sound.
+3. Try a busy scene and a zone transition. Record how long the session lasts and any problems.
+4. Exit normally, restart, reconnect and check that the character loads.
+
+## Report results
+
+Include the Git commit, Windows version, MSVC and Windows SDK versions, whether VS2013 was absent, build exit code, and which steps passed. For a failure, include the first error and a short excerpt of the surrounding log. Remove personal paths, credentials and private server details. Keep crash dumps private. Do not commit binaries, account profiles or game assets.
