@@ -67,7 +67,7 @@ Use a separate, complete copy of your working SWG 3.0 installation with your own
 | dpvs\Release | dpvs.dll |
 | DllExport\Release | DllExport.dll |
 
-Start `SwgClient_r.exe` directly from the test directory. An updater may replace the new files. The game still needs the original assets, Miles and Bink runtime files. Use an authorized account and a connection with access to Kuat.
+Start `SwgClient_r.exe` directly from the test directory. The original SOE LaunchPad is outside the Kuat workflow. Keep updaters pointed at the original installation. The game still needs the original assets, Miles and Bink runtime files. Use an authorized account and a connection with access to Kuat.
 
 1. Confirm startup reaches login and remains responsive.
 2. Enter the world, move, open the inventory and chat, and check effects, music and sound.
