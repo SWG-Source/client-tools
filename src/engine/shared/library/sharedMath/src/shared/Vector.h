@@ -206,7 +206,7 @@ inline void Vector::makeZero(void)
 
 inline real Vector::theta(void) const
 {
-	return atan2(x, z);
+	return static_cast<real>(atan2(x, z));
 }
 
 // ----------------------------------------------------------------------
@@ -220,7 +220,7 @@ inline real Vector::theta(void) const
 
 inline real Vector::phi(void) const
 {
-	return atan2(-y, sqrt(sqr(x) + sqr(z)));
+	return static_cast<real>(atan2(-y, sqrt(sqr(x) + sqr(z))));
 }
 
 // ----------------------------------------------------------------------
@@ -307,7 +307,7 @@ inline real Vector::approximateMagnitude(void) const
 
 inline real Vector::magnitude(void) const
 {
-	return sqrt(magnitudeSquared());
+	return static_cast<real>(sqrt(magnitudeSquared()));
 }
 
 // ----------------------------------------------------------------------
@@ -339,7 +339,7 @@ inline real Vector::magnitudeBetweenSquared(const Vector &vec) const
 
 inline real Vector::magnitudeBetween(const Vector &vec) const
 {
-	return sqrt(magnitudeBetweenSquared(vec));
+	return static_cast<real>(sqrt(magnitudeBetweenSquared(vec)));
 }
 
 // ----------------------------------------------------------------------
@@ -371,7 +371,7 @@ inline real Vector::magnitudeXYBetweenSquared(const Vector &vec) const
 
 inline real Vector::magnitudeXYBetween(const Vector &vec) const
 {
-	return sqrt(magnitudeXYBetweenSquared(vec));
+	return static_cast<real>(sqrt(magnitudeXYBetweenSquared(vec)));
 }
 
 // ----------------------------------------------------------------------
@@ -403,7 +403,7 @@ inline real Vector::magnitudeXZBetweenSquared(const Vector &vec) const
 
 inline real Vector::magnitudeXZBetween(const Vector &vec) const
 {
-	return sqrt(magnitudeXZBetweenSquared(vec));
+	return static_cast<real>(sqrt(magnitudeXZBetweenSquared(vec)));
 }
 
 // ----------------------------------------------------------------------
@@ -435,7 +435,7 @@ inline real Vector::magnitudeYZBetweenSquared(const Vector &vec) const
 
 inline real Vector::magnitudeYZBetween(const Vector &vec) const
 {
-	return sqrt(magnitudeYZBetweenSquared(vec));
+	return static_cast<real>(sqrt(magnitudeYZBetweenSquared(vec)));
 }
 
 // ----------------------------------------------------------------------

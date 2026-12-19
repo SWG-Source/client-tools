@@ -884,11 +884,11 @@ inline bool SphereTreeNode<ObjectType, ExtentAccessor>::findClosest( const Vecto
 {
 	testCounter++;
 
-	float minDist = realSphere.getCenter().magnitudeBetween(begin) - realSphere.getRadius();
+	float nodeMinDistance = realSphere.getCenter().magnitudeBetween(begin) - realSphere.getRadius();
 
-	if(minDist >= maxDistance) return false;
+	if(nodeMinDistance >= maxDistance) return false;
 
-	if(minDist >= outMinDistance) return false;
+	if(nodeMinDistance >= outMinDistance) return false;
 
 	// ----------
 
@@ -948,15 +948,15 @@ inline bool SphereTreeNode<ObjectType, ExtentAccessor>::findClosest2d( const Vec
 {
 	testCounter++;
 
-	Vector delta = realSphere.getCenter() - begin;
+	Vector nodeDelta = realSphere.getCenter() - begin;
 
-	delta.y = 0.0f;
+	nodeDelta.y = 0.0f;
 
-	float minDist = delta.magnitude() - realSphere.getRadius();
+	float nodeMinDistance = nodeDelta.magnitude() - realSphere.getRadius();
 
-	if(minDist >= maxDistance) return false;
+	if(nodeMinDistance >= maxDistance) return false;
 
-	if(minDist >= outMinDistance) return false;
+	if(nodeMinDistance >= outMinDistance) return false;
 
 	// ----------
 

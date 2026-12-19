@@ -1334,7 +1334,7 @@ void CuiChatRoomManager::receiveOnKickAvatarFromRoom      (const ChatOnKickAvata
 		CuiChatRoomDataNode const * const roomNode = findRoomNode (msg.getRoomName());
 		if (!roomNode)
 		{
-			WARNING (true, ("received receiveOnKickAvatarFromRoom but room [%s] doesn't exist on client.", msg.getRoomName())); 
+			WARNING (true, ("received receiveOnKickAvatarFromRoom but room [%s] doesn't exist on client.", msg.getRoomName().c_str()));
 			return;
 		}
 

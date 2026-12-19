@@ -1518,7 +1518,7 @@ void SwgCuiPlanetMap::setupMarkersForType (uint8 category, uint8 subCategory, co
 					continue;
 			}
 			else
-				WARNING (true, ("SwgCuiPlanetMap placing marker for waypoint [%s] [%s] but no such waypoint found.", ml.m_locationId.getValueString ().c_str (), Unicode::wideToNarrow (ml.m_locationName)));
+				WARNING (true, ("SwgCuiPlanetMap placing marker for waypoint [%s] [%s] but no such waypoint found.", ml.m_locationId.getValueString ().c_str (), Unicode::wideToNarrow (ml.m_locationName).c_str()));
 		}
 
 		UIButton * button = 0;

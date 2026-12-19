@@ -1274,14 +1274,14 @@ void SwgCuiQuestBuilder::createSlotMap()
 			
 			if(retVal.second == false)
 			{
-				WARNING(true, ("Failed to add slot %s with the CRC %d to our slot map.", newSlotInfo.slotName, newSlotInfo.slotCrc.getCrc()));
+				WARNING(true, ("Failed to add slot %s with the CRC %d to our slot map.", newSlotInfo.slotName.c_str(), newSlotInfo.slotCrc.getCrc()));
 			}
 			
 			std::pair< std::map<std::string, CrcLowerString>::iterator, bool > secondRetVal = ms_SlotNamesToSlotCrcMap.insert(std::make_pair<std::string, CrcLowerString>(newSlotInfo.slotName, newSlotInfo.slotCrc));
 		
 			if(secondRetVal.second == false)
 			{
-				WARNING(true, ("Failed to add slot %s with the CRC %d to our Name-To-Slot map.", newSlotInfo.slotName, newSlotInfo.slotCrc.getCrc()));
+				WARNING(true, ("Failed to add slot %s with the CRC %d to our Name-To-Slot map.", newSlotInfo.slotName.c_str(), newSlotInfo.slotCrc.getCrc()));
 			}
 		}
 	}

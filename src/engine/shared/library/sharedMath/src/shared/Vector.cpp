@@ -212,10 +212,10 @@ void Vector::debugPrint(const char *header) const
 const Vector Vector::randomUnit(void)
 {
 	// from the comp.graphics.algorithm FAQ
-	const real lz = cos(Random::randomReal(0.0f, PI));
+	const real lz = static_cast<real>(cos(Random::randomReal(0.0f, PI)));
 	const real t = Random::randomReal(0.f, PI_TIMES_2);
-	const real r = sqrt(1.0f - sqr(lz));
-	return Vector(r * cos(t), r * sin(t), lz);
+	const real r = static_cast<real>(sqrt(1.0f - sqr(lz)));
+	return Vector(static_cast<real>(r * cos(t)), static_cast<real>(r * sin(t)), lz);
 }
 
 // ----------------------------------------------------------------------

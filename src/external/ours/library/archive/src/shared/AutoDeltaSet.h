@@ -73,9 +73,9 @@ public:
 	static void        unpack(ReadIterator &source, std::vector<Command> &data);
 	static void        unpackDelta(ReadIterator &source, std::vector<Command> &data);
 
-	void               setOnChanged(ObjectType *owner, void (ObjectType::*onChanged)());
-	void               setOnErase(ObjectType *owner, void (ObjectType::*onErase)(ValueType const &));
-	void               setOnInsert(ObjectType *owner, void (ObjectType::*onInsert)(ValueType const &));
+	void               setOnChanged(ObjectType *callbackOwner, void (ObjectType::*onChanged)());
+	void               setOnErase(ObjectType *callbackOwner, void (ObjectType::*onErase)(ValueType const &));
+	void               setOnInsert(ObjectType *callbackOwner, void (ObjectType::*onInsert)(ValueType const &));
 
 private:
 	void onChanged();
@@ -251,9 +251,9 @@ inline void AutoDeltaSet<ValueType, ObjectType>::onChanged()
 	{
 		if (m_onChangedCallback->first)
 		{
-			ObjectType &owner = *m_onChangedCallback->first;
+			ObjectType &callbackOwner = *m_onChangedCallback->first;
 			void (ObjectType::*cb)() = m_onChangedCallback->second;
-			(owner.*cb)();
+			(callbackOwner.*cb)();
 		}
 	}
 }
@@ -267,9 +267,9 @@ inline void AutoDeltaSet<ValueType, ObjectType>::onErase(ValueType const &value)
 	{
 		if (m_onEraseCallback->first)
 		{
-			ObjectType &owner = *m_onEraseCallback->first;
+			ObjectType &callbackOwner = *m_onEraseCallback->first;
 			void (ObjectType::*cb)(ValueType const &) = m_onEraseCallback->second;
-			(owner.*cb)(value);
+			(callbackOwner.*cb)(value);
 		}
 	}
 }
@@ -283,9 +283,9 @@ inline void AutoDeltaSet<ValueType, ObjectType>::onInsert(ValueType const &value
 	{
 		if (m_onInsertCallback->first)
 		{
-			ObjectType &owner = *m_onInsertCallback->first;
+			ObjectType &callbackOwner = *m_onInsertCallback->first;
 			void (ObjectType::*cb)(ValueType const &) = m_onInsertCallback->second;
-			(owner.*cb)(value);
+			(callbackOwner.*cb)(value);
 		}
 	}
 }
@@ -355,33 +355,33 @@ inline typename AutoDeltaSet<ValueType, ObjectType>::const_reverse_iterator Auto
 //-----------------------------------------------------------------------
 
 template<typename ValueType, typename ObjectType>
-inline void AutoDeltaSet<ValueType, ObjectType>::setOnChanged(ObjectType *owner, void (ObjectType::*cb)())
+inline void AutoDeltaSet<ValueType, ObjectType>::setOnChanged(ObjectType *callbackOwner, void (ObjectType::*cb)())
 {
 	delete m_onChangedCallback;
 	m_onChangedCallback = new std::pair<ObjectType *, void (ObjectType::*)()>;
-	m_onChangedCallback->first = owner;
+	m_onChangedCallback->first = callbackOwner;
 	m_onChangedCallback->second = cb;
 }
 
 //-----------------------------------------------------------------------
 
 template<typename ValueType, typename ObjectType>
-inline void AutoDeltaSet<ValueType, ObjectType>::setOnErase(ObjectType *owner, void (ObjectType::*cb)(ValueType const &))
+inline void AutoDeltaSet<ValueType, ObjectType>::setOnErase(ObjectType *callbackOwner, void (ObjectType::*cb)(ValueType const &))
 {
 	delete m_onEraseCallback;
 	m_onEraseCallback = new std::pair<ObjectType *, void (ObjectType::*)(ValueType const &)>;
-	m_onEraseCallback->first = owner;
+	m_onEraseCallback->first = callbackOwner;
 	m_onEraseCallback->second = cb;
 }
 
 //-----------------------------------------------------------------------
 
 template<typename ValueType, typename ObjectType>
-inline void AutoDeltaSet<ValueType, ObjectType>::setOnInsert(ObjectType *owner, void (ObjectType::*cb)(ValueType const &))
+inline void AutoDeltaSet<ValueType, ObjectType>::setOnInsert(ObjectType *callbackOwner, void (ObjectType::*cb)(ValueType const &))
 {
 	delete m_onInsertCallback;
 	m_onInsertCallback = new std::pair<ObjectType *, void (ObjectType::*)(ValueType const &)>;
-	m_onInsertCallback->first = owner;
+	m_onInsertCallback->first = callbackOwner;
 	m_onInsertCallback->second = cb;
 }
 

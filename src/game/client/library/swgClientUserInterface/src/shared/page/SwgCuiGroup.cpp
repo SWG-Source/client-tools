@@ -491,21 +491,8 @@ void SwgCuiGroup::OnPopupMenuSelection(UIWidget * context)
 
 					if (member.first == m_popupMemberId)
 					{
-						char tellMember[64];
-						int const spaceLoc = member.second.find(' ');
-
-						// if there is a space, then there is a last name which needs to be formatted out
-						if (spaceLoc > 0)
-						{
-							char firstName[32];
-							memcpy (firstName, member.second.c_str(), spaceLoc);
-							firstName[spaceLoc] = '\0';
-							sprintf(tellMember, "/tell %s ",firstName);
-						}
-						else
-							sprintf(tellMember, "/tell %s ", member.second);
-
-						Game::startChatInput(Unicode::narrowToWide(tellMember));
+						std::string const firstName = member.second.substr(0, member.second.find(' '));
+						Game::startChatInput(Unicode::narrowToWide("/tell " + firstName + " "));
 					}
 				}
 			}
