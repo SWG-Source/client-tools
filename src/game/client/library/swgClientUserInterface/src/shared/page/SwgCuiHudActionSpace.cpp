@@ -37,7 +37,7 @@
 
 namespace SwgCuiHudActionSpaceNamespace
 {
-	int s_toggleDebounceMsBooster = 250;
+	uint32 const s_toggleDebounceMsBooster = 250;
 	int s_toggleDebounceMsTargetLock = 250;
 }
 
@@ -47,7 +47,8 @@ using namespace SwgCuiHudActionSpaceNamespace;
 
 SwgCuiHudActionSpace::SwgCuiHudActionSpace (SwgCuiHud & mediator) :
 SwgCuiHudAction (mediator),
-m_toggleDebounceCounterMsBooster(0),
+m_lastBoosterToggleMs(Clock::timeMs() - 1u),
+m_boosterDebounceMs(0),
 m_toggleDebounceCounterMsTargetLock(0)
 {
 	CuiActionManager::addAction (CuiActions::autopilotLevelShip,         this, false);
@@ -141,8 +142,8 @@ bool  SwgCuiHudActionSpace::performAction (const std::string & id, const Unicode
 
 	else if (id == CuiActions::boosterToggleDown)
 	{
-		int const timeMs = static_cast<int>(Clock::timeMs());
-		if (timeMs > m_toggleDebounceCounterMsBooster)
+		uint32 const timeMs = Clock::timeMs();
+		if (timeMs - m_lastBoosterToggleMs > m_boosterDebounceMs)
 		{
 			ShipObject * const shipObject = Game::getPlayerPilotedShip();
 			if (shipObject == NULL)
@@ -162,7 +163,8 @@ bool  SwgCuiHudActionSpace::performAction (const std::string & id, const Unicode
 						static uint32 const hash_boosterOn = Crc::normalizeAndCalculate("boosterOn");
 						IGNORE_RETURN(ClientCommandQueue::enqueueCommand(hash_boosterOn, NetworkId::cms_invalid, Unicode::emptyString));
 					}
-					m_toggleDebounceCounterMsBooster = timeMs + s_toggleDebounceMsBooster;
+					m_lastBoosterToggleMs = timeMs;
+					m_boosterDebounceMs = s_toggleDebounceMsBooster;
 				}
 			}
 		}
@@ -172,8 +174,8 @@ bool  SwgCuiHudActionSpace::performAction (const std::string & id, const Unicode
 	
 	else if (id == CuiActions::boosterToggleUp)
 	{	
-		int const timeMs = static_cast<int>(Clock::timeMs());
-		if (timeMs > m_toggleDebounceCounterMsBooster)
+		uint32 const timeMs = Clock::timeMs();
+		if (timeMs - m_lastBoosterToggleMs > m_boosterDebounceMs)
 		{
 			ShipObject * const shipObject = Game::getPlayerPilotedShip();
 			if (shipObject == NULL)
@@ -184,7 +186,8 @@ bool  SwgCuiHudActionSpace::performAction (const std::string & id, const Unicode
 				
 				if (boosterActive)
 				{
-					m_toggleDebounceCounterMsBooster = timeMs;
+					m_lastBoosterToggleMs = timeMs;
+					m_boosterDebounceMs = 0;
 				
 					if (Game::getSinglePlayer())
 						IGNORE_RETURN(shipObject->clientSetComponentActive(ShipChassisSlotType::SCST_booster, false));

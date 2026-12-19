@@ -31,7 +31,9 @@ private:
 
 private:
 
-	mutable int m_toggleDebounceCounterMsBooster;
+	// Unsigned elapsed milliseconds also cover the 32-bit clock wrap.
+	mutable uint32 m_lastBoosterToggleMs;
+	mutable uint32 m_boosterDebounceMs;
 	mutable int m_toggleDebounceCounterMsTargetLock;
 };
 
