@@ -49,3 +49,17 @@ Start `SwgClient_r.exe` directly from the test directory. An updater may replace
 ## Report results
 
 Include the Git commit, Windows version, MSVC and Windows SDK versions, whether VS2013 was absent, build exit code, and which steps passed. For a failure, include the first error and a short excerpt of the surrounding log. Remove personal paths, credentials and private server details. Keep crash dumps private. Do not commit binaries, account profiles or game assets.
+
+## Crash reports
+
+After an unexpected exit, paste the clipboard into a private text file before copying anything else. If clipboard access failed, use the matching timestamped .txt file from the client working directory. The short report gives the Windows exception code, operation and target address when applicable, module-relative fault address, executable image stamp and size, UTC time, thread ID, and dump status. Callers and source lines are best effort. An engine breakpoint also keeps the original fatal message.
+
+Review the report before sharing. Engine fatal messages and the extra entries in the disk report may contain private data. Keep minidumps and PDBs private. Save the original executable, DLLs and matching PDBs together before rebuilding.
+
+For an EXE frame, use the VS developer prompt with LLVM tools installed. The resolver checks the reported PE stamp and image size before passing offsets to llvm-symbolizer. The stamp is a build hint, not a cryptographic identity. Use the exact build archive.
+
+```bat
+python tools\build-vs2026\resolve_crash.py report.txt C:\builds\matching-build\SwgClient_r.exe
+```
+
+Pass `--symbolizer` with the full path to llvm-symbolizer.exe if necessary. For DLL-only faults, inspect the minidump with matching module symbols. A standalone formatter regression test is available in `tools/build-vs2026/crashsummarytest.cpp`. It uses synthetic exception records and does not write to the system clipboard.

@@ -31,6 +31,7 @@
 
 #include <eh.h>
 #include <cstdio>
+#include "CrashSummary.h"
 
 // ======================================================================
 
@@ -50,114 +51,102 @@ using namespace SetupSharedFoundationNamespace;
 
 // ======================================================================
 
+// Symbol lookup is optional. Always retain the module offsets if symbols are unavailable.
+static void appendCrashFrame(char *report, size_t size, uint32 pc, int index)
+{
+	char location[MAX_PATH + 32];
+	CrashSummary::location(location, sizeof(location), pc);
+	char file[1024] = {};
+	char lib[1024] = {};
+	int line = 0;
+	char source[MAX_PATH + 32] = {};
+	if (DebugHelp::lookupAddress(pc, lib, file, sizeof(file) - 1, line) && line > 0)
+		_snprintf_s(source, sizeof(source), _TRUNCATE, " (%s:%d)", CrashSummary::baseName(file), line);
+	size_t const used = strlen(report);
+	_snprintf_s(report + used, size - used, _TRUNCATE, "  #%02d %s%s\n", index, location, source);
+}
+
+static void appendCrashStack(char *report, size_t size, LPEXCEPTION_POINTERS pointers)
+{
+	__try
+	{
+		appendCrashFrame(report, size, reinterpret_cast<uint32>(pointers->ExceptionRecord->ExceptionAddress), 0);
+		uint32 addresses[11];
+		int const count = DebugHelp::getExceptionCallStack(pointers, addresses, 11);
+		for (int i = 0; i < count; ++i)
+			appendCrashFrame(report, size, addresses[i], i + 1);
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+		// A damaged stack or unavailable symbol engine must not lose the original fault.
+	}
+}
+
 LONG __stdcall SetupSharedFoundationNamespace::MyUnhandledExceptionFilter(LPEXCEPTION_POINTERS exceptionPointers)
 {
-	// make the routine somewhat safe from re-entrance
-	static bool entered = false;
-	if (entered)
+	static volatile LONG entered = 0;
+	if (InterlockedExchange(&entered, 1))
 		return EXCEPTION_CONTINUE_SEARCH;
-	entered = true;
 
-	// log some important information
-	static char buffer[128];
-	sprintf(buffer, "Exception %08x(%d)=code %08x=addr\n", exceptionPointers->ExceptionRecord->ExceptionCode, exceptionPointers->ExceptionRecord->ExceptionCode, exceptionPointers->ExceptionRecord->ExceptionAddress);
-	OutputDebugString(buffer);
+	// Write the dump first. Do not use the game's allocator or its time conversion lock here.
+	SYSTEMTIME utc;
+	GetSystemTime(&utc);
+	static char prefix[480];
+	static char fileName[512];
+	static char report[16384];
+	char const *program = Os::getShortProgramName();
+	char const *version = ApplicationVersion::getInternalVersion();
+	_snprintf_s(prefix, sizeof(prefix), _TRUNCATE, "%s-%s-%04u%02u%02u%02u%02u%02u",
+		program, version, utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond);
 
-	// write the minidump if we're in here for the first time
-	static bool ms_alreadyWroteMiniDump = false;
-	if (ms_writeMiniDumps && !ms_alreadyWroteMiniDump)
+	char const *dumpStatus = "disabled";
+	if (ms_writeMiniDumps)
 	{
-		ms_alreadyWroteMiniDump = true;
+		_snprintf_s(fileName, sizeof(fileName), _TRUNCATE, "%s.mdmp", prefix);
+		dumpStatus = DebugHelp::writeMiniDump(fileName, exceptionPointers) ? fileName : "write failed";
+	}
 
-		uint64 timestamp;
-		time_t now;
-		tm t;
+	EXCEPTION_RECORD const &record = *exceptionPointers->ExceptionRecord;
+	CrashSummary::format(report, sizeof(report), record, program, version, utc, dumpStatus);
+	if (record.ExceptionCode == EXCEPTION_BREAKPOINT && FatalNamespace::ms_buffer[0])
+	{
+		// Retain the original engine fatal message before any secondary reporting runs.
+		strncat_s(report, sizeof(report), FatalNamespace::ms_buffer, 4096);
+	}
+	if (record.ExceptionCode != EXCEPTION_STACK_OVERFLOW)
+		appendCrashStack(report, sizeof(report), exceptionPointers);
 
-		IGNORE_RETURN(time(&now));
-		IGNORE_RETURN(gmtime_r(&now, &t));
-		timestamp = t.tm_year+1900; //lint !e732 !e737 !e776
-		timestamp *= 100;
-		timestamp += t.tm_mon+1; //lint !e737 !e776
-		timestamp *= 100;
-		timestamp += static_cast<unsigned int>(t.tm_mday);
-		timestamp *= 100;
-		timestamp += static_cast<unsigned int>(t.tm_hour);
-		timestamp *= 100;
-		timestamp += static_cast<unsigned int>(t.tm_min);
-		timestamp *= 100;
-		timestamp += static_cast<unsigned int>(t.tm_sec);
+	OutputDebugStringA(report);
+	IGNORE_RETURN(Os::copyTextToClipboard(report));
 
-		static char fileName[512];
-
-		sprintf(fileName, "%s-%s-%I64d.txt", Os::getShortProgramName(), ApplicationVersion::getInternalVersion(), timestamp);
-		HANDLE const file = CreateFile(fileName, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_ARCHIVE, NULL);
+	if (ms_writeMiniDumps)
+	{
+		_snprintf_s(fileName, sizeof(fileName), _TRUNCATE, "%s.txt", prefix);
+		HANDLE const file = CreateFileA(fileName, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_ARCHIVE, NULL);
 		if (file != INVALID_HANDLE_VALUE)
 		{
-			char text1[] = "automated crash dump from ";
-			DWORD bytesWritten;
-			WriteFile(file, text1, strlen(text1), &bytesWritten, NULL);
-
-			char const * text2 = Os::getShortProgramName();
-			WriteFile(file, text2, strlen(text2), &bytesWritten, NULL);
-
-			char text3[] = " ";
-			WriteFile(file, text3, strlen(text3), &bytesWritten, NULL);
-
-			char const * text4 = ApplicationVersion::getInternalVersion();
-			WriteFile(file, text4, strlen(text4), &bytesWritten, NULL);
-
-			char text5[] = "\n\n\n";
-			WriteFile(file, text5, strlen(text5), &bytesWritten, NULL);
-
-			if (exceptionPointers->ExceptionRecord->ExceptionCode == 0x80000003)
+			DWORD written;
+			WriteFile(file, report, static_cast<DWORD>(strlen(report)), &written, NULL);
+			for (int i = 0; ; ++i)
 			{
-				// write out the fatal buffer
-				char const * text6 = FatalNamespace::ms_buffer;
-				WriteFile(file, text6, strlen(text6), &bytesWritten, NULL);
+				char const *entry = CrashReportInformation::getEntry(i);
+				if (!entry)
+					break;
+				WriteFile(file, entry, static_cast<DWORD>(strlen(entry)), &written, NULL);
 			}
-			else
-			{
-				char const * text6 = buffer;
-				WriteFile(file, text6, strlen(text6), &bytesWritten, NULL);
-			}
-
-			char text7[] = "\n\n";
-			WriteFile(file, text7, strlen(text7), &bytesWritten, NULL);
-
-			char const * text8 = "";
-			for (int i = 0; text8; ++i)
-			{
-				text8 = CrashReportInformation::getEntry(i);
-				if (text8)
-				{
-					int const text8Length = strlen(text8);
-					if (text8Length)
-						WriteFile(file, text8, text8Length, &bytesWritten, NULL);
-				}
-			}
-
 			CloseHandle(file);
 		}
-
-		sprintf(fileName, "%s-%s-%I64d.mdmp", Os::getShortProgramName(), ApplicationVersion::getInternalVersion(), timestamp);
-		OutputDebugString("Generating minidump ");
-		OutputDebugString(fileName);
-		OutputDebugString("\n");
-		DebugHelp::writeMiniDump(fileName, exceptionPointers);
-
-		sprintf(fileName, "%s-%s-%I64d.log", Os::getShortProgramName(), ApplicationVersion::getInternalVersion(), timestamp);
+		_snprintf_s(fileName, sizeof(fileName), _TRUNCATE, "%s.log", prefix);
 		TailFileLogObserver::flushAllTailFileLogObservers(fileName);
 	}
 
-	// tell the Os not to abort so we can rethrow the exception
+	// Calling Fatal here would capture the handler stack, overwrite the clipboard and break again.
 	Os::returnFromAbort();
-
-	// Let the ExitChain do its job
-	Fatal("ExceptionHandler invoked");
-
-	// rethrow the exception so that the debugger can catch it
-	entered = false;
-	return EXCEPTION_CONTINUE_SEARCH;  //lint !e527 // Unreachable
+	REPORT(true, Report::RF_print | Report::RF_log | Report::RF_fatal, ("%s", report));
+	ExitChain::fatal();
+	REPORT(true, Report::RF_fatal | Report::RF_dialog, ("%s", report));
+	Os::abort();
+	return EXCEPTION_CONTINUE_SEARCH;
 }
 
 // ----------------------------------------------------------------------

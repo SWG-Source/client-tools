@@ -453,6 +453,7 @@ void DebugHelp::remove()
 		symInitialize            = NULL;
 		symCleanup               = NULL;
 		stackWalk64              = NULL;
+		miniDumpWriteDump        = NULL;
 		symGetModuleInfo64       = NULL;
 		symLoadModule64          = NULL;
 		symGetSymFromAddr64      = NULL;
@@ -481,6 +482,42 @@ bool DebugHelp::loadSymbolsForDll(const char *name)
 
 // ----------------------------------------------------------------------
 #pragma warning (disable: 4740 4748)
+// StackWalk64 mutates its context. Keep the original available to the OS and the dump writer.
+int DebugHelp::getExceptionCallStack(PEXCEPTION_POINTERS exception, uint32 *addresses, int capacity)
+{
+	if (!library || !stackWalk64 || !symFunctionTableAccess64 || !symGetModuleBase64 ||
+		!exception->ContextRecord || capacity <= 0 || !TryEnterCriticalSection(&criticalSection))
+		return 0;
+
+	int count = 0;
+	__try
+	{
+		CONTEXT context = *exception->ContextRecord;
+		STACKFRAME64 frame = {};
+		frame.AddrPC.Mode = frame.AddrStack.Mode = frame.AddrFrame.Mode = AddrModeFlat;
+		frame.AddrPC.Offset = context.Eip;
+		frame.AddrStack.Offset = context.Esp;
+		frame.AddrFrame.Offset = context.Ebp;
+		for (int i = 0; i < capacity; ++i)
+		{
+			if (!stackWalk64(IMAGE_FILE_MACHINE_I386, process, GetCurrentThread(), &frame, &context,
+				NULL, symFunctionTableAccess64, symGetModuleBase64, NULL) || !frame.AddrPC.Offset)
+				break;
+			uint32 const pc = static_cast<uint32>(frame.AddrPC.Offset);
+			if (i == 0 && pc == exception->ContextRecord->Eip)
+				continue;
+			addresses[count++] = pc;
+		}
+	}
+	__finally
+	{
+		LeaveCriticalSection(&criticalSection);
+	}
+	return count;
+}
+
+// ----------------------------------------------------------------------
+
 void DebugHelp::getCallStack(uint32 *callStack, int sizeOfCallStack)
 {
 	{

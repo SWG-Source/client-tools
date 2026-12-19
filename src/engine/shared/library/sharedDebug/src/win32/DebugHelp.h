@@ -24,6 +24,7 @@ public:
 	static bool loadSymbolsForDll(const char *name);
 
 	static void getCallStack(uint32 *callStack, int sizeOfCallStack);
+	static int getExceptionCallStack(PEXCEPTION_POINTERS exception, uint32 *addresses, int capacity);
 	static void reportCallStack(int const maxStackDepth = 4);
 	static bool lookupAddress(uint32 address, char *libName, char *fileName, int fileNameLength, int &line);
 

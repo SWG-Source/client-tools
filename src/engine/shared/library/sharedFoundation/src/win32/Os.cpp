@@ -1460,49 +1460,43 @@ bool Os::getAbsolutePath(const char *relativePath, char *absolutePath, int absol
 
 bool Os::copyTextToClipboard(const char *text)
 {
-	if (!OpenClipboard(ms_window))
+	if (!text)
 		return false;
 
-	if (!EmptyClipboard())
-		return false;
-
-	// need to convert to cr/lf sequences.  yuck.
-	int length = 1;
-	for (const char *t2 = text; *t2; ++t2, ++length)
-	{
-		if (*t2 == '\n')
+	size_t length = strlen(text) + 1;
+	for (char const *p = text; *p; ++p)
+		if (*p == '\n' && (p == text || p[-1] != '\r'))
 			++length;
-	}
 
-	HANDLE memoryHandle = GlobalAlloc(GMEM_MOVEABLE, length);
-	if (memoryHandle == NULL) 
-	{ 
-		CloseClipboard(); 
-		return FALSE; 
-	} 
+	HGLOBAL const memory = GlobalAlloc(GMEM_MOVEABLE, length);
+	if (!memory)
+		return false;
 
-	// lock the handle and copy the text to the buffer. 
-	char *destination = reinterpret_cast<char *>(GlobalLock(memoryHandle));
-	while (*text)
+	char *dest = static_cast<char *>(GlobalLock(memory));
+	if (!dest)
 	{
-		if (*text == '\n')
-			*(destination++) = '\r';
-		*destination++ = *text++;
+		GlobalFree(memory);
+		return false;
 	}
-
-	if (GlobalUnlock(memoryHandle) != 0 || GetLastError() != NO_ERROR)
+	for (char const *p = text; *p; ++p)
 	{
-		IGNORE_RETURN(GlobalFree(memoryHandle));
-		return false;
-  }
+		if (*p == '\n' && (p == text || p[-1] != '\r'))
+			*dest++ = '\r';
+		*dest++ = *p;
+	}
+	*dest = '\0';
+	GlobalUnlock(memory);
 
-	if (!SetClipboardData(CF_TEXT, memoryHandle))
-		return false;
-
-	if (!CloseClipboard())
-		return false;
-
-	return true;
+	// Prepare the entire payload before replacing the clipboard. Windows owns it on success.
+	bool copied = false;
+	if (OpenClipboard(ms_window && IsWindow(ms_window) ? ms_window : GetDesktopWindow()))
+	{
+		copied = EmptyClipboard() && SetClipboardData(CF_TEXT, memory) != NULL;
+		CloseClipboard();
+	}
+	if (!copied)
+		GlobalFree(memory);
+	return copied;
 }
 
 // ----------------------------------------------------------------------
