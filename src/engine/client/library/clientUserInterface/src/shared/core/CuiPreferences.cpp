@@ -309,6 +309,7 @@ namespace
 	float ms_cockpitCameraSnapSpeed = 1.0f;
 	float ms_cockpitCameraYOffset = 0.0f;
 	float ms_cockpitCameraZoomMultiplier = 1.5f;
+	float ms_groundCameraZoomMultiplier = 1.0f;
 	bool ms_cockpitCameraRecenterOnShipMovement = false;
 	float ms_povHatSnapAngle = convertDegreesToRadians(60.0f);
 
@@ -776,6 +777,7 @@ void CuiPreferences::install ()
 	REGISTER_OPTION(cockpitCameraSnapSpeed);
 	REGISTER_OPTION(cockpitCameraYOffset);
 	REGISTER_OPTION(cockpitCameraZoomMultiplier);
+	REGISTER_OPTION(groundCameraZoomMultiplier);
 	REGISTER_OPTION(cockpitCameraRecenterOnShipMovement);
 	REGISTER_OPTION(povHatSnapAngle);
 
@@ -2721,6 +2723,20 @@ void CuiPreferences::setCockpitCameraZoomMultiplier(float zoomMultiplier)
 float CuiPreferences::getCockpitCameraZoomMultiplier()
 {
 	return ms_cockpitCameraZoomMultiplier;
+}
+
+//----------------------------------------------------------------------
+
+void CuiPreferences::setGroundCameraZoomMultiplier(float zoomMultiplier)
+{
+	ms_groundCameraZoomMultiplier = clamp(1.0f, zoomMultiplier, 2.0f);
+}
+
+//----------------------------------------------------------------------
+
+float CuiPreferences::getGroundCameraZoomMultiplier()
+{
+	return clamp(1.0f, ms_groundCameraZoomMultiplier, 2.0f);
 }
 
 //----------------------------------------------------------------------

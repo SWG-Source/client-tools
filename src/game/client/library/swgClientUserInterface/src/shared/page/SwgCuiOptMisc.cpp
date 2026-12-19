@@ -139,6 +139,11 @@ SwgCuiOptBase ("SwgCuiOptMisc", page)
 	getCodeDataObject (TUISliderbar, slider, "sliderFurnitureRotationDegree");
 	registerSlider    (*slider, setFurnitureRotationDegree, CuiPreferences::getFurnitureRotationDegree, CuiPreferences::getFurnitureRotationDegreeDefault, 1, 180);
 
+	slider = 0;
+	getCodeDataObject (TUISliderbar, slider, "sliderGroundCameraZoom", true);
+	if (slider)
+		registerSlider (*slider, CuiPreferences::setGroundCameraZoomMultiplier, CuiPreferences::getGroundCameraZoomMultiplier, SwgCuiOptBase::getOne, 1.0f, 2.0f);
+
 	getCodeDataObject(TUIComboBox, combobox, "currencyFormat");
 	registerComboBox  (*combobox, onComboCurrencyFormatSet, onComboCurrencyFormatGet, getDefaultCurrencyFormat);
 

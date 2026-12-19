@@ -580,14 +580,15 @@ float FreeChaseCamera::alter (float elapsedTime)
 	m_lastTurnRate = turnTotal;
 
 	//-- clamp values to the acceptable range
-	m_zoom = m_settings [ms_currentSetting];
+	float const groundZoomMultiplier = CuiPreferences::getGroundCameraZoomMultiplier ();
+	m_zoom = m_settings [ms_currentSetting] * groundZoomMultiplier;
 	ms_pitch = clamp (m_firstPerson ? -MAX_PITCH_FABS : -1.f, ms_pitch, MAX_PITCH_FABS);
 	if (m_settings)
 	{
 		if (isFirstPerson ())
-			m_zoom = clamp (0.f, m_zoom, m_settings [m_numberOfSettings - 1]);
+			m_zoom = clamp (0.f, m_zoom, m_settings [m_numberOfSettings - 1] * groundZoomMultiplier);
 		else
-			m_zoom = clamp (ms_pitch > 0.f ? 0.f : -ms_pitch, m_zoom, m_settings [m_numberOfSettings - 1]);
+			m_zoom = clamp (ms_pitch > 0.f ? 0.f : -ms_pitch, m_zoom, m_settings [m_numberOfSettings - 1] * groundZoomMultiplier);
 	}
 
 	bool haveMount = creatureObject ? creatureObject->getState (States::RidingMount) : false;
