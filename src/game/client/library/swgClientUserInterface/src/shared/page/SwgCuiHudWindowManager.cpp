@@ -182,6 +182,8 @@ m_doubleToolbarPage(0),
 m_singleToolbar(0),
 m_doubleToolbar(0)
 {
+	for (int i = 0; i < MAX_VERTICAL_TOOLBARS; ++i)
+		m_verticalToolbars[i] = 0;
 
 	{
 		UIPage * mediatorPage = 0;
@@ -221,6 +223,34 @@ m_doubleToolbar(0)
 			m_toolbarMediator->startProcessingActions();
 			m_workspace->addMediator (*m_toolbarMediator);
 			cacheToolbar();
+		}
+
+		//-----------------------------------------------------------------
+		//-- extra vertical toolbars (ground scenes only); pages are optional
+		//-- so older UI data keeps working
+		if (!Game::isHudSceneTypeSpace())
+		{
+			static char const * const verticalToolbarPageNames[MAX_VERTICAL_TOOLBARS] = { "VerticalToolbar1", "VerticalToolbar2", "VerticalToolbar3" };
+			static char const * const verticalToolbarMediatorNames[MAX_VERTICAL_TOOLBARS] = { "SwgCuiToolbarVertical1", "SwgCuiToolbarVertical2", "SwgCuiToolbarVertical3" };
+
+			for (int i = 0; i < MAX_VERTICAL_TOOLBARS; ++i)
+			{
+				UIPage * verticalToolbarPage = 0;
+				hud.getCodeDataObject (TUIPage, verticalToolbarPage, verticalToolbarPageNames[i], true);
+
+				if (!verticalToolbarPage)
+					continue;
+
+				verticalToolbarPage->SetVisible (false);
+				m_verticalToolbars[i] = new SwgCuiToolbar (*verticalToolbarPage, Game::getHudSceneType(), verticalToolbarMediatorNames[i], false);
+				m_verticalToolbars[i]->setSettingsAutoSizeLocation (true, true);
+				m_verticalToolbars[i]->setShowFocusedGlowRect (false);
+				m_verticalToolbars[i]->fetch ();
+				m_workspace->addMediator (*m_verticalToolbars[i]);
+
+				if (CuiPreferences::getShowVerticalToolbar (i))
+					m_verticalToolbars[i]->activate ();
+			}
 		}
 
 		//-----------------------------------------------------------------
@@ -347,6 +377,14 @@ SwgCuiHudWindowManager::~SwgCuiHudWindowManager ()
 			m_workspace->removeMediator (*m_toolbarMediator);
 		}
 
+		for (int i = 0; i < MAX_VERTICAL_TOOLBARS; ++i)
+		{
+			if (m_verticalToolbars[i] != NULL)
+			{
+				m_workspace->removeMediator (*m_verticalToolbars[i]);
+			}
+		}
+
 		if (m_buttonBar != NULL)
 		{
 			m_workspace->removeMediator (*m_buttonBar);
@@ -397,6 +435,15 @@ SwgCuiHudWindowManager::~SwgCuiHudWindowManager ()
 	{
 		m_toolbarMediator->release ();
 		m_toolbarMediator = 0;
+	}
+
+	for (int i = 0; i < MAX_VERTICAL_TOOLBARS; ++i)
+	{
+		if (m_verticalToolbars[i])
+		{
+			m_verticalToolbars[i]->release ();
+			m_verticalToolbars[i] = 0;
+		}
 	}
 
 	if (m_notificationsMediator)
@@ -1442,6 +1489,18 @@ void SwgCuiHudWindowManager::updateWindowManager (const float elapsedTime)
 		m_toolbarMediator->getPage().SetLocation(oldLocation);
 		m_toolbarMediator->switchToPane(oldPane);
 		m_workspace->addMediator (*m_toolbarMediator);
+	}
+
+	//-- show/hide the extra vertical toolbars when their preferences change
+	for (int i = 0; i < MAX_VERTICAL_TOOLBARS; ++i)
+	{
+		if (m_verticalToolbars[i] && (m_verticalToolbars[i]->isActive() != CuiPreferences::getShowVerticalToolbar(i)))
+		{
+			if (CuiPreferences::getShowVerticalToolbar(i))
+				m_verticalToolbars[i]->activate();
+			else
+				m_verticalToolbars[i]->deactivate();
+		}
 	}
 }
 

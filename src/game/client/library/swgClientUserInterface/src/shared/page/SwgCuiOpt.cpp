@@ -25,6 +25,7 @@
 #include "swgClientUserInterface/SwgCuiOptControls.h"
 #include "swgClientUserInterface/SwgCuiOptGraphics.h"
 #include "swgClientUserInterface/SwgCuiOptKeymap.h"
+#include "swgClientUserInterface/SwgCuiOptExtraToolbars.h"
 #include "swgClientUserInterface/SwgCuiOptMisc.h"
 #include "swgClientUserInterface/SwgCuiOptSound.h"
 #include "swgClientUserInterface/SwgCuiOptTerrain.h"
@@ -45,6 +46,7 @@ namespace SwgCuiOptNamespace
 		OT_chatColors,
 		OT_combat,
 		OT_controls,
+		OT_extraToolbars,
 		OT_graphics,
 		OT_misc,
 		OT_sound,
@@ -108,6 +110,12 @@ m_keepSettings   (false)
 
 	getCodeDataObject (TUIPage, optionPage,      "pageUi");
 	(*m_optionPages) [OT_ui] = new SwgCuiOptUi         (*optionPage);
+
+	//-- optional: UI data predating the Extra Toolbars tab has no such page
+	optionPage = 0;
+	getCodeDataObject (TUIPage, optionPage,      "pageExtraToolbars", true);
+	if (optionPage)
+		(*m_optionPages) [OT_extraToolbars] = new SwgCuiOptExtraToolbars (*optionPage);
 
 	// do not show the "voice" page of settings as this feature is deprecated
 	//getCodeDataObject (TUIPage, optionPage, "pageVoice");

@@ -194,6 +194,9 @@ private:
 
 	SwgCuiToolbar *m_singleToolbar;
 	SwgCuiToolbar *m_doubleToolbar;
+
+	enum { MAX_VERTICAL_TOOLBARS = 3 };
+	SwgCuiToolbar *m_verticalToolbars[MAX_VERTICAL_TOOLBARS];
 };
 
 //----------------------------------------------------------------------

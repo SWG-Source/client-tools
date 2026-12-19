@@ -48,6 +48,14 @@ public:
 	static bool                getUseDoubleToolbar ();
 	static void                setUseDoubleToolbar (bool b);
 
+	static bool                getShowVerticalToolbar1 ();
+	static void                setShowVerticalToolbar1 (bool b);
+	static bool                getShowVerticalToolbar2 ();
+	static void                setShowVerticalToolbar2 (bool b);
+	static bool                getShowVerticalToolbar3 ();
+	static void                setShowVerticalToolbar3 (bool b);
+	static bool                getShowVerticalToolbar (int index);
+
 	static bool                getShowToolbarCooldownTimer();
 	static void                setShowToolbarCooldownTimer(bool b);
 

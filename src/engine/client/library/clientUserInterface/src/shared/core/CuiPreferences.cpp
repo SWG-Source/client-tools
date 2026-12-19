@@ -62,6 +62,9 @@ namespace
 	bool        ms_showLookAtTargetStatusWindowEnabled = false;
 	bool        ms_showStatusOverIntendedTarget     = true;
 	bool        ms_useDoubleToolbar                 = false;
+	bool        ms_showVerticalToolbar1             = false;
+	bool        ms_showVerticalToolbar2             = false;
+	bool        ms_showVerticalToolbar3             = false;
 	bool		ms_showToolbarCooldownTimer			= false;
 	bool        ms_netStatusEnabled                 = false;
 	bool        ms_pointerModeMouseCameraEnabled    = true;
@@ -490,6 +493,9 @@ void CuiPreferences::install ()
 	ms_showLookAtTargetStatusWindowEnabled = false;
 	ms_showStatusOverIntendedTarget     = ConfigClientUserInterface::getShowStatusOverIntendedTarget ();
 	ms_useDoubleToolbar                 = false;
+	ms_showVerticalToolbar1             = false;
+	ms_showVerticalToolbar2             = false;
+	ms_showVerticalToolbar3             = false;
 	ms_showToolbarCooldownTimer			= false;
 	ms_netStatusEnabled                 = ConfigClientUserInterface::getNetStatusEnabled ();
 	ms_pointerModeMouseCameraEnabled    = ConfigClientUserInterface::getPointerModeMouseCameraEnabled ();
@@ -657,6 +663,9 @@ void CuiPreferences::install ()
 
 	REGISTER_OPTION(showStatusOverIntendedTarget);
 	REGISTER_OPTION(useDoubleToolbar);
+	REGISTER_OPTION(showVerticalToolbar1);
+	REGISTER_OPTION(showVerticalToolbar2);
+	REGISTER_OPTION(showVerticalToolbar3);
 	REGISTER_OPTION(showToolbarCooldownTimer);
 	REGISTER_OPTION(netStatusEnabled);
 	REGISTER_OPTION(pointerModeMouseCameraEnabled);
@@ -1176,6 +1185,40 @@ void CuiPreferences::setUseDoubleToolbar (bool b)
 
 //----------------------------------------------------------------------
 
+void CuiPreferences::setShowVerticalToolbar1 (bool b)
+{
+	ms_showVerticalToolbar1 = b;
+}
+
+//----------------------------------------------------------------------
+
+void CuiPreferences::setShowVerticalToolbar2 (bool b)
+{
+	ms_showVerticalToolbar2 = b;
+}
+
+//----------------------------------------------------------------------
+
+void CuiPreferences::setShowVerticalToolbar3 (bool b)
+{
+	ms_showVerticalToolbar3 = b;
+}
+
+//----------------------------------------------------------------------
+
+bool CuiPreferences::getShowVerticalToolbar (int index)
+{
+	switch (index)
+	{
+	case 0: return ms_showVerticalToolbar1;
+	case 1: return ms_showVerticalToolbar2;
+	case 2: return ms_showVerticalToolbar3;
+	default: return false;
+	}
+}
+
+//----------------------------------------------------------------------
+
 void CuiPreferences::setShowToolbarCooldownTimer (bool b)
 {
 	ms_showToolbarCooldownTimer = b;
@@ -1542,6 +1585,27 @@ bool   CuiPreferences::getShowStatusOverIntendedTarget ()
 bool   CuiPreferences::getUseDoubleToolbar ()
 {
 	return ms_useDoubleToolbar;
+}
+
+//----------------------------------------------------------------------
+
+bool   CuiPreferences::getShowVerticalToolbar1 ()
+{
+	return ms_showVerticalToolbar1;
+}
+
+//----------------------------------------------------------------------
+
+bool   CuiPreferences::getShowVerticalToolbar2 ()
+{
+	return ms_showVerticalToolbar2;
+}
+
+//----------------------------------------------------------------------
+
+bool   CuiPreferences::getShowVerticalToolbar3 ()
+{
+	return ms_showVerticalToolbar3;
 }
 
 //----------------------------------------------------------------------
