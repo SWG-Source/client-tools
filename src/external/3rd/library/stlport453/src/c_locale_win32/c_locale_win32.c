@@ -16,6 +16,7 @@
  * Permission to modify the code and to distribute modified code is granted,
  * provided the above notices are retained, and a notice that the code was
  * modified is included with the above copyright notice.
+ * Modified for the SWG client to support modern MSVC.
  *
  */
 
@@ -854,7 +855,8 @@ extern "C" {
   {
     int result;
 
-    if(*shift_state == 0)
+    // The pending DBCS lead byte is stored in byte zero, even for UCRT struct mbstate_t.
+    if(((unsigned char*)shift_state)[0] == 0)
       {
 	if(__isleadbyte(src, l->ctable))
 	  {
@@ -873,7 +875,7 @@ extern "C" {
       {
 	((unsigned char*)shift_state)[1] = src;
 	result = MultiByteToWideChar(l->cp, MB_PRECOMPOSED, (const char*)shift_state, 2, dst, 1);
-	*shift_state = 0;
+	memset(shift_state, 0, sizeof(*shift_state));
 	if(result == 0) return (size_t)-1;
 
 	return 1;
@@ -891,7 +893,7 @@ extern "C" {
     GetCPInfo(ltype->cp, &ci);
     if(ci.MaxCharSize == 1) // Single byte encoding.
       {
-	*shift_state = (mbstate_t)0;
+	memset(shift_state, 0, sizeof(*shift_state));
 	result = MultiByteToWideChar(ltype->cp, MB_PRECOMPOSED, from, 1, to, 1);
 	if(result == 0) return (size_t)-1;
 	return result;
@@ -934,7 +936,7 @@ extern "C" {
 			 mbstate_t *st,
 			 char *buf, size_t n, char **next)
   {
-    if(*st == 0)
+    if(((unsigned char*)st)[0] == 0)
       {
 	*next = buf;
 	return 0;

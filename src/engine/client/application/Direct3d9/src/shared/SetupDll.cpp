@@ -43,6 +43,9 @@ static FARPROC WINAPI DliHook(unsigned dliNotify, PDelayLoadInfo  pdli)
 
 // ======================================================================
 
+#if _MSC_VER >= 1910
+extern "C" const PfnDliHook __pfnDliNotifyHook2 = DliHook;
+#else
 BOOL APIENTRY DllMain(HMODULE, DWORD, LPVOID)
 {
 #if _MSC_VER < 1300
@@ -52,5 +55,6 @@ BOOL APIENTRY DllMain(HMODULE, DWORD, LPVOID)
 #endif
 	return TRUE;
 }
+#endif
 
 // ======================================================================

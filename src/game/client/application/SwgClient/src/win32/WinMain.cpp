@@ -52,22 +52,15 @@ static void SetDefaultMemoryManagerTargetSize()
 	// we use 75% of the available ram, up to 1536mb in the case of 2gb (32 bit without PAE limit)
 	MEMORYSTATUSEX memoryStatus = { sizeof memoryStatus };
 	GlobalMemoryStatusEx(&memoryStatus);
-	int ramMB = (memoryStatus.ullTotalPhys / 1048576);
+	DWORDLONG const totalMB = memoryStatus.ullTotalPhys / 1048576;
 
-	// without PAE enabled 2048 is the max we can do, but SWG crashes if we give it all the RAM sometimes
-	if (ramMB >= 2048)
-	{
-		ramMB = 1536;
-	}
-	else 
-	{
-		ramMB = (ramMB * .75);
-	}
+	// Cap before narrowing to the Win32 memory manager's integer limit.
+	int const ramMB = totalMB >= 2048 ? 1536 : static_cast<int>(totalMB * 3 / 4);
 
 	MemoryManager::setLimit(ramMB, false, false);
 }
 
-void externalCommandHandler(const char* command)
+void externalCommandHandler(const char*)
 {
 	const StringId trialNagId("client", "npe_nag_url_trial");
 	const StringId rentalNagId("client", "npe_nag_url_rental");

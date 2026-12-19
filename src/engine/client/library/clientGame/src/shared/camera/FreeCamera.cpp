@@ -398,7 +398,7 @@ float FreeCamera::alter (float time)
 		case CM_cameraPivotZoom:
 			setMode (M_pivot);
 			m_info.distance = std::max (CONST_REAL (0), m_info.distance);
-			m_info.distance = std::min (m_info.distance + value * sqrt (std::max (CONST_REAL (10), m_info.distance)), CONST_REAL (8192));
+			m_info.distance = std::min<real> (m_info.distance + value * sqrt (std::max (CONST_REAL (10), m_info.distance)), CONST_REAL (8192));
 
 			if (m_info.distance < CONST_REAL (0.3))
 			{

@@ -13,7 +13,13 @@
 #  define _STLP_GLOBAL_NEW_HANDLER
 # else
 #  define _STLP_NATIVE_HEADER(x) <../include/##x>
-#  define _STLP_NATIVE_C_HEADER(x) <../include/##x>
+#  if _MSC_VER >= 1900
+#   define _STLP_OPAQUE_FILE 1
+// VS2015 and later ship the C runtime in the Windows SDK's ucrt directory.
+#   define _STLP_NATIVE_C_HEADER(x) <../ucrt/##x>
+#  else
+#   define _STLP_NATIVE_C_HEADER(x) <../include/##x>
+#  endif
 #  define _STLP_NATIVE_CPP_C_HEADER(x) <../include/##x>
 #  define _STLP_NATIVE_OLD_STREAMS_HEADER(x) <../include/##x>
 #  define _STLP_NATIVE_CPP_RUNTIME_HEADER(header) <../include/##header>

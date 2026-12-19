@@ -132,7 +132,11 @@ void Clock::install(bool newUseSleep, bool useRecalibrationThread)
 
 	time_t t = 0;
 	localtime(&t);
+#if defined(_MSC_VER) && _MSC_VER >= 1900
+	ms_timeZone = _timezone;
+#else
 	ms_timeZone = timezone;
+#endif
 	if(ms_timeZone < (12 * 60 * 60))
 	{
 		ms_timeZone = -ms_timeZone;

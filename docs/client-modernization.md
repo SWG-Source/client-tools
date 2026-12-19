@@ -1,0 +1,76 @@
+# SWG client modernization
+
+## Phase 1 baseline
+
+On 2026-12-19 local master matched upstream master at ea41440e357b7f17531f77ddbf3d87c43703de73. The clean original checkout and installed VS2013 environment remain the fallback. Use the separate feature/vs2026-win32 worktree. Keep all generated files and staged binaries separate from the playable installation. The reference SwgClient_r.exe SHA-256 is DE840BB7A2967DC4687B17E9352CFA0924497055C5A439270399F5876A619762. Its source revision is unverified.
+
+The README identifies Release Win32 as the working configuration. Start with the SwgClient target in src/build/win32/swg.sln. Building the vcxproj alone loses solution dependency ordering.
+
+| Finding | Consequence |
+| --- | --- |
+| Of 129 solution entries, SwgClient has 65 direct dependencies and one additional transitive dependency. The four project references found within the graph point inside it. | Scope the migration to these 67 projects. Leave unrelated editors and exporters alone. |
+| All 67 declare v120 in Release Win32. There are 59 static libraries, five DLLs, two utilities and one application. | Rebuild the source dependencies together. Check helper tools and prebuilt archives separately. |
+| 65 projects explicitly select MultiThreaded. The client defines _ITERATOR_DEBUG_LEVEL=0 and _USE_32BIT_TIME_T=1 and ignores libc and MSVCRT. | Preserve /MT, time width and iterator settings initially. Check runtime conflicts and allocation ownership at DLL boundaries. |
+| SwgClient lists 223 explicit library entries, 209 distinct ignoring case. They include MFC 8 debug libraries, Qt, Maya, STLport, legacy DirectX, Mozilla, Vivox, Miles and video capture. | Link inputs are candidates, not proof of feature use. Even unused explicit libraries can block linking if missing. |
+| Direct3d9, Direct3d9_ffp and Direct3d9_vsps have DLL copy commands under dev/win32. The client linker names SwgClient_r.exe while evaluated TargetPath ends in SwgClient.exe. | Verify actual linker outputs and stage matching gl05_r, gl06_r and gl07_r DLLs. Check copy destinations before building. |
+
+DUMPBIN /DEPENDENTS on the installed EXE showed dpvs.dll, mss32.dll and Windows imports. No direct MSVCR120 or MSVCP120 import appeared on the EXE or the sampled renderer, dpvs, Miles and Vivox DLLs. This cannot rule out static linkage, indirect dependencies or dynamic loading.
+
+## Evaluation performed
+
+Recursively follow ProjectDependencies from SwgClient and cross-check ProjectReference entries. Run this read-only query on each resulting project from a VS2026 developer shell.
+
+```powershell
+MSBuild.exe $project -nologo -p:Configuration=Release -p:Platform=Win32 -p:PlatformToolset=v145 -getProperty:PlatformToolset,VCToolsVersion,OutDir,IntDir
+```
+
+All 67 selected v145 and 14.50.35717 with output and intermediate directories inside the worktree. SwgClient resolved Windows SDK 10.0.26100.0 and x86 library paths. The override is temporary. Evaluation does not compile code or validate custom commands, library availability or ABI compatibility.
+
+## Phase 1 implementation and acceptance
+
+1. Inspect custom commands, user property sheets and tracked binaries. Create isolated staging directories. Capture a clean solution-target build log with the v145 override, Release and Win32. Record the first independent errors by project.
+2. Make the toolset selection reproducible for the client graph. Fix compiler errors from foundational libraries upward. Keep structure packing, protocol layouts and rendering behavior stable.
+3. Trace library selection with /VERBOSE:LIB and inspect archive directives with DUMPBIN /DIRECTIVES. Record each external input's path, architecture, provenance and runtime dependencies. Remove stale explicit inputs in tested groups. Rebuild required C++ archives or obtain compatible replacements. Check import libraries against their DLL exports.
+4. Rebuild from clean outputs on a VS2026-only environment with no VS2013 tools, headers or libraries. Verify x86 machine type, actual compiler and linker paths, runtime imports and dynamically loaded modules. Keep the fallback installation intact.
+5. In a separate playable copy, launch the release EXE, connect to Kuat, enter the world, check rendering, input and audio, then disconnect and reconnect. Record build revision, loaded renderer, logs and results. Stop here until Win32 passes and is merged.
+
+## Phase 2 deferred
+
+Branch from clean master containing the accepted Phase 1 changes. Inventory pointer truncation, pointer-sized handles, time and allocation assumptions, assembly, structure layouts and availability of x64 dependencies. Preserve fixed-width disk and network formats. Compare x64 gameplay, rendering, networking and extended stability against the validated Win32 build.
+
+## First VS2026 compilation
+
+From the isolated worktree root in VS2026 Developer PowerShell, use the solution target so MSBuild can resolve the dependencies.
+
+```powershell
+MSBuild.exe src/build/win32/swg.sln -nologo -m:4 -t:SwgClient -p:Configuration=Release -p:Platform=Win32 -p:PlatformToolset=v145 -p:MultiProcessorCompilation=false -v:minimal
+```
+
+The project defaults still select v120. The command overrides them for this build only. For a shorter renderer check replace the target argument with `-t:Direct3d9,Direct3d9_ffp,Direct3d9_vsps,dpvs`.
+
+The Win32 renderer builds instantiate STLport containers from headers without the legacy stream library. They use the current MSVC legacy_stdio_definitions import support for references from old DirectX and JPEG inputs. The delay-load hook still routes DllExport requests to the main executable. Runtime behavior remains untested.
+
+DUMPBIN verified x86 machine type and linker 14.50 on gl05_r.dll, gl06_r.dll, gl07_r.dll, DllExport.dll and dpvs.dll under src/compile/win32. The renderer output names still disagree with MSBuild TargetPath (MSB8012). Check actual filenames before staging. No deployment to the original client was performed.
+
+## UCRT stream support
+
+Use the following commands from the repository root in a VS2026 x86 developer prompt. The bare MSBuild command above records the earlier diagnostic build and does not set the new library search path.
+
+```powershell
+python tools/build-vs2026/build.py --streams-only
+python tools/build-vs2026/build.py
+```
+
+Both commands rebuild STLport from the bundled sources with /MT and /Zc:wchar_t-, create src/compile/win32/stlport145/stlport_ucrt.lib, and run the stream tests. The second command also builds the Release Win32 client with the private library directory on the linker search path. The temporary test directory is under the build output. The standalone test supplies the allocation overload normally provided by the game.
+
+The UCRT hides FILE internals. Modern MSVC uses STLport's generic stream buffer with independent get and put pointers. Standard C streams use the existing stdio adapter through public C APIs. Rebuild all consumers together because the old narrow stream buffer and the new one have different layouts. Never substitute the prebuilt VC7.1 library. VS2013 retains its original buffer specialization.
+
+The regression test checks string formatting and extraction, a 32 KiB buffer, binary file overwrite, seeking, lookahead, end of file, redirected standard input and console output. It does not exercise gameplay, sound, rendering or server login.
+
+## Kuat playtest on 2026-12-19
+
+**Passed initial live gameplay check.** The tester entered Dearic on Talus during an invasion with the VS2026 Release Win32 playtest client. The screenshot shows the world, NPCs, HUD, chat, combat feedback and faction updates. The overlay showed 50 FPS, 12 ms ping and 0% packet loss in that frame. These are snapshot readings.
+
+The first executable hung while constructing CuiVoiceChatManager. Removing the recursive singleton lookup allowed startup to proceed. The corrected executable was linked in the separate VoiceFix output directory after a PDB write failure. Its SHA-256 is 5A3BDE8D72338085E64840865DD53F140473E4D3B36BA979A02DF582ADBF8D4B.
+
+Before merging, reproduce the build without VS2013 installed, then verify audio, normal shutdown, reconnect and longer-session stability. Keep x64 work separate.

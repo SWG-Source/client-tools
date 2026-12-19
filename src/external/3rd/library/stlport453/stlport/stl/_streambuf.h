@@ -13,6 +13,7 @@
  * Permission to modify the code and to distribute modified code is granted,
  * provided the above notices are retained, and a notice that the code was
  * modified is included with the above copyright notice.
+ * Modified for the SWG client to support modern MSVC.
  *
  */ 
 #ifndef _STLP_INTERNAL_STREAMBUF
@@ -283,6 +284,8 @@ private: // Data members.
 
 
 //----------------------------------------------------------------------
+// The UCRT hides FILE buffers. Use the primary template with its own pointers.
+#ifndef _STLP_OPAQUE_FILE
 // Specialization: basic_streambuf<char, char_traits<char> >
 
 // We implement basic_streambuf<char, char_traits<char> > very differently
@@ -514,6 +517,7 @@ private: // Data members.
 #endif
 
 };
+#endif // !_STLP_OPAQUE_FILE
 _STLP_END_NAMESPACE
 
 # if defined (_STLP_EXPOSE_STREAM_IMPLEMENTATION) && !defined (_STLP_LINK_TIME_INSTANTIATION)

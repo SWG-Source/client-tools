@@ -13,6 +13,7 @@
  * Permission to modify the code and to distribute modified code is granted,
  * provided the above notices are retained, and a notice that the code was
  * modified is included with the above copyright notice.
+ * Modified for the SWG client to support modern MSVC.
  *
  */ 
 
@@ -78,7 +79,7 @@
 
 _STLP_BEGIN_NAMESPACE
 
-#if !defined(_STLP_WINCE)
+#if !defined(_STLP_WINCE) && !defined(_STLP_OPAQUE_FILE)
 //----------------------------------------------------------------------
 // Implementation for the IRIX C library.
 // Solaris interface looks to be identical.

@@ -13,6 +13,7 @@
  * Permission to modify the code and to distribute modified code is granted,
  * provided the above notices are retained, and a notice that the code was
  * modified is included with the above copyright notice.
+ * Modified for the SWG client to support modern MSVC.
  *
  */ 
 # include "stlport_prefix.h"
@@ -43,8 +44,12 @@ __SGI_BEGIN_NAMESPACE
 // Class stdio_streambuf_base
 
 stdio_streambuf_base::stdio_streambuf_base(FILE* file)
+#ifdef _STLP_OPAQUE_FILE
+  : _M_file(file)
+#else
   : _STLP_STD::basic_streambuf<char, _STLP_STD::char_traits<char> >(file, 0),
     _M_file(file)
+#endif
 {}
 
 stdio_streambuf_base::~stdio_streambuf_base()

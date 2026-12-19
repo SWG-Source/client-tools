@@ -18,6 +18,7 @@
  * provided the above notices are retained, and a notice that the code was
  * modified is included with the above copyright notice.
  *
+ * Modified for the SWG client to support modern MSVC.
  */
 #ifndef _STLP_ALLOC_C
 #define _STLP_ALLOC_C
@@ -49,10 +50,12 @@
 // memory leaks when run with debug CRT libraries.
 #if 1
 
+#ifndef INCLUDED_OsNewDel_H
 enum MemoryManagerNotALeak
 {
 	MM_notALeak
 };
+#endif
 
 #if _WIN32
 void * __cdecl operator new(size_t size, MemoryManagerNotALeak);

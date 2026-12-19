@@ -29,7 +29,11 @@
 #      elif (defined (_DEBUG) || defined (__DEBUG)) && defined (_STLP_USE_DEBUG_LIB)
 #       pragma comment(lib, _STLP_LIB_BASENAME"_debug"_STLP_LIB_STATIC_SUFFIX".lib")
 #      else
-#       pragma comment(lib, _STLP_LIB_BASENAME""_STLP_LIB_STATIC_SUFFIX".lib")
+#       if defined(_STLP_OPAQUE_FILE)
+#        pragma comment(lib, "stlport_ucrt.lib")
+#       else
+#        pragma comment(lib, _STLP_LIB_BASENAME""_STLP_LIB_STATIC_SUFFIX".lib")
+#       endif
 #      endif
 #     endif /* _STLP_USE_DECLSPEC */
 #    endif /* __BUILDING_STLPORT */

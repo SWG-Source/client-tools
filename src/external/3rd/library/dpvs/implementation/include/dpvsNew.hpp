@@ -30,9 +30,11 @@
 #	error This file should be included directly by dpvsPrivateDefs.hpp!
 #endif
 
-//#include <new>
-
+#if defined(_MSC_VER) && _MSC_VER >= 1900
+#include <new>
+#else
 DPVS_FORCE_INLINE void* /*__cdecl*/ operator new(size_t, void *_P) { return (_P); }
+#endif
 
 namespace DPVS
 {

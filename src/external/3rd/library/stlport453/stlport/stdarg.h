@@ -11,6 +11,7 @@
  * provided the above notices are retained, and a notice that the code was
  * modified is included with the above copyright notice.
  *
+ * Modified for the SWG client to support modern MSVC.
  */
 
 # if !defined (_STLP_OUTERMOST_HEADER_ID)
@@ -20,7 +21,11 @@
 #  define _STLP_DONT_POP_0x261
 # endif
 
+# if defined(_MSC_VER) && _MSC_VER >= 1900
+#  include _STLP_NATIVE_HEADER(stdarg.h)
+# else
 # include _STLP_NATIVE_C_HEADER(stdarg.h)
+# endif
 
 # if (_STLP_OUTERMOST_HEADER_ID == 0x261)
 #  if ! defined (_STLP_DONT_POP_0x261)

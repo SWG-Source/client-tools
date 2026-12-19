@@ -7,6 +7,12 @@
 #  ifdef __cplusplus
 #   define WIN32_LEAN_AND_MEAN
 #   define NOSERVICE
+#   if defined(_MSC_VER) && _MSC_VER >= 1900
+#    define NOMINMAX
+#    include <windows.h>
+#    undef __in
+#    undef __out
+#   endif
 #  endif
 #  if !(defined (__CYGWIN__) || defined(_WIN32_WCE))
 #   define _STLP_REAL_LOCALE_IMPLEMENTED

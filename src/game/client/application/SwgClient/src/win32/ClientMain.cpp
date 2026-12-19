@@ -211,9 +211,9 @@ int ClientMain(
 		}
 
 		{
-			SetupSharedCompression::Data data;
-			data.numberOfThreadsAccessingZlib = 3;
-			SetupSharedCompression::install(data);
+			SetupSharedCompression::Data compressionData;
+			compressionData.numberOfThreadsAccessingZlib = 3;
+			SetupSharedCompression::install(compressionData);
 		}
 
 		//-- Regular expression support.
@@ -342,9 +342,9 @@ int ClientMain(
 			SetupClientParticle::install();
 
 			//-- game
-			SetupClientGame::Data data;
-			SetupClientGame::setupGameData(data);
-			SetupClientGame::install(data);
+			SetupClientGame::Data gameData;
+			SetupClientGame::setupGameData(gameData);
+			SetupClientGame::install(gameData);
 
 			CuiManager::setImplementationInstallFunctions(SwgCuiManager::install, SwgCuiManager::remove, SwgCuiManager::update);
 			CuiManager::setImplementationTestFunction(SwgCuiManager::test);

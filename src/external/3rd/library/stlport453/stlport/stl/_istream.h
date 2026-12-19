@@ -13,6 +13,7 @@
  * Permission to modify the code and to distribute modified code is granted,
  * provided the above notices are retained, and a notice that the code was
  * modified is included with the above copyright notice.
+ * Modified for the SWG client to support modern MSVC.
  *
  */ 
 #ifndef _STLP_INTERNAL_ISTREAM_H
@@ -257,44 +258,44 @@ _STLP_EXPORT_TEMPLATE_CLASS basic_istream<wchar_t, char_traits<wchar_t> >;
 
 template <class _CharT, class _Traits>
 inline basic_istream<_CharT, _Traits>& _STLP_CALL  
-operator>>(basic_istream<_CharT, _Traits>& __in, _CharT& __c) {
-  __in._M_formatted_get(__c);
-  return __in;
+operator>>(basic_istream<_CharT, _Traits>& __input_iter, _CharT& __c) {
+  __input_iter._M_formatted_get(__c);
+  return __input_iter;
 }
 
 template <class _Traits>
 inline basic_istream<char, _Traits>& _STLP_CALL  
-operator>>(basic_istream<char, _Traits>& __in, unsigned char& __c) {
-  __in._M_formatted_get(__REINTERPRET_CAST(char&,__c));
-  return __in;
+operator>>(basic_istream<char, _Traits>& __input_iter, unsigned char& __c) {
+  __input_iter._M_formatted_get(__REINTERPRET_CAST(char&,__c));
+  return __input_iter;
 }
 
 template <class _Traits>
 inline basic_istream<char, _Traits>& _STLP_CALL 
-operator>>(basic_istream<char, _Traits>& __in, signed char& __c) {
-  __in._M_formatted_get(__REINTERPRET_CAST(char&,__c));
-  return __in;
+operator>>(basic_istream<char, _Traits>& __input_iter, signed char& __c) {
+  __input_iter._M_formatted_get(__REINTERPRET_CAST(char&,__c));
+  return __input_iter;
 }
 
 template <class _CharT, class _Traits>
 inline basic_istream<_CharT, _Traits>& _STLP_CALL 
-operator>>(basic_istream<_CharT, _Traits>& __in, _CharT* __s) {
-  __in._M_formatted_get(__s);
-  return __in;
+operator>>(basic_istream<_CharT, _Traits>& __input_iter, _CharT* __s) {
+  __input_iter._M_formatted_get(__s);
+  return __input_iter;
 }
 
 template <class _Traits>
 inline basic_istream<char, _Traits>& _STLP_CALL 
-operator>>(basic_istream<char, _Traits>& __in, unsigned char* __s) {
-  __in._M_formatted_get(__REINTERPRET_CAST(char*,__s));
-  return __in;
+operator>>(basic_istream<char, _Traits>& __input_iter, unsigned char* __s) {
+  __input_iter._M_formatted_get(__REINTERPRET_CAST(char*,__s));
+  return __input_iter;
 }
 
 template <class _Traits>
 inline basic_istream<char, _Traits>& _STLP_CALL 
-operator>>(basic_istream<char, _Traits>& __in, signed char* __s) {
-  __in._M_formatted_get(__REINTERPRET_CAST(char*,__s));
-  return __in;
+operator>>(basic_istream<char, _Traits>& __input_iter, signed char* __s) {
+  __input_iter._M_formatted_get(__REINTERPRET_CAST(char*,__s));
+  return __input_iter;
 }
 
 //----------------------------------------------------------------------
