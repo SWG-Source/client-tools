@@ -51,7 +51,8 @@ public:
 		TT_macro,
 		TT_costume,
 		TT_other,
-		TT_pet
+		TT_pet,
+		TT_perform
 	};
 
 	explicit                      SwgCuiCommandBrowser (UIPage & page);
