@@ -406,8 +406,8 @@ void SwgCuiToolbarNamespace::remove()
 
 //----------------------------------------------------------------------
 
-SwgCuiToolbar::SwgCuiToolbar (UIPage & page, Game::SceneType sceneType) :
-SwgCuiLockableMediator         ("SwgCuiToolbar", page),
+SwgCuiToolbar::SwgCuiToolbar (UIPage & page, Game::SceneType sceneType, const char * mediatorName, bool isPrimary) :
+SwgCuiLockableMediator         (mediatorName, page),
 MessageDispatch::Receiver (),
 m_toolbarPage		(0),
 m_petToolbarPage	(0),
@@ -483,6 +483,7 @@ m_throttleBarParent(0),
 m_throttleBar(0),
 m_clickedInActionBar(false),
 m_doubleToolbar(false),
+m_isPrimary(isPrimary),
 m_textStyleManager(UITextStyleManager::GetInstance()) // hook singleton of this into memory instead of call each frame
 {
 	const UIData * const codeData = NON_NULL (getCodeData ());
@@ -495,7 +496,8 @@ m_textStyleManager(UITextStyleManager::GetInstance()) // hook singleton of this 
 	// make room for pet faded heights
 	m_lastFadedHeight = new float[DEFAULT_ITEM_COUNT_PER_PANE * 2];
 
-	s_chatFontSizeCallbackReceiver[m_sceneType].toolbar = 0;
+	if (m_isPrimary)
+		s_chatFontSizeCallbackReceiver[m_sceneType].toolbar = 0;
 
 	m_effectorUse->Attach (0);
 	m_effectorUseChild->Attach (0);
@@ -650,7 +652,8 @@ SwgCuiToolbar::~SwgCuiToolbar ()
 	if(s_activeToolbar == this)
 		s_activeToolbar = NULL;
 
-	s_chatFontSizeCallbackReceiver[m_sceneType].toolbar = 0;
+	if (s_chatFontSizeCallbackReceiver[m_sceneType].toolbar == this)
+		s_chatFontSizeCallbackReceiver[m_sceneType].toolbar = 0;
 
 	clearWidgets ();
 
@@ -726,13 +729,16 @@ void SwgCuiToolbar::performActivate()
 	m_callback->connect (*this, &SwgCuiToolbar::onCommandTimerDataReceived,    static_cast<ClientCommandQueue::Messages::CommandTimerDataUpdated *>(0));
 	m_callback->connect (*this, &SwgCuiToolbar::onCommandTimerDataReceived,    static_cast<PlayerCreatureController::Messages::CommandTimerDataReceived *>(0));
 
-	s_chatFontSizeCallbackReceiver[m_sceneType].toolbar = this;
-	CuiPreferences::getKeybindingsChangedCallback ().attachReceiver    (s_chatFontSizeCallbackReceiver[m_sceneType]);
-
-	Callback * const callback = InputScheme::getResetCallback();
-	if (callback != 0)
+	if (m_isPrimary)
 	{
-		callback->attachReceiver(s_chatFontSizeCallbackReceiver[m_sceneType]);
+		s_chatFontSizeCallbackReceiver[m_sceneType].toolbar = this;
+		CuiPreferences::getKeybindingsChangedCallback ().attachReceiver    (s_chatFontSizeCallbackReceiver[m_sceneType]);
+
+		Callback * const callback = InputScheme::getResetCallback();
+		if (callback != 0)
+		{
+			callback->attachReceiver(s_chatFontSizeCallbackReceiver[m_sceneType]);
+		}
 	}
 
 	resetAllPagesInPool(m_currentActionPages, m_nextCurrentActionPage);
@@ -756,8 +762,9 @@ void SwgCuiToolbar::performActivate()
 		onPetToggledCommandsChanged(*po);
 	}
 
-	s_activeToolbar = this;
-	
+	if (m_isPrimary)
+		s_activeToolbar = this;
+
 
 	populateDefaultActionWindow();
 }
@@ -772,15 +779,19 @@ void SwgCuiToolbar::performDeactivate()
 	m_callback->disconnect (*this, &SwgCuiToolbar::onCommandTimerDataReceived,    static_cast<PlayerCreatureController::Messages::CommandTimerDataReceived *>(0));
 	m_callback->disconnect (*this, &SwgCuiToolbar::onMacrosChangedReset,          static_cast<ClientMacroManager::Messages::Changed*>      (0));
 	m_callback->disconnect (*this, &SwgCuiToolbar::onMacrosChangedReset,          static_cast<ClientMacroManager::Messages::Reset*>        (0));
-	CuiPreferences::getKeybindingsChangedCallback ().detachReceiver (s_chatFontSizeCallbackReceiver[m_sceneType]);
-
-	Callback * const callback = InputScheme::getResetCallback ();
-	if (callback != 0)
+	if (m_isPrimary)
 	{
-		callback->detachReceiver(s_chatFontSizeCallbackReceiver[m_sceneType]);
-	}
+		CuiPreferences::getKeybindingsChangedCallback ().detachReceiver (s_chatFontSizeCallbackReceiver[m_sceneType]);
 
-	s_chatFontSizeCallbackReceiver[m_sceneType].toolbar = 0;
+		Callback * const callback = InputScheme::getResetCallback ();
+		if (callback != 0)
+		{
+			callback->detachReceiver(s_chatFontSizeCallbackReceiver[m_sceneType]);
+		}
+
+		if (s_chatFontSizeCallbackReceiver[m_sceneType].toolbar == this)
+			s_chatFontSizeCallbackReceiver[m_sceneType].toolbar = 0;
+	}
 
 	if(s_activeToolbar == this)
 		s_activeToolbar = NULL;
@@ -801,6 +812,9 @@ void SwgCuiToolbar::receiveMessage(const MessageDispatch::Emitter & , const Mess
 
 	else if (message.isType (NewbieTutorialRequest::cms_name))
 	{
+		if (!m_isPrimary)
+			return;
+
 		//-- what type of request is it?
 		Archive::ReadIterator ri = NON_NULL (safe_cast<const GameNetworkMessage*> (&message))->getByteStream ().begin ();
 		const NewbieTutorialRequest newbieTutorialRequest (ri);
@@ -813,6 +827,9 @@ void SwgCuiToolbar::receiveMessage(const MessageDispatch::Emitter & , const Mess
 
 	else if (message.isType (NewbieTutorialSetToolbarElement::cms_name))
 	{
+		if (!m_isPrimary)
+			return;
+
 		//-- what type of request is it?
 		Archive::ReadIterator ri = NON_NULL (safe_cast<const GameNetworkMessage*> (&message))->getByteStream ().begin ();
 		const NewbieTutorialSetToolbarElement newbieTutorialSetToolbarElement (ri);
@@ -1705,10 +1722,16 @@ bool SwgCuiToolbar::OnMessage(UIWidget *context, const UIMessage & msg)
 					}					
 					performToolbarAction(slot, true);
 				}
+				else if (m_isPrimary)
+				{
+					m_clickedInActionBar = true;
+					setDefaultAction(slot);
+				}
 				else
 				{
-					m_clickedInActionBar = true;	
-					setDefaultAction(slot);
+					//-- secondary (vertical) bars execute the slot without
+					//-- hijacking the player's default action
+					performToolbarAction(slot);
 				}
 			}
 
@@ -2429,6 +2452,11 @@ void SwgCuiToolbar::onCommandRemoved (const CreatureObject::Messages::CommandRem
 
 void SwgCuiToolbar::onCommandAdded (const CreatureObject::Messages::CommandAdded::Payload & payload)
 {
+	//-- only the primary toolbar reacts (system message + auto-placement);
+	//-- secondary bars would duplicate both
+	if (!m_isPrimary)
+		return;
+
 	if (payload.first != Game::getPlayerCreature())
 	{
 		WARNING (Game::getPlayerCreature(), ("received command added for non-player"));
@@ -3124,10 +3152,10 @@ void SwgCuiToolbar::update (float deltaTimeSecs)
 		populateSlot(*itPopulate);
 	}
 
-	//- horizontal toolbars only
+	//- react to width changes (row wrap) and height changes (vertical bars)
 	const UISize & size = getPage ().GetSize ();
 
-	if (size.x != m_lastSize.x)
+	if (size != m_lastSize)
 		updateFromSizes ();
 	
 	updatePrimaryThrottleBar();
@@ -3452,7 +3480,14 @@ void SwgCuiToolbar::saveSettings         () const
 
 void SwgCuiToolbar::loadSettings         ()
 {
-	setSettingsAutoSizeLocation(false, false);
+	//-- the primary toolbar restores its inner page location itself (below);
+	//-- secondary (vertical) bars have no inner page and persist the mediator
+	//-- page's size and location through the base class instead
+	if (m_isPrimary)
+		setSettingsAutoSizeLocation(false, false);
+	else
+		setSettingsAutoSizeLocation(true, true);
+
 	SwgCuiLockableMediator::loadSettings ();
 
 
@@ -4222,6 +4257,12 @@ uint32 SwgCuiToolbar::getTemplateCrcForObject(const CuiDragInfo & item)
 
 void SwgCuiToolbar::setDefaultAction(int slot, bool activateActionIfNeeded)
 {
+	//-- only the primary toolbar owns the player's default (secondary) action;
+	//-- extra bars must never clobber GroundCombatActionManager's current action
+	//-- (loadSettings and drag paths call this on every instance)
+	if (!m_isPrimary)
+		return;
+
 	// Currently only ground toolbars can set default actions
 
 	if (m_sceneType == Game::ST_ground)
@@ -4536,7 +4577,7 @@ void SwgCuiToolbar::setPetBarVisible(const bool visible)
 		m_petVolumeTimersPage->SetVisible(visible);
 	if(m_petToolbarPage)
 		m_petToolbarPage->SetVisible(visible);
-	if(visible)
+	if(visible && m_petVolumeHighlightsPage)
 	{
 		// reset all of our pet checkboxes to invisible.
 		// TODO: set these correctly.
@@ -4786,6 +4827,11 @@ void SwgCuiToolbar::stopProcessingActions()
 
 void SwgCuiToolbar::startProcessingActions()
 {
+	//-- only the primary toolbar owns the toolbarSlot/toolbarPane action ids;
+	//-- CuiActionManager allows one handler per id
+	if (!m_isPrimary)
+		return;
+
 	if(m_action)
 		return;
 

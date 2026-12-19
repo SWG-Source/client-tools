@@ -57,7 +57,7 @@ public MessageDispatch::Receiver
 {
 public:
 
-	explicit            SwgCuiToolbar (UIPage & page, Game::SceneType sceneType);
+	explicit            SwgCuiToolbar (UIPage & page, Game::SceneType sceneType, const char * mediatorName = "SwgCuiToolbar", bool isPrimary = true);
 
 	static void install();
 	static void performPrimaryAttack(NetworkId const & target);
@@ -304,6 +304,7 @@ private:
 
 	bool						  m_clickedInActionBar;
 	bool						  m_doubleToolbar;
+	bool						  m_isPrimary;
 
 	UITextStyleManager*           m_textStyleManager;
 };
