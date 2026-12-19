@@ -187,6 +187,8 @@ public:
 	static void                          setScissorRect(bool enabled, int x, int y, int width, int height);
 	static void                          setWorldToCameraTransform(const Transform &transform, const Vector &cameraPosition);
 	static void                          setProjectionMatrix(const GlMatrix4x4 &projectionMatrix);
+	static void                          setDisableFog(bool disable);
+	static bool                          getDisableFog();
 	static void                          setFog(bool enabled, float density, const PackedArgb &color);
 	static void                          getFog(bool & enabled, float & density, PackedArgb & color);
 	static void                          setObjectToWorldTransformAndScale(const Transform &objectToWorld, const Vector &scale);

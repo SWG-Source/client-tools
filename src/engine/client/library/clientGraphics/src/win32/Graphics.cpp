@@ -249,6 +249,7 @@ bool Graphics::install()
 	LocalMachineOptionManager::registerOption(ms_brightness, "ClientGraphics", "brightness");
 	LocalMachineOptionManager::registerOption(ms_contrast, "ClientGraphics", "contrast");
 	LocalMachineOptionManager::registerOption(ms_gamma, "ClientGraphics", "gamma");
+	LocalMachineOptionManager::registerOption(ms_disableFog, "ClientGraphics", "disableFog");
 	LocalMachineOptionManager::registerOption(ms_screenShotFormat, "ClientGraphics", "screenShotFormat");
 	LocalMachineOptionManager::registerOption(ms_screenShotQuality, "ClientGraphics", "screenShotQuality");
 	LocalMachineOptionManager::registerOption(ms_windowX, "ClientGraphics", "windowX");
@@ -1440,6 +1441,21 @@ void Graphics::setProjectionMatrix(const GlMatrix4x4 &projectionMatrix)
 	NOT_NULL(ms_api);
 	NOT_NULL(ms_api->setProjectionMatrix);
 	ms_api->setProjectionMatrix(projectionMatrix);
+}
+
+// ----------------------------------------------------------------------
+
+void Graphics::setDisableFog(bool disable)
+{
+	ms_disableFog = disable;
+	setFog(ms_fogEnabled, ms_fogDensity, ms_fogColor);
+}
+
+// ----------------------------------------------------------------------
+
+bool Graphics::getDisableFog()
+{
+	return ms_disableFog;
 }
 
 // ----------------------------------------------------------------------

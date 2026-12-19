@@ -214,6 +214,9 @@ m_sliderGamma      (0)
 	getCodeDataObject (TUICheckbox, checkbox, "checkCharacterLodManager");
 	registerCheckbox (*checkbox, setEnableCharacterLodManager, getEnableCharacterLodManager, ConfigClientSkeletalAnimation::getLodManagerEnable);
 
+	if (getCodeDataObject (TUICheckbox, checkbox, "checkDisableFog", true))
+		registerCheckbox (*checkbox, Graphics::setDisableFog, Graphics::getDisableFog, SwgCuiOptBase::getFalse);
+
 	getCodeDataObject (TUICheckbox, checkbox, "checkSimpleCameraCollision");
 	registerCheckbox (*checkbox, FreeChaseCamera::setCameraSimpleCollision, FreeChaseCamera::getCameraSimpleCollision, FreeChaseCamera::getCameraSimpleCollisionDefault);
 
