@@ -54,6 +54,14 @@ and check that the original item and radial menu still work. Confirm that openin
 menu and exiting the game produce no TCG login, missing DLL or window errors.
 The shared card type and account feature bit are still used for compatibility.
 
+## Logitech G15 LCD removal
+
+The Win32 game no longer starts the keyboard display or sends HUD and chat data to it.
+The audit rejects `lcdui.lib` and `lgLcd.lib` in the game link log. Existing
+`disableG15Lcd` settings are ignored. No changes to user configuration or drivers
+are needed. After direct startup, switch between chat tabs and check that the HUD
+and chat still work after travel. An existing tab named `lcd` is an ordinary chat tab.
+
 ## Try the game
 
 Use a separate, complete copy of your working SWG 3.0 installation with your own server settings. Close the test client before copying files. Keep the original installation unchanged. Copy these six outputs from `src\compile\win32\` into the root of the **test copy**. Keep the filenames.

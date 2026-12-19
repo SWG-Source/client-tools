@@ -90,7 +90,6 @@
 #include "swgClientUserInterface/ConfigSwgClientUserInterface.h"
 #include "swgClientUserInterface/SwgCuiChatWindow.h"
 #include "swgClientUserInterface/SwgCuiChatWindow_Tab.h"
-#include "swgClientUserInterface/SwgCuiG15Lcd.h"
 #include "swgClientUserInterface/SwgCuiHudAction.h"
 #include "swgClientUserInterface/SwgCuiHudWindowManager.h"
 #include "swgClientUserInterface/SwgCuiInventory.h"
@@ -109,8 +108,6 @@
 #include "UITextStyle.h"
 #include "UITextbox.h"
 #include "UIUtils.h"
-
-#include "EZ_LCD.h"
 
 #include <list>
 #include <map>
@@ -677,7 +674,6 @@ m_adjacentReticleObjects()
 	}
 
 	getPage ().SetMouseCursor (0);
-	SwgCuiG15Lcd::initializeLcd();
 
 } //lint !e1401 //m_reticles
 
@@ -685,7 +681,6 @@ m_adjacentReticleObjects()
 
 SwgCuiHud::~SwgCuiHud ()
 {
-	SwgCuiG15Lcd::remove();
 	for(std::vector<Watcher<ReticleObject> >::iterator i = m_adjacentReticleObjects.begin(); i != m_adjacentReticleObjects.end(); ++i)
 	{
 		if(i->getPointer())
@@ -1139,8 +1134,6 @@ void SwgCuiHud::handleDrop ()
 
 void SwgCuiHud::update (float deltaTimeSecs)
 {
-	SwgCuiG15Lcd::updateLcd();
-
 	CuiMediator::update (deltaTimeSecs);
 
 	ReticleManager::update (deltaTimeSecs);

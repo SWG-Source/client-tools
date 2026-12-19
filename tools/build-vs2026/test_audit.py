@@ -73,7 +73,7 @@ class AuditTest(unittest.TestCase):
                 self.check()
 
     def test_retired_link_inputs(self):
-        for lib in ("libEverQuestTCG", "libMozilla", "QtCore4", "xul"):
+        for lib in ("libEverQuestTCG", "libMozilla", "QtCore4", "xul", "lcdui", "lgLcd"):
             with self.subTest(lib=lib):
                 self.assertRegex("a.lib\nC:\\libs\\" + lib + ".LIB\n", audit.RETIRED_LINK)
         self.assertNotRegex(r"C:\libMozilla\other.lib", audit.RETIRED_LINK)

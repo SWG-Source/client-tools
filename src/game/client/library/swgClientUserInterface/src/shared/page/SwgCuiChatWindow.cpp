@@ -105,8 +105,6 @@
 
 namespace SwgCuiChatWindowNamespace
 {
-	const UILowerString s_lcdTabName("lcd");
-
 	namespace MenuItems
 	{
 		const std::string tab_add              = "tab_add";
@@ -2278,20 +2276,6 @@ SwgCuiChatWindow::Tab * SwgCuiChatWindow::getTab(int index)
 
 SwgCuiChatWindow::Tab * SwgCuiChatWindow::getActiveTab()
 {
-	const int index = static_cast<int>(m_tabs->GetActiveTab());
-	return getTab(index);
-}
-
-//----------------------------------------------------------------------
-
-SwgCuiChatWindow::Tab * SwgCuiChatWindow::getLcdTab()
-{
-	for(int i = 0; i < m_tabs->GetTabCount(); ++i)
-	{
-		SwgCuiChatWindow::Tab *currentTab = getTab(i);
-		if(UILowerString(Unicode::wideToNarrow(currentTab->getName())) == s_lcdTabName)
-			return currentTab;
-	}
 	const int index = static_cast<int>(m_tabs->GetActiveTab());
 	return getTab(index);
 }

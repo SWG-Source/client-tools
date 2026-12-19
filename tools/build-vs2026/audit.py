@@ -15,7 +15,7 @@ LEGACY = re.compile(
 # Keep the SWGTCG account flag and misc_tcg_card item type valid.
 RETIRED_LAUNCHER = re.compile(rb"SWGTCG\.dll|SwgCuiTcgWindow|/pda\.Tcg\b|tcgDirectory\x00", re.I)
 RETIRED_LINK = re.compile(
-    r"(?:^|[\\/])(?:libEverQuestTCG|libMozilla|xpcom|xul|qt-mt334|QtCore[d]?4|QtGui[d]?4)\.lib$",
+    r"(?:^|[\\/])(?:libEverQuestTCG|libMozilla|lcdui|lgLcd|xpcom|xul|qt-mt334|QtCore[d]?4|QtGui[d]?4)\.lib$",
     re.I | re.M)
 
 

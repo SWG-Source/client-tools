@@ -228,7 +228,6 @@ public:
 
 	static SwgCuiChatWindow * createInto(CuiWorkspace * workspace, Game::SceneType sceneType, std::string const & name = std::string());
 	Tab * getActiveTab ();
-	Tab * getLcdTab ();
 
 protected:
 	virtual void performActivate ();

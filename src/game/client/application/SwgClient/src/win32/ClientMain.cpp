@@ -77,7 +77,6 @@
 #include "swgClientUserInterface/SetupSwgClientUserInterface.h"
 #include "swgClientUserInterface/SwgCuiAuctionFilter.h"
 #include "swgClientUserInterface/SwgCuiChatWindow.h"
-#include "swgClientUserInterface/SwgCuiG15Lcd.h"
 #include "swgClientUserInterface/SwgCuiManager.h"
 #include "swgSharedNetworkMessages/SetupSwgSharedNetworkMessages.h"
 
@@ -356,9 +355,6 @@ int ClientMain(
 
 			//-- setup the client user interface.
 			SetupSwgClientUserInterface::install();
-
-			//-- G15 LCD
-			SwgCuiG15Lcd::initializeLcd();
 
 			//-- run game
 			rootInstallTimer.manualExit();
