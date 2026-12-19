@@ -233,9 +233,11 @@ void SwgCuiSpaceRadar::update(float deltaTimeSecs)
 	
 	if (player)
 	{
-		updateRadar(player->getPosition_w(), curTime > (m_lastRadarUpdate + 1.0f));
-
 		ShipObject const * const shipObject = Game::getPlayerContainingShip();
+		// In atmosphere use the ship's world position for both the map and terrain height.
+		Vector const position = shipObject && !Game::isSpace() ? shipObject->getPosition_w() : player->getPosition_w();
+		updateRadar(position, curTime > (m_lastRadarUpdate + 1.0f));
+
 		if(shipObject)
 		{
 			// Set the station index.
@@ -353,7 +355,7 @@ void  SwgCuiSpaceRadar::updateRadar(const Vector & pos, bool )
 		
 		const UIPoint pt(static_cast<long>(fictionalPos.x), static_cast<long>(fictionalPos.z));
 	
-		snprintf(buf, buf_size, "%d", pt.x);
+		snprintf(buf, buf_size, "%ld", pt.x);
 		m_textLong->SetLocalText(Unicode::narrowToWide(buf));
 		
 		float elevation = fictionalPos.y;
@@ -366,10 +368,10 @@ void  SwgCuiSpaceRadar::updateRadar(const Vector & pos, bool )
 		}
 
 		long const y = static_cast<long>(elevation);
-		snprintf(buf, buf_size, "%d", y);
+		snprintf(buf, buf_size, "%ld", y);
 		m_textHeight->SetLocalText(Unicode::narrowToWide(buf));
 		
-		snprintf(buf, buf_size, "%d", pt.y);
+		snprintf(buf, buf_size, "%ld", pt.y);
 		m_textLat->SetLocalText(Unicode::narrowToWide(buf));
 
 		snprintf(buf, buf_size, "%d", static_cast<int>(Game::getRadarRange()));

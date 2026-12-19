@@ -371,6 +371,15 @@ float RemoteCreatureController::realAlter (const float elapsedTime)
 					float const warpTolerance = std::max (creatureObject->getWarpTolerance(), ((maximumSpeed * 3.0f) + m_currentSpeed));
 					bool const usesAnimationLocomotion = creatureObject->getClientUsesAnimationLocomotion();
 
+					// Only tighten interpolation for marked outdoor patrols seen from a ship.
+					// Keep normal movement for riders, interiors, and animation-driven actors.
+					bool const airbornePatrol = !usesAnimationLocomotion &&
+						creatureObject->hasCondition(TangibleObject::C_atmosphericHqTurret) &&
+						!creatureObject->isPlayer() && !creatureObject->getRiderDriverCreature() &&
+						creatureObject->getParentCell() == CellProperty::getWorldCellProperty() &&
+						m_serverCellObject && m_serverCellObject->getCellProperty() == CellProperty::getWorldCellProperty() &&
+						!Game::isSpace() && Game::getPlayerContainingShip() != 0;
+
 					m_desiredSpeed = 0.0f;
 
 					if (usesAnimationLocomotion)
@@ -389,6 +398,13 @@ float RemoteCreatureController::realAlter (const float elapsedTime)
 						//-- stop
 						m_desiredSpeed = 0.f;
 
+					}
+					else if (airbornePatrol && goalDistance2d < warpTolerance * 2.f)
+					{
+						// Close the gap over 150 ms instead of trailing a walking NPC by
+						// a full second. The movement step below stops at the last packet.
+						float const catchUpLimit = std::max(12.f, maximumSpeed * 2.f);
+						m_desiredSpeed = std::min(goalDistance2d / 0.15f, catchUpLimit);
 					}
 					else if (goalDistance2d < walkThreshold)
 					{
@@ -440,7 +456,7 @@ float RemoteCreatureController::realAlter (const float elapsedTime)
 					}
 
 					//-- accellerate or decelerate (only used for visuals)
-					if(ms_disableAcceleration)
+					if (ms_disableAcceleration || airbornePatrol)
 						m_currentSpeed = m_desiredSpeed;
 					else
 					{					

@@ -890,7 +890,12 @@ float CreatureObject::alter (float deltaTime)
 				if (!lookAtObj->isInWorld ())
 					setLookAtTarget (NetworkId::cms_invalid);
 				ClientObject * const clientObj = lookAtObj->asClientObject();
-				if (clientObj && clientObj->asCreatureObject() && !clientObj->asCreatureObject()->getCoverVisibility() && !clientObj->asCreatureObject()->isPassiveRevealPlayerCharacter(getNetworkId()))
+				CreatureObject const * const mob = clientObj ? clientObj->asCreatureObject() : 0;
+				// A dead patrol can lose its atmospheric marker before the corpse despawns.
+				if (mob && mob->isDead() && Game::getPlayerCreature() == this && !Game::isSpace() &&
+					Game::getPlayerContainingShip() && !mob->getContainingShip())
+					setLookAtTarget(NetworkId::cms_invalid);
+				else if (mob && !mob->getCoverVisibility() && !mob->isPassiveRevealPlayerCharacter(getNetworkId()))
 					setLookAtTarget (NetworkId::cms_invalid);
 			}
 		}
