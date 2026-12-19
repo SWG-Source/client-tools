@@ -46,6 +46,10 @@ For the optional crash formatter check, run `python tools\build-vs2026\build.py 
 
 ## Cutscenes
 
+In the test copy only, set `disableCutScenes=0` under `[ClientGame]` in
+`user.cfg`. Check several profession videos in character creation with the
+volume up. The startup intro setting is separate.
+
 Bink is loaded when the first cutscene is requested. The test client still
 needs its original Bink DLL for playback and Miles for game audio. Keep both
 in the game directory and out of the build environment. Verify a cinematic

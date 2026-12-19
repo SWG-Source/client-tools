@@ -16,7 +16,8 @@ LEGACY = re.compile(
 RETIRED_LAUNCHER = re.compile(rb"SWGTCG\.dll|SwgCuiTcgWindow|/pda\.Tcg\b|tcgDirectory\x00", re.I)
 RETIRED_LINK = re.compile(
     r"(?:^|[\\/])(?:libEverQuestTCG|libMozilla|lcdui|lgLcd|binkw32|blat|clientBugReporting|"
-    r"vivox[^\\/]*|zlib|libxml2-win32-[a-z]+|xpcom|xul|qt-mt334|QtCore[d]?4|QtGui[d]?4)\.lib$",
+    r"OpenMaya[^\\/]*|Foundation|libclient|librpc|libsupp|MFCM?S?80U?D|DejaDLL.Win32|"
+    r"VideoCapture_release|ImageCapture_release|AudioCapture|vivox[^\\/]*|zlib|libxml2-win32-[a-z]+|xpcom|xul|qt-mt334|QtCore[d]?4|QtGui[d]?4)\.lib$",
     re.I | re.M)
 
 

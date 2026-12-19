@@ -75,6 +75,7 @@ class AuditTest(unittest.TestCase):
     def test_retired_link_inputs(self):
         for lib in ("libEverQuestTCG", "libMozilla", "QtCore4", "xul", "lcdui", "lgLcd",
                     "binkw32", "vivoxsdk", "vivoxSharedWrapper_release", "blat", "clientBugReporting",
+                    "OpenMayaUI", "libclient", "MFCM80UD", "VideoCapture_release",
                     "zlib", "libxml2-win32-release"):
             with self.subTest(lib=lib):
                 self.assertRegex("a.lib\nC:\\libs\\" + lib + ".LIB\n", audit.RETIRED_LINK)

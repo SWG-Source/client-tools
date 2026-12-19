@@ -5,6 +5,8 @@ This repository contains the source for the SWG Client as well as the tools that
 
 Follow the [VS2026 build and playtest guide](docs/vs2026-win32-test.md) for the game client. Use the build driver to select v145 and build the matching STLport library. See the [migration notes](docs/client-modernization.md) for scope and test results.
 
+See the [private build kit and publication checklist](docs/win32-baseline.md) before sharing files.
+
 ## Legacy Visual Studio 2013 build
 
 To set up the legacy environment, acquire the community or professional edition (NOT the express edition) of Visual Studio 2013 and clone this repository to your machine. Open Visual Studio 2013 and use `File > Open > Project/Solution` and navigate to the path where you cloned the repository then select the solution file located at `src/build/win32/swg.sln`. Please note that all SWG applications are only compatible with win32.

@@ -57,7 +57,6 @@ def build():
         subprocess.run([cmake, "-S", source, "-B", out, "-G", "Ninja",
                         f"-DCMAKE_MAKE_PROGRAM={ninja.as_posix()}",
                         "-DCMAKE_C_COMPILER=cl", "-DCMAKE_BUILD_TYPE=Release",
-                        "-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",
                         "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
                         "-DBUILD_SHARED_LIBS=OFF", f"-DCMAKE_INSTALL_PREFIX={PREFIX.as_posix()}",
                         *[f"-D{name}=OFF" for name in disabled]], check=True)
