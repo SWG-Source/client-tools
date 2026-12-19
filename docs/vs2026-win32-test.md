@@ -63,3 +63,13 @@ python tools\build-vs2026\resolve_crash.py report.txt C:\builds\matching-build\S
 ```
 
 Pass `--symbolizer` with the full path to llvm-symbolizer.exe if necessary. For DLL-only faults, inspect the minidump with matching module symbols. A standalone formatter regression test is available in `tools/build-vs2026/crashsummarytest.cpp`. It uses synthetic exception records and does not write to the system clipboard.
+
+## Package an experimental build for testers
+
+Keep the stable client available separately. Archive the six tested binaries and their matching PDBs together privately before rebuilding. Save the full source revision as plain ASCII in COMMIT.txt inside that archive. With Python 3.11 or later, run this from the checkout that produced those files, substituting your own paths.
+
+```bat
+python tools\build-vs2026\package_test.py C:\SWG-Playtest C:\PrivateBuilds\my-build C:\Experimental
+```
+
+The packager checks the build outputs against the playtest copy and private archive. It refuses to overwrite an existing ZIP. Share only the experimental ZIP as a separate prerelease download. Include the copy-first warning in the release notes. Keep stable updates separate and retest shared fixes on both builds.
