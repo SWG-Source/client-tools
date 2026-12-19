@@ -1057,7 +1057,8 @@ void  CommandCppFuncsNamespace::commandFuncInstantMessageTell    (Command const 
 	if (!player || player->getNetworkId () != actorId)
 		return;
 
-	if(Game::isTutorial() && !Game::getPlayerObject()->isAdmin())
+	// Game::isTutorial() only recognizes Ord Mantell in space.
+	if ((Game::isTutorial() || Game::getNonInstanceSceneId() == "space_npe_falcon") && !PlayerObject::isAdmin())
 	{
 		CuiSystemMessageManager::sendFakeSystemMessage(Unicode::narrowToWide("You cannot initiate a tell while in the tutorial."));
 		return;
@@ -1077,12 +1078,6 @@ void  CommandCppFuncsNamespace::commandFuncInstantMessageTtell   (Command const 
 	if (!player || player->getNetworkId () != actorId)
 		return;
 
-	if (Game::isTutorial() && !Game::getPlayerObject()->isAdmin())
-	{
-		CuiSystemMessageManager::sendFakeSystemMessage(Unicode::narrowToWide("You cannot initiate a tell while in the tutorial."));
-		return;
-	}
-	
 	Unicode::String result;
 	IGNORE_RETURN(CuiInstantMessageManager::targetedTell  (params, result));
 	if (!result.empty ())
@@ -1096,12 +1091,6 @@ void  CommandCppFuncsNamespace::commandFuncInstantMessageRetell  (Command const 
 	Object * const player = Game::getPlayer ();
 	if (!player || player->getNetworkId () != actorId)
 		return;
-
-	if (Game::isTutorial() && !Game::getPlayerObject()->isAdmin())
-	{
-		CuiSystemMessageManager::sendFakeSystemMessage(Unicode::narrowToWide("You cannot initiate a tell while in the tutorial."));
-		return;
-	}
 
 	Unicode::String result;
 	IGNORE_RETURN(CuiInstantMessageManager::retell  (params, result));
