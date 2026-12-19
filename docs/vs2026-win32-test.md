@@ -26,6 +26,12 @@ dumpbin /dependents src\compile\win32\SwgClient\Release\SwgClient_r.exe
 
 Expect x86, a successful stream test, build exit code 0, and a PE32 x86 executable. Review the build log if the exit code is nonzero. The driver rebuilds STLport, runs its regression test and builds the SwgClient solution target. Use `python tools\build-vs2026\build.py --streams-only` to isolate the library test.
 
+## Check the build before packaging
+
+A full build runs the dependency audit automatically. To repeat it from the same VS2026 prompt, run `python tools\build-vs2026\audit.py`. It checks for x86 binaries, compiler and linker tracking logs for all six deliverables, VS2013 path markers in Release input logs, and legacy runtime names in direct DLL imports. Use a fresh checkout to avoid stale tracking logs. This check cannot cover dynamically loaded components, statically linked vendor internals or every library search path. Keep the separate build test on a machine without VS2013.
+
+For the optional crash formatter check, run `python tools\build-vs2026\build.py --streams-only --check-crash-summary`. Expect both stream and crash summary tests to pass. If Windows blocks the test executable, record the error and any protection alert. Leave protection enabled and report the test as blocked.
+
 ## Try the game
 
 Use a separate, complete copy of your working SWG 3.0 installation with your own server settings. Close the test client before copying files. Keep the original installation unchanged. Copy these six outputs from `src\compile\win32\` into the root of the **test copy**. Keep the filenames.

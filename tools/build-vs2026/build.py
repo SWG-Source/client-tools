@@ -18,6 +18,8 @@ def run(*args, cwd=OUT, **kwargs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--streams-only", action="store_true", help="Skip the client build")
+    parser.add_argument("--check-crash-summary", action="store_true",
+                        help="Also build and run the synthetic crash formatter test")
     options = parser.parse_args()
     if (os.getenv("VSCMD_ARG_TGT_ARCH") != "x86"
             or os.getenv("VisualStudioVersion") != "18.0"):
@@ -36,6 +38,12 @@ def main():
             "/link", "/LIBPATH:" + str(OUT), cwd=tmp)
         run(Path(tmp) / "streamtest.exe", cwd=tmp, input=b"9876\n")
 
+    if options.check_crash_summary:
+        # Keep the test binary available for inspection if Windows denies execution.
+        run("cl", "/nologo", "/O2", "/MT", "/EHsc",
+            Path(__file__).with_name("crashsummarytest.cpp").resolve())
+        run(OUT / "crashsummarytest.exe")
+
     if not options.streams_only:
         env = os.environ.copy()
         # VC targets replace LIB during evaluation. Supply the local archive to link.exe.
@@ -44,6 +52,8 @@ def main():
             "-t:SwgClient", "-p:Configuration=Release", "-p:Platform=Win32",
             "-p:PlatformToolset=v145", "-p:MultiProcessorCompilation=false",
             "-v:minimal", cwd=ROOT, env=env)
+        from audit import audit
+        audit()
 
 
 if __name__ == "__main__":

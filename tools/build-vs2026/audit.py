@@ -1,0 +1,50 @@
+"""Check tracked Release inputs and direct imports of the six Win32 outputs."""
+import re
+import struct
+import subprocess
+
+from package_test import OUTPUTS, ROOT
+
+BUILD = ROOT / "src/compile/win32"
+LEGACY = re.compile(
+    r"Visual Studio 12\.0|\\v120(?:_xp)?\\|VS2013|vc120|_v120|"
+    r"(?:msvc[pr]|mfc[m]?|vcomp|vccorlib|concrt|vcamp)120", re.I)
+
+
+def audit():
+    logs = list(BUILD.glob("*/Release/**/*.read.*.tlog"))
+    errors = []
+    for log in logs:
+        text = log.read_text(encoding="utf-16")
+        match = LEGACY.search(text)
+        if match:
+            errors.append(f"{log}: possible legacy input {match.group()}")
+    print(f"Checked {len(logs)} Release input logs")
+    for name, project in OUTPUTS.items():
+        folder = BUILD / project / "Release"
+        for step in ("cl", "link"):
+            if not any(folder in p.parents and p.name.lower().startswith(step + ".read.") for p in logs):
+                errors.append(f"{name}: missing {step} input log")
+        binary = folder / name
+        with binary.open("rb") as image:
+            image.seek(60)
+            image.seek(struct.unpack("<I", image.read(4))[0])
+            if image.read(6) != b"PE\0\0\x4c\x01":
+                errors.append(f"{name}: expected a Win32 x86 image")
+        report = subprocess.check_output(
+            ["dumpbin", "/nologo", "/dependents", binary],
+            text=True, errors="replace")
+        imports = re.findall(r"^\s*([\w.-]+\.dll)\s*$", report, re.I | re.M)
+        if not imports:
+            errors.append(f"{name}: no DLL imports parsed")
+        for dll in imports:
+            if LEGACY.search(dll):
+                errors.append(f"{name}: legacy dependency {dll}")
+        print(f"{name}: {', '.join(imports)}")
+    if errors:
+        raise SystemExit("\n".join(errors))
+    print("No VS2013 markers in tracked inputs or direct DLL imports")
+
+
+if __name__ == "__main__":
+    audit()

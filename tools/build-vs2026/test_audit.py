@@ -1,0 +1,70 @@
+"""Exercise audit failures without installing an old compiler or modifying a build."""
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import audit
+
+
+class AuditTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        folder = root / "app/Release/app.tlog"
+        folder.mkdir(parents=True)
+        self.log = folder / "CL.read.1.tlog"
+        self.log.write_text("v145", encoding="utf-16")
+        (folder / "link.read.1.tlog").write_text("v145", encoding="utf-16")
+        self.image = folder.parent / "app.exe"
+        self.write_image(0x14C)
+
+        build = patch.multiple(audit, BUILD=root, OUTPUTS={"app.exe": "app"})
+        build.start()
+        self.addCleanup(build.stop)
+        dump = patch.object(audit.subprocess, "check_output", return_value="    KERNEL32.dll\n")
+        self.dump = dump.start()
+        self.addCleanup(dump.stop)
+
+    def write_image(self, machine):
+        self.image.write_bytes(bytes(60) + struct.pack("<I4sH", 64, b"PE\0\0", machine))
+
+    def check(self):
+        with redirect_stdout(StringIO()):
+            audit.audit()
+
+    def test_win32(self):
+        self.check()
+
+    def test_missing_log(self):
+        self.log.unlink()
+        with self.assertRaisesRegex(SystemExit, "missing cl"):
+            self.check()
+
+    def test_old_toolset(self):
+        self.log.write_text("Microsoft Visual Studio 12.0", encoding="utf-16")
+        with self.assertRaisesRegex(SystemExit, "legacy input"):
+            self.check()
+
+    def test_old_runtime(self):
+        self.dump.return_value = "    MSVCR120.dll\n"
+        with self.assertRaisesRegex(SystemExit, "legacy dependency"):
+            self.check()
+
+    def test_unknown_format(self):
+        self.dump.return_value = "no data"
+        with self.assertRaisesRegex(SystemExit, "no DLL imports"):
+            self.check()
+
+    def test_x64(self):
+        self.write_image(0x8664)
+        with self.assertRaisesRegex(SystemExit, "expected a Win32 x86 image"):
+            self.check()
+
+
+if __name__ == "__main__":
+    unittest.main()
