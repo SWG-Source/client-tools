@@ -431,6 +431,9 @@ public:
 	static void setCockpitCameraZoomMultiplier(float zoomMultiplier);
 	static float getCockpitCameraZoomMultiplier();
 
+	static void setGroundCameraZoomMultiplier(float zoomMultiplier);
+	static float getGroundCameraZoomMultiplier();
+
 	static void setCockpitCameraRecenterOnShipMovement(bool b);
 	static bool getCockpitCameraRecenterOnShipMovement();
 
