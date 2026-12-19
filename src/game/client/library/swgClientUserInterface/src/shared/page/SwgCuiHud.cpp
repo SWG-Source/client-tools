@@ -112,6 +112,7 @@
 
 #include "EZ_LCD.h"
 
+#include <cstring>
 #include <list>
 #include <map>
 #include <set>
@@ -155,6 +156,19 @@ namespace SwgCuiHudNamespace
 		FOPT_BOUNDING,
 	};
 
+
+	// The bobber is picked with the mouse for its radial, but remains
+	// unavailable to /target and normal target cycling.
+	bool canPickWithMouse(ClientObject const & object)
+	{
+		if (object.isTargettable())
+			return true;
+
+		char const * const name = object.getObjectTemplateName();
+		return name && std::strcmp(name, "object/tangible/fishing/shared_marker.iff") == 0;
+	}
+
+	//----------------------------------------------------------------------
 
 	Object * testFindObject(Object * obj)
 	{
@@ -210,7 +224,7 @@ namespace SwgCuiHudNamespace
 			else
 			{
 				const int got = clientObject->getGameObjectType () ;
-				if (!clientObject->isTargettable () || GameObjectTypes::isTypeOf (got, SharedObjectTemplate::GOT_building))
+				if (!canPickWithMouse(*clientObject) || GameObjectTypes::isTypeOf (got, SharedObjectTemplate::GOT_building))
 				{
 					return 0;
 				}
@@ -322,6 +336,7 @@ namespace SwgCuiHudNamespace
 
 		uint16 const secondCollisionFlags = ClientWorld::CF_terrain
 											| ClientWorld::CF_tangible
+											| (CuiPreferences::getAllowTargetAnything() ? 0 : ClientWorld::CF_tangibleNotTargetable)
 											| ClientWorld::CF_skeletal
 											| ClientWorld::CF_extentsOnly;
 
@@ -369,7 +384,7 @@ namespace SwgCuiHudNamespace
 		if (polygonTarget != 0)
 		{
 			ClientObject * const clientPolygonObject = polygonTarget->asClientObject();
-			if ((clientPolygonObject && clientPolygonObject->isTargettable()) || allowTargetAnything)
+			if ((clientPolygonObject && canPickWithMouse(*clientPolygonObject)) || allowTargetAnything)
 			{
 				ObjectWatcher watcher(polygonTarget);
 				orderedTargets.push_back(watcher);
@@ -390,7 +405,7 @@ namespace SwgCuiHudNamespace
 
             ClientObject * const clientObject = object->asClientObject();
 			
-			if ((object != polygonTarget && clientObject && clientObject->isTargettable()) || allowTargetAnything)
+			if ((object != polygonTarget && clientObject && canPickWithMouse(*clientObject)) || allowTargetAnything)
 			{
 				ObjectWatcher watcher(object);
 				orderedTargets.push_back(watcher);
