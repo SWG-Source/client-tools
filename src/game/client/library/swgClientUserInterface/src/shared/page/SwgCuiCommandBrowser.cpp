@@ -65,6 +65,22 @@ namespace
 
 	uint32 const s_displayGroupAstromech = Crc::normalizeAndCalculate ("astromech");
 	uint32 const s_displayGroupCostume = Crc::normalizeAndCalculate("costume");
+	uint32 const s_displayGroupPet = Crc::normalizeAndCalculate("pet");
+
+	bool isPetCommand(Command const & command)
+	{
+		if (command.m_displayGroup == s_displayGroupPet)
+			return true;
+
+		// Older command tables still group these GU19.5 commands under Combat or Other.
+		// Beast combat abilities outside this set retain their original tabs.
+		std::string const & name = command.m_commandName;
+		return name.compare(0, 6, "droid_") == 0 || name.compare(0, 13, "server_droid_") == 0
+			|| name == "trainPet" || name == "bm_collect_dna" || name == "bm_creature_knowledge_command_1"
+			|| name == "bm_mend_pet_1" || name == "bm_mend_pet_2" || name == "bm_mend_pet_3"
+			|| name == "bm_pet_trick_1" || name == "bm_pet_trick_2" || name == "bm_pet_trick_3"
+			|| name == "bm_revive_pet_1" || name == "bm_revive_pet_2" || name == "bm_soothing_comfort_1";
+	}
 
 	bool isCommandForPage(SwgCuiCommandBrowser::TabType tabType, uint32 const displayGroupSpace, std::string const & cmd)
 	{
@@ -76,6 +92,9 @@ namespace
 		
 		if (command.isNull () || command.m_visibleToClients < 2)
 			return false;
+
+		if (isPetCommand(command))
+			return tabType == SwgCuiCommandBrowser::TT_pet;
 
 		const bool isCombatCommand = CuiCombatManager::isCombatCommand (command);
 		const bool isSpaceCommand = (command.m_displayGroup == displayGroupSpace) ? true : false;
@@ -142,6 +161,7 @@ namespace
 		const std::string chatter  = "@ui_command:command_tab_chatter";
 		const std::string other  = "@ui_command:command_tab_other";
 		const std::string macro  = "@ui_command:command_tab_macro";
+		const std::string pet = "@ui_command:command_tab_pet";
 		const std::string costume = "@ui_command:command_tab_costume";
 	}
 }
@@ -370,6 +390,8 @@ void SwgCuiCommandBrowser::OnTabbedPaneChanged (UIWidget * context)
 			m_tabType = TT_macro;
 		else if (!_stricmp (tabname.c_str (), TabNames::costume.c_str()))
 			m_tabType = TT_costume;
+		else if (!_stricmp (tabname.c_str (), TabNames::pet.c_str()))
+			m_tabType = TT_pet;
 		else
 			m_tabType = TT_none;
 
@@ -597,7 +619,7 @@ void SwgCuiCommandBrowser::reset  ()
 	
 	CuiDragInfo dragInfo;
 	
-	if (m_tabType == TT_combat || m_tabType == TT_space || m_tabType == TT_other || m_tabType == TT_astromech || m_tabType == TT_costume)
+	if (m_tabType == TT_combat || m_tabType == TT_space || m_tabType == TT_other || m_tabType == TT_astromech || m_tabType == TT_costume || m_tabType == TT_pet)
 	{
 		std::map<std::string, int> sv = player->getCommands ();
 
@@ -1309,6 +1331,14 @@ void SwgCuiCommandBrowser::selectString      (const std::string & str)
 				return;
 			}
 			
+			if (isPetCommand(command))
+			{
+				m_tabs->SetActiveTab(TabNames::pet);
+				if (!selectEntry(strCopy, std::string(), *m_volume))
+					WARNING(true, ("SwgCuiCommandBrowser unable to select pet command [%s]", strCopy.c_str()));
+				return;
+			}
+
 			const bool isCombatCommand = CuiCombatManager::isCombatCommand (command);
 			
 			if (isCombatCommand)

@@ -50,7 +50,8 @@ public:
 		TT_chatter,
 		TT_macro,
 		TT_costume,
-		TT_other
+		TT_other,
+		TT_pet
 	};
 
 	explicit                      SwgCuiCommandBrowser (UIPage & page);
