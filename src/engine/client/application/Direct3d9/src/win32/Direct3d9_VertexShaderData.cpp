@@ -94,6 +94,7 @@ namespace Direct3d9_VertexShaderDataNamespace
 	// these exist to avoid disk access and memory allocations creating shaders
 	VertexAssembler ms_assembler;
 	Defines        ms_defines;
+	std::vector<D3D_SHADER_MACRO> ms_assemblyDefines;
 	char           ms_scratchBuffer[2 * 1024];
 	IncludeCache * ms_includeCache;
 }
@@ -237,6 +238,7 @@ void Direct3d9_VertexShaderData::install()
 {
 	ms_assembler.install();
 	ms_defines.reserve(32);
+	ms_assemblyDefines.reserve(11);
 	ms_includeCache = new IncludeCache;
 }
 
@@ -517,6 +519,9 @@ IDirect3DVertexShader9 * Direct3d9_VertexShaderData::createVertexShader(uint32 t
 	}
 	else
 	{
+		FATAL(!ms_assembler.available(), ("Vertex shader %s requires D3DAssemble in the Windows system d3dcompiler_47.dll",
+			m_vertexShader->m_fileName.getString()));
+		ms_assemblyDefines.clear();
 		if (m_textureCoordinateSetTags)
 		{
 #ifdef _DEBUG
@@ -540,7 +545,7 @@ IDirect3DVertexShader9 * Direct3d9_VertexShaderData::createVertexShader(uint32 t
 				if (textureCoordinateSet > maxTextureCoordinateSet)
 					maxTextureCoordinateSet = textureCoordinateSet;
 
-				D3DXMACRO macro;
+				D3D_SHADER_MACRO macro;
 
 				// here's an example of what we are defining:
 				// #define vTextureCoordinateSetDTLA vTextureCoordinateSet0
@@ -555,13 +560,13 @@ IDirect3DVertexShader9 * Direct3d9_VertexShaderData::createVertexShader(uint32 t
 				SCRATCH_INT(textureCoordinateSet);
 				SCRATCH_DONE();
 
-				ms_defines.push_back(macro);
+				ms_assemblyDefines.push_back(macro);
 			}
 
 			{
 				// here's an example of what we are defining:
 				// #define maxTextureCoordinate 2
-				D3DXMACRO macro;
+				D3D_SHADER_MACRO macro;
 
 				macro.Name = "maxTextureCoordinate";
 
@@ -569,60 +574,32 @@ IDirect3DVertexShader9 * Direct3d9_VertexShaderData::createVertexShader(uint32 t
 				SCRATCH_INT(maxTextureCoordinateSet);
 				SCRATCH_DONE();
 
-				ms_defines.push_back(macro);
+				ms_assemblyDefines.push_back(macro);
 			}
 
 			DEBUG_FATAL(ms_scratchBuffer + sizeof(ms_scratchBuffer) < scratchBuffer, ("Scratch buffer overflow"));
 		}
 
 		{
-			D3DXMACRO d = { "TARGET", target };
-			ms_defines.push_back(d);
+			D3D_SHADER_MACRO d = { "TARGET", target };
+			ms_assemblyDefines.push_back(d);
 		}
 
 		{
-			D3DXMACRO empty = { NULL, NULL };
-			ms_defines.push_back(empty);
+			D3D_SHADER_MACRO empty = { NULL, NULL };
+			ms_assemblyDefines.push_back(empty);
 		}
 
 		IncludeHandler includeHandler;
-		// Up to eight texture inputs, maxTextureCoordinate, TARGET and a terminator.
-		D3D_SHADER_MACRO macros[numberOfTextureCoordinateSets + 3];
 		ID3DBlob *errors = NULL;
-		if (ms_assembler.available() && ms_defines.size() <= sizeof(macros) / sizeof(macros[0]))
-		{
-			for (size_t i = 0; i < ms_defines.size(); ++i)
-			{
-				macros[i].Name = ms_defines[i].Name;
-				macros[i].Definition = ms_defines[i].Definition;
-			}
-			HRESULT const result = ms_assembler.assemble(m_compileText, m_compileTextLength,
-				macros, &includeHandler, &systemShader, &errors);
-			_clearfp();
-			if (FAILED(result))
-			{
-				DEBUG_REPORT_LOG_PRINT(true, ("System assembler rejected %s: %s\n", m_vertexShader->m_fileName.getString(),
-					errors ? static_cast<char const *>(errors->GetBufferPointer()) : "no diagnostic"));
-				if (systemShader)
-					systemShader->Release();
-				systemShader = NULL;
-			}
-		}
+		HRESULT const result = ms_assembler.assemble(m_compileText, m_compileTextLength,
+			&ms_assemblyDefines.front(), &includeHandler, &systemShader, &errors);
+		_clearfp();
+		FATAL(FAILED(result) || !systemShader, ("D3DAssemble failed for %s (%s, 0x%08lx): %s",
+			m_vertexShader->m_fileName.getString(), target, result,
+			errors ? static_cast<char const *>(errors->GetBufferPointer()) : "no diagnostic"));
 		if (errors)
 			errors->Release();
-
-		// Preserve compatibility with older systems and custom shader packs.
-		if (!systemShader)
-		{
-			ID3DXBuffer *error = NULL;
-			HRESULT const result = D3DXAssembleShader(m_compileText, m_compileTextLength,
-				&ms_defines.front(), &includeHandler, 0, &compiledShader, &error);
-			_clearfp();
-			FATAL(FAILED(result), ("Could not assemble shader %s %d (%s)", m_vertexShader->m_fileName.getString(),
-				HRESULT_CODE(result), error ? static_cast<char const *>(error->GetBufferPointer()) : "no diagnostic"));
-			if (error)
-				error->Release();
-		}
 	}
 
 	void const *tokens = systemShader ? systemShader->GetBufferPointer() : compiledShader->GetBufferPointer();

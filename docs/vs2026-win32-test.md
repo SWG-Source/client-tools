@@ -54,7 +54,10 @@ python -c "import vendor; vendor.test_vertex_assembly()"
 ```
 
 The test compares both profiles with three texture registers, an include
-and a missing-file error. The game can fall back to D3DX9. Do not copy a
+and a missing-file error. Assembly shaders require the Windows system
+d3dcompiler_47.dll with D3DAssemble. The fixed-function renderer does
+not need the assembler. D3DX9 still handles legacy HLSL and surface
+conversions outside the native paths. Do not copy a
 compiler DLL into the game folder. In a shader-enabled renderer check the
 sky, terrain, reflective equipment, moving characters and weapon effects.
 Compare the same scene against the previous build. For failures record the

@@ -178,6 +178,18 @@ class AuditTest(unittest.TestCase):
         self.dump.return_value = writers
         self.assertEqual([], audit.check_renderer_symbols(folder))
 
+    def test_renderer_assembler_retired(self):
+        folder = self.image.parent
+        (folder / "Direct3d9.obj").touch()
+        shader = folder / "Direct3d9_VertexShaderData.obj"
+        shader.touch()
+        writers = "_writeScreenshotJpeg\n?write@WriteTGA@@\n"
+        self.dump.return_value = writers + "143 00000000 UNDEF notype () External | _D3DXAssembleShader@28\n"
+        self.assertIn("unexpected D3DX9 reference D3DXAssembleShader", audit.check_renderer_symbols(folder)[0])
+        self.assertIn(shader, self.dump.call_args.args[0])
+        self.dump.return_value = writers + "144 00000000 UNDEF notype () External | _D3DXCompileShader@40\n"
+        self.assertEqual([], audit.check_renderer_symbols(folder))
+
     def test_renderer_uses_local_jpeg(self):
         project = "Direct3d9_ffp"
         with patch.object(audit, "OUTPUTS", {"app.exe": project}):

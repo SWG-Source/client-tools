@@ -44,7 +44,7 @@ def check_renderer_symbols(folder):
     obj = folder / "Direct3d9.obj"
     if not obj.is_file():
         return [f"{obj}: missing renderer object"]
-    symbols = subprocess.check_output(["dumpbin", "/nologo", "/symbols", obj],
+    symbols = subprocess.check_output(["dumpbin", "/nologo", "/symbols", *sorted(folder.glob("*.obj"))],
                                       text=True, errors="replace")
     if "writeScreenshotJpeg" not in symbols or "WriteTGA" not in symbols:
         return [f"{obj}: missing screenshot writer symbols"]
@@ -52,6 +52,15 @@ def check_renderer_symbols(folder):
     errors = [f"{obj}: retired image export {symbol}" for symbol in sorted(set(retired))]
     if re.search(r"\b_?D3DXCreateMesh(?:FVF)?(?:@\d+)?\b", symbols):
         errors.append(f"{obj}: legacy D3DX mesh creation")
+    # Inspect undefined C entry points across all renderer translation units.
+    allowed = {"D3DXLoadSurfaceFromSurface"}
+    if folder.parent.name != "Direct3d9_ffp":
+        allowed.add("D3DXCompileShader")
+    calls = set(re.findall(r"\bUNDEF\b[^\n]*\|\s+(?:__imp_)?_?(D3DX\w+)", symbols))
+    for call in sorted(calls - allowed):
+        errors.append(f"{folder}: unexpected D3DX9 reference {call}")
+    if calls:
+        print(f"{folder.parent.name} remaining D3DX9 calls: {', '.join(sorted(calls))}")
     return errors
 
 

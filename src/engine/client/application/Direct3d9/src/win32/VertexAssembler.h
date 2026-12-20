@@ -4,7 +4,7 @@
 #include <string>
 
 // D3DAssemble is exported by the system compiler but has no Windows SDK
-// import-library entry. Keep the existing assembler available if it is absent.
+// import-library entry. Resolve it only from the Windows system directory.
 class VertexAssembler
 {
 public:
