@@ -68,6 +68,21 @@ class AuditTest(unittest.TestCase):
             self.assertTrue(audit.check_directx("SwgClient", inputs | {path + "dxguid.lib"}))
         self.assertTrue(audit.check_directx("Direct3d9_vsps", inputs))
 
+    def test_unicows_library(self):
+        self.log.with_name("link.read.1.tlog").write_text(
+            r"C:\legacy\UNICOWS.LIB", encoding="utf-16")
+        with self.assertRaisesRegex(SystemExit, "legacy Unicows library"):
+            self.check()
+
+    def test_unicows_dynamic_load(self):
+        for encoding in ("ascii", "utf-16-le"):
+            with self.subTest(encoding=encoding):
+                self.write_image(0x14C)
+                with self.image.open("ab") as f:
+                    f.write("UniCows.DLL".encode(encoding))
+                with self.assertRaisesRegex(SystemExit, "legacy Unicows DLL"):
+                    self.check()
+
     def test_dxerr_removed(self):
         for ext in ("h", "lib"):
             self.log.write_text("C:/legacy/DxErr9." + ext, encoding="utf-16")

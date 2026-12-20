@@ -1,12 +1,12 @@
 # Win32 baseline and release review
 
 The original Win32 control at 95eb6fec9 used Bink headers and binkw32.dll.
-On feature/win32-directx-sdk, follow the [audio and movie test guide](vs2026-win32-test.md#experimental-win32-game-audio).
+On feature/win32-native-unicode, follow the [audio and movie test guide](vs2026-win32-test.md#experimental-win32-game-audio).
 Review the FFmpeg source, build configuration and static linking requirements
 before redistribution. The historical control remains available separately.
 
 This is a private compile test. The filtered archive still contains copyrighted
-source, vendor headers and two prebuilt libraries. Keep both source and binary
+source, vendor headers and one prebuilt library. Keep both source and binary
 kits private pending review. Filtering does not clear rights.
 
 ## Reproduce the build
@@ -28,10 +28,10 @@ Keep PDBs private and paired with the exact executable for crash analysis.
 * Check headers separately from runtime files. The control uses Bink headers.
   The control game copy supplies binkw32.dll for movies, mss32.dll and Miles plugins
   for audio. No game data or runtime DLLs belong in this source kit.
-* Review the two bundled libraries in package_source.py, Unicows and D3DX9.
+* Review the remaining bundled library in package_source.py, D3DX9.
   The Release Win32 client and renderers use the Windows SDK x86 libraries for
   DirectInput 8, DXGUID, Direct3D 9 and DirectDraw. They still use bundled
-  DirectX headers. DXErr9 is no longer required by this build.
+  DirectX headers. This build no longer requires DXErr9 or Unicows.
 * Inventory bundled headers and source including STLport, Boost and TrackIR.
   Retain license texts and attribution for downloaded PCRE2, libjpeg-turbo, miniaudio, FFmpeg, zlib and libxml2 in any
   approved distribution. The driver pins and verifies archives by SHA-256.

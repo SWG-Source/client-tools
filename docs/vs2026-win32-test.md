@@ -18,7 +18,7 @@ CMake and Ninja under `src/compile/win32/vendor145`. The install prefix is local
 to that checkout. Subsequent builds reuse the cache. The build still uses
 repository-supplied third-party code and libraries.
 
-Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Use a fresh local checkout of feature/win32-directx-sdk or extract the private source kit into a new directory. For the kit, read START-HERE.txt instead of running git rev-parse.
+Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Use a fresh local checkout of feature/win32-native-unicode or extract the private source kit into a new directory. For the kit, read START-HERE.txt instead of running git rev-parse.
 
 ```bat
 cd /d C:\swg-v145
@@ -42,6 +42,19 @@ Expect x86, a successful stream test, build exit code 0, and a PE32 x86 executab
 A full build runs the dependency audit automatically. To repeat it from the same VS2026 prompt, run `python tools\build-vs2026\audit.py`. It checks for x86 binaries, compiler and linker tracking logs for all six deliverables, VS2013 path markers in Release input logs, and legacy runtime names in direct DLL imports. Use a fresh checkout to avoid stale tracking logs. This check cannot cover dynamically loaded components, statically linked vendor internals or every library search path. Keep the separate build test on a machine without VS2013.
 
 For the optional crash formatter check, run `python tools\build-vs2026\build.py --streams-only --check-crash-summary`. Expect both stream and crash summary tests to pass. If Windows blocks the test executable, record the error and any protection alert. Leave protection enabled and report the test as blocked.
+
+## Native Windows Unicode APIs
+
+The v145 Release Win32 executable now links directly to Windows Unicode APIs.
+The legacy projects retain their own build inputs. This change does not
+alter the game's text encoding, fonts or network protocol.
+
+Keep the previous client intact. Omit unicows.dll when making the new test
+copy, or move that file out of the copy before launch. The audit checks the
+linker inputs and both narrow and UTF-16 DLL names in the six game outputs.
+Launch directly, log in and paste a short string such as "Café" into the chat
+box. Compare it to the previous client and clear the box without sending.
+Take a screenshot, exit normally and reconnect. Check that preferences persist.
 
 ## Windows SDK and DirectX 9
 
@@ -128,7 +141,7 @@ In the test copy only, set `disableCutScenes=0` under `[ClientGame]` in
 `user.cfg`. Check several profession videos in character creation with the
 volume up. The startup intro setting is separate.
 
-On feature/win32-directx-sdk the v145 client decodes .bik files with a static
+On feature/win32-native-unicode the v145 client decodes .bik files with a static
 FFmpeg 8.1.4 build. The driver downloads SHA-256 pinned FFmpeg source and
 a GNU Make host tool from MSYS2. Git Bash runs the configure and make steps.
 The generated decoder and game remain x86. Allow several minutes on first

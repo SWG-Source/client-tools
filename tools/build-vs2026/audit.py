@@ -62,6 +62,8 @@ def audit():
             errors.append(f"{log}: legacy PCRE input")
         if re.search(r"(?:^|[\\/])dxerr9\.(?:lib|h)$", text, re.I | re.M):
             errors.append(f"{log}: legacy DXErr9 input")
+        if re.search(r"(?:^|[\\/])unicows\.lib$", text, re.I | re.M):
+            errors.append(f"{log}: legacy Unicows library")
         project = log.parents[2].name
         if project == "swgClientUserInterface" and log.name.lower().startswith("cl.read."):
             ui_inputs.update(text.lower().splitlines())
@@ -90,11 +92,15 @@ def audit():
             image.seek(struct.unpack("<I", image.read(4))[0])
             if image.read(6) != b"PE\0\0\x4c\x01":
                 errors.append(f"{name}: expected a Win32 x86 image")
-        if b"mss32.dll" in binary.read_bytes().lower():
+        data = binary.read_bytes()
+        lower = data.lower()
+        # The compatibility shim resolves this DLL dynamically on older systems.
+        if b"unicows.dll" in lower or "unicows.dll".encode("utf-16-le") in lower:
+            errors.append(f"{name}: legacy Unicows DLL reference")
+        if b"mss32.dll" in lower:
             errors.append(f"{name}: legacy Miles DLL reference")
         if project == "SwgClient":
-            data = binary.read_bytes()
-            if b"binkw32.dll" in data.lower():
+            if b"binkw32.dll" in lower:
                 errors.append(f"{name}: legacy Bink DLL reference")
             if RETIRED_LAUNCHER.search(data):
                 errors.append(f"{name}: old TCG launcher found")
