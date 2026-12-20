@@ -50,6 +50,23 @@ class AuditTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "legacy input"):
             self.check()
 
+    def test_dpvs_library_origin(self):
+        local = str(audit.BUILD / "dpvs/Release/dpvs.lib")
+        for inputs in (set(), {"old/dpvs.lib"}, {local, "vendor/dpvs.lib"}):
+            self.assertIn("local dpvs.lib", audit.check_dpvs(inputs)[0])
+
+    def test_dpvs_import_contract(self):
+        local = str(audit.BUILD / "dpvs/Release/dpvs.lib").upper()
+        imports = "    dpvs.dll\n  4D ?visible@DPVS@@QAEHXZ\n"
+        exports = "  78  4D 00012ABC ?visible@DPVS@@QAEHXZ = (name)\n"
+        self.dump.side_effect = [imports, exports, imports, exports.replace("QAE", "QBE"),
+                                 "", exports, imports, ""]
+        with redirect_stdout(StringIO()):
+            self.assertEqual([], audit.check_dpvs({local}))
+        self.assertIn("missing client import", audit.check_dpvs({local})[0])
+        self.assertIn("No named", audit.check_dpvs({local})[0])
+        self.assertIn("No named", audit.check_dpvs({local})[0])
+
     def test_old_runtime(self):
         self.dump.return_value = "    MSVCR120.dll\n"
         with self.assertRaisesRegex(SystemExit, "legacy dependency"):

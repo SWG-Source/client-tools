@@ -59,6 +59,33 @@ def check_renderer_symbols(folder):
     return errors
 
 
+def check_dpvs(client_inputs):
+    """Check the Release link input and named C++ imports, not object layout."""
+    folder = BUILD / "dpvs/Release"
+    expected = (folder / "dpvs.lib").as_posix().lower()
+    libraries = {line.replace("\\", "/").lower() for line in client_inputs
+                 if re.search(r"(?:^|[\\/])dpvs\.lib$", line, re.I)}
+    if libraries != {expected}:
+        return [f"Expected only the local dpvs.lib at {expected}, found {sorted(libraries)}"]
+
+    client = BUILD / "SwgClient/Release/SwgClient_r.exe"
+    imports = subprocess.check_output(["dumpbin", "/nologo", "/imports:dpvs.dll", client],
+                                      text=True, errors="replace")
+    exports = subprocess.check_output(["dumpbin", "/nologo", "/exports", folder / "dpvs.dll"],
+                                      text=True, errors="replace")
+    # Import rows start with a hexadecimal hint. Export rows add ordinal and RVA.
+    # Compare decorated names verbatim, including calling convention and parameter types.
+    required = set(re.findall(r"^[ \t]*[\da-fA-F]+[ \t]+(\?\S+)", imports, re.M))
+    provided = set(re.findall(r"^[ \t]*\d+[ \t]+[\da-fA-F]+[ \t]+[\da-fA-F]+[ \t]+(\?\S+)", exports, re.M))
+    if not required or not provided:
+        return ["No named dPVS C++ imports or exports parsed"]
+    missing = required - provided
+    if missing:
+        return [f"dpvs.dll missing client import {name}" for name in sorted(missing)]
+    print(f"dpvs.dll: matched {len(required)} client imports against {len(provided)} named C++ exports")
+    return []
+
+
 def audit():
     logs = list(BUILD.glob("*/Release/**/*.read.*.tlog"))
     errors = []
@@ -152,6 +179,8 @@ def audit():
             expected = BUILD / "vendor145/prefix/lib" / name
             if str(expected).lower() not in client_inputs:
                 errors.append(f"Missing modern static link input {expected}")
+    if "dpvs.dll" in OUTPUTS and "SwgClient_r.exe" in OUTPUTS:
+        errors.extend(check_dpvs(client_inputs))
     if errors:
         raise SystemExit("\n".join(errors))
     print("No VS2013 markers in tracked inputs or direct DLL imports")

@@ -1,0 +1,72 @@
+# dPVS decision for the Win32 client
+
+Keep the source-built dPVS DLL in the private Win32 control. For the open-source
+baseline, isolate visibility behind a client-owned interface before choosing a
+replacement. Do not treat the Win32 DLL or the public repository as evidence
+that source or binary redistribution has been cleared.
+
+## Evidence from Release Win32 build e6d37b537
+
+* The solution builds `src/external/3rd/library/dpvs/implementation/msvc8/dpvs.vcxproj`.
+  Its configurations target Win32. The build overrides the old default toolset
+  with v145. All 70 implementation translation units appear in the compiler
+  command log. The Release flags include /MT, DPVS_DLL and DPVS_BUILD_LIBRARY.
+* `implementation/include/dpvsVersion.hpp` identifies 5.11.12. The resulting
+  x86 DLL has linker version 14.50 and imports only KERNEL32.dll directly.
+  The build, staging and backup copies have identical SHA-256 values.
+* SwgClient links the local Release dpvs.lib. All 47 named C++ imports match
+  exports in the DLL. Run `python tools/build-vs2026/audit.py` from a VS2026
+  x86 prompt after building. It checks the import library location and
+  decorated names. It cannot check object layout or callback behavior.
+* `interface/dpvs.hpp` lines 8–17 identify Hybrid Graphics, reserve rights
+  and refer to confidentiality and a signed agreement. No redistribution
+  grant was found in the tracked dPVS directory. Check the project's agreements
+  separately for source, modified binaries and public test distribution.
+  The private source kit includes this code. The six-file update includes
+  dpvs.dll. Renaming the update or marking it experimental changes neither.
+
+## Integration that must survive a replacement
+
+At this revision, 93 client and six shared engine C++ source/header files
+reference the DPVS namespace. The main integration points are under
+`src/engine/client/library/clientGraphics/src/shared`.
+
+* RenderWorld.cpp installs services, hooks objects, cells and portals,
+  and updates transforms and object membership. Its camera query uses
+  frustum and optional occlusion culling with portal depth eight in Release.
+  Disabling occlusion leaves the visibility query and DLL dependency in place.
+* RenderWorldCommander.cpp processes cell reports, portal entry and exit,
+  view changes, regions of influence and visible instances. Preserve callback
+  ordering, object lifetime and appearance-to-camera transforms.
+* RenderWorldServices.cpp supplies memory and locking. Shared Object,
+  Appearance, CellProperty and Portal expose dPVS types. Include detail
+  appearances, skeletal objects, trails and particles in regression tests.
+
+## Architecture risks identified by inspection
+
+No x64 build or source port was attempted. Paths below are relative to
+`src/external/3rd/library/dpvs/implementation` unless stated otherwise.
+
+| Finding | Consequence for a future port |
+| --- | --- |
+| include/dpvsPrivateDefs.hpp lines 93–95, 129–130, 315–318 select x86 and inline assembly from Windows and MSVC macros. | Separate operating system and CPU checks. Verify portable math, rasterization and CPU dispatch before enabling optimized paths. |
+| The same file defines UPTR as unsigned int at line 432 and checks its width against a pointer at line 444. | The assertion would fail under Windows x64. Audit address arithmetic, alignment and pool header offsets in sources/dpvsMemoryPool.cpp together. |
+| sources/dpvsImpObject.cpp lines 69–101 require a 64-byte matrix cache entry containing an owner pointer. include/dpvsScratchpad.hpp lines 59–61 reserve 64 such entries. | Revisit padding and adjoining scratch storage together. Keep the size and overlap checks. |
+| Client RenderWorldServices.cpp lines 41–75 use a naked x86 allocation wrapper and capture the caller in a 32-bit owner field. Shared MemoryManager.h line 58 also declares that field as uint32. | Address caller attribution and allocator pairing on the client side even if the visibility implementation changes. |
+
+## Proposed Win32 sequence
+
+1. Record a baseline using the current DLL. Count visible instances, portals
+   traversed and query time for the same camera route. Record worst frame
+   times through a busy city and combat. Keep the control available.
+2. Introduce a small visibility adapter around the current implementation,
+   starting with camera queries and callbacks. Compare the event sequence
+   and visible object IDs against the control before moving ownership.
+3. If redistribution remains unresolved, develop an independent implementation
+   against client requirements. Start with conservative frustum tests and
+   portal traversal. Add occlusion only after checking correctness. An
+   occlusion-only library cannot supply the other responsibilities above.
+4. Test exterior-to-interior transitions, closing doors, nested rooms,
+   fast travel, vehicles, combat effects, logout and reconnect. Check for
+   missing objects, geometry showing through walls, stale cells and leaks.
+   Compare frame times before selecting a default. Keep x64 work separate.
