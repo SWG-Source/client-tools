@@ -72,6 +72,19 @@ class AuditTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "old TCG launcher"):
                 self.check()
 
+    def test_legacy_bink_sdk(self):
+        self.log.write_text(r"C:\src\external\3rd\library\bink\include\bink.h", encoding="utf-16")
+        with self.assertRaisesRegex(SystemExit, "legacy Bink SDK"):
+            self.check()
+
+    def test_runtime_bink(self):
+        with patch.object(audit, "OUTPUTS", {"app.exe": "SwgClient"}):
+            (audit.BUILD / "app").rename(audit.BUILD / "SwgClient")
+            with (audit.BUILD / "SwgClient/Release/app.exe").open("ab") as f:
+                f.write(b"BinkW32.DLL")
+            with self.assertRaisesRegex(SystemExit, "legacy Bink DLL"):
+                self.check()
+
     def test_retired_link_inputs(self):
         for lib in ("libEverQuestTCG", "libMozilla", "QtCore4", "xul", "lcdui", "lgLcd",
                     "binkw32", "vivoxsdk", "vivoxSharedWrapper_release", "blat", "clientBugReporting",

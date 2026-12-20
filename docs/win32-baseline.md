@@ -1,5 +1,10 @@
 # Win32 baseline and release review
 
+The original Win32 control at 95eb6fec9 used Bink headers and binkw32.dll.
+On feature/win32-video, follow the [movie test guide](vs2026-win32-test.md#cutscenes).
+Review the FFmpeg source, build configuration and static linking requirements
+before redistribution. The historical control remains available separately.
+
 This is a private compile test. The filtered archive still contains copyrighted
 source, vendor headers and ten prebuilt libraries. Keep both source and binary
 kits private pending review. Filtering does not clear rights.
@@ -20,8 +25,8 @@ Keep PDBs private and paired with the exact executable for crash analysis.
 * Establish who can authorize publication of the client, engine, UI, network
   and bundled vendor sources, including dpvs. No root license was identified
   in this baseline. Preserve notices and document grants for each component.
-* Check headers separately from runtime files. Bink headers are used to build.
-  The game copy supplies binkw32.dll for movies, mss32.dll and Miles plugins
+* Check headers separately from runtime files. The control uses Bink headers.
+  The control game copy supplies binkw32.dll for movies, mss32.dll and Miles plugins
   for audio. No game data or runtime DLLs belong in this source kit.
 * Review the ten prebuilt inputs in package_source.py. The executable reads
   DirectInput, DXGUID, Miles, Unicows and PCRE. The renderers also read DXGUID,

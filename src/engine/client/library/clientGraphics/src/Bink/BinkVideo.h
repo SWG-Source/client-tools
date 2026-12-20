@@ -1,3 +1,6 @@
+#ifdef SWG_FFMPEG
+#include "MovieVideo.h"
+#else
 // ======================================================================
 //
 // BinkVideo.h
@@ -305,3 +308,5 @@ private:
 
 #endif
 
+
+#endif

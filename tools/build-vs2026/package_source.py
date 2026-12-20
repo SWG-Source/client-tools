@@ -13,7 +13,7 @@ LIBS = {
     for name in ("dinput8", "dxguid", "d3d9", "d3dx9", "ddraw", "dxerr9")
 } | {"libjpeg/lib/libjpeg.lib", "ms_unicode/unicows.lib",
      "miles/lib/win/mss32.lib", "pcre/4.1/win32/lib/libpcre.a"}
-VENDORS = set("bink boost debughelp directx9 dpvs libjpeg miles pcre stlport453 trackir udplibrary ui videocapture".split())
+VENDORS = set("boost debughelp directx9 dpvs libjpeg miles pcre stlport453 trackir udplibrary ui videocapture".split())
 SOURCE = set(".c .cpp .cc .h .hpp .inl .inc .def .rc .ico .rc2 .asm .ipp .hxx .cxx .tcc".split())
 
 
@@ -55,8 +55,8 @@ def main():
                 kit.writestr("START-HERE.txt", f"""Private Win32 build test from {revision}
 Keep local. Redistribution review is pending. See docs/win32-baseline.md.
 Extract to a new short path such as C:/swg-test and open the VS2026 x86
-Native Tools prompt there. Python 3.12+, C++ CMake tools and Internet required.
-Skip the Git clone and revision commands in docs/vs2026-win32-test.md.
+Native Tools prompt there. Python 3.14+, Git for Windows, C++ CMake tools and Internet required.
+Skip the Git revision command in docs/vs2026-win32-test.md.
 Run python -B tools/build-vs2026/build.py > build.log 2>&1
 Then run echo %ERRORLEVEL% and check build.log for the final audit.
 """)

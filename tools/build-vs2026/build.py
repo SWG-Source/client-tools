@@ -48,6 +48,9 @@ def main():
         import vendor
         vendor.build()
         vendor.test()
+        import ffmpeg_build
+        ffmpeg_build.build()
+        ffmpeg_build.build_player()
         env = os.environ.copy()
         # VC targets replace LIB during evaluation. Supply the local archive to link.exe.
         env["LINK"] = f'/LIBPATH:"{OUT}" ' + env.get("LINK", "")

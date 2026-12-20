@@ -23,6 +23,7 @@
 #include "sharedMath/Transform.h"
 #include "sharedMath/Vector.h"
 
+#ifndef SWG_FFMPEG
 #define USE_BINK_TREE_FILE_IO 1
 #define USE_BINK_MEMORY_FILE 0
 
@@ -30,6 +31,7 @@
 #include "clientGraphics/BinkTreeFileIO.h"
 #endif
 
+#endif
 // ===============================================================================================
 
 namespace BinkVideoNamespace
@@ -46,13 +48,17 @@ namespace BinkVideoNamespace
 
 	// ----------------------------------------------------------------
 
+#ifndef SWG_FFMPEG
 	static void * RADLINK _bink_malloc(U32 numBytes) { return new unsigned char[numBytes]; }
 	static void   RADLINK _bink_free(void *p)        { delete [] (unsigned char *)p;       }
 
 	// ----------------------------------------------------------------
 
+#endif
 	static bool            s_installed;
+#ifndef SWG_FFMPEG
 	static const char     *s_dllName = "binkw32.dll";
+#endif
 	static bool            s_dynamicTextures;
 
 	// ----------------------------------------------------------------
@@ -85,8 +91,10 @@ namespace BinkVideoNamespace
 }
 using namespace BinkVideoNamespace;
 
+#ifndef SWG_FFMPEG
 using namespace Bink;
 
+#endif
 // ===============================================================================================
 
 bool BinkVideoNamespace::install(void *hMilesDigitalDriver)
@@ -97,6 +105,7 @@ bool BinkVideoNamespace::install(void *hMilesDigitalDriver)
 		return false;
 	}
 
+#ifndef SWG_FFMPEG
 	if (!bindBink(s_dllName))
 	{
 		WARNING(true, ("Error binding to Bink video DLL (%s)!\n", s_dllName));
@@ -117,6 +126,9 @@ bool BinkVideoNamespace::install(void *hMilesDigitalDriver)
 		BinkSoundUseMiles(hMilesDigitalDriver);
 	}
 
+#else
+	UNREF(hMilesDigitalDriver);
+#endif
 	Graphics::addDeviceLostCallback(_onDeviceLost);
 	Graphics::addDeviceRestoredCallback(_onDeviceRestored);
 
@@ -147,7 +159,9 @@ void BinkVideoNamespace::remove()
 		s_dynamicTextures = false;
 	}
 
+#ifndef SWG_FFMPEG
 	unbindBink();
+#endif
 	s_installed=false;
 }
 
@@ -269,10 +283,14 @@ void BinkVideoNamespace::TextureBlit::doFrame(BinkVideo *video)
 	if (ldata.getPixelData())
 	{
 		// copy data to texture.
+#ifndef SWG_FFMPEG
 		BINK_COPY_FLAGS pixelFormat=BINKSURFACE32A;
 		uint8 *destPixels = (uint8 *)ldata.getPixelData();
 		//memset(destPixels, 0xff, ldata.getPitch() * ldata.getHeight());
 		video->copyToBuffer(destPixels, ldata.getPitch(), ldata.getHeight(), 0, 0, pixelFormat | BINKCOPYALL);
+#else
+		video->copyPixels(ldata.getPixelData(), ldata.getPitch(), 32);
+#endif
 	}
 	s_dynamicTexture->unlock(ldata);
 	// -----------------------------------------------------------------------
@@ -359,6 +377,18 @@ void BinkVideoNamespace::TextureBlit::draw(BinkVideo *video, int screenX, int sc
 
 // ===============================================================================================
 
+#ifdef SWG_FFMPEG
+namespace BinkVideoNamespace
+{
+    bool stretches() { return s_dynamicTextures; }
+    void drawFrame(BinkVideo *video, bool changed, int x, int y, int width, int height)
+    {
+        if (changed)
+            TextureBlit::doFrame(video);
+        TextureBlit::draw(video, x, y, width, height);
+    }
+}
+#else
 BinkVideo *BinkVideo::newBinkVideo(const char *name)
 {
 	BinkVideo *returnValue=0;
@@ -658,3 +688,5 @@ bool BinkVideo::performBlitting(int screenX, int screenY)
 // ----------------------------------------------------------------------
 
 // ======================================================================
+
+#endif

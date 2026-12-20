@@ -32,6 +32,8 @@ def audit():
             retired = RETIRED_LINK.search(text)
             if retired:
                 errors.append(f"{log}: retired link input {retired.group()}")
+        if re.search(r"[\\/]external[\\/]3rd[\\/]library[\\/]bink[\\/]", text, re.I):
+            errors.append(f"{log}: legacy Bink SDK input")
         match = LEGACY.search(text)
         if match:
             errors.append(f"{log}: possible legacy input {match.group()}")
@@ -49,6 +51,8 @@ def audit():
                 errors.append(f"{name}: expected a Win32 x86 image")
         if project == "SwgClient":
             data = binary.read_bytes()
+            if b"binkw32.dll" in data.lower():
+                errors.append(f"{name}: legacy Bink DLL reference")
             if RETIRED_LAUNCHER.search(data):
                 errors.append(f"{name}: old TCG launcher found")
             if re.search(rb"vivoxsdk\.dll|mail\.station\.sony\.com", data, re.I):
@@ -64,7 +68,8 @@ def audit():
                 errors.append(f"{name}: legacy dependency {dll}")
         print(f"{name}: {', '.join(imports)}")
     if "SwgClient_r.exe" in OUTPUTS:
-        for name in ("libzs.lib", "libxml2s.lib"):
+        for name in ("libzs.lib", "libxml2s.lib", "swgmovie.lib", "avformat.lib",
+                     "avcodec.lib", "swscale.lib", "avutil.lib"):
             expected = BUILD / "vendor145/prefix/lib" / name
             if str(expected).lower() not in client_inputs:
                 errors.append(f"Missing modern static link input {expected}")

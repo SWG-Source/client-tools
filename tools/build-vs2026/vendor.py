@@ -22,7 +22,7 @@ PACKAGES = [
 ]
 
 
-def sources(url, digest):
+def download(url, digest):
     filename = url.rsplit("/", 1)[1]
     archive = CACHE / filename
     if not archive.is_file():
@@ -35,7 +35,12 @@ def sources(url, digest):
             download.replace(archive)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
         raise RuntimeError(f"Checksum mismatch for {archive}")
-    source = CACHE / filename.split(".tar.")[0]
+    return archive
+
+
+def sources(url, digest):
+    archive = download(url, digest)
+    source = CACHE / archive.name.split(".tar.")[0]
     if not source.exists():
         with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
             with tarfile.open(archive) as tar:

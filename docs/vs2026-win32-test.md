@@ -4,7 +4,7 @@ This branch builds the Release game client and its dependencies. The solution st
 
 ## Build on a clean Windows machine
 
-Use a machine without VS2013, its build tools, or copied VS2013 SDK directories. Install Git, Python 3.12 or later and Visual Studio 2026 with Desktop development with C++, the v145 x86/x64 MSVC tools, C++ CMake tools for Windows and a Windows SDK. The initial build used MSVC 14.50.35717 and Windows SDK 10.0.26100.0. Keep the checkout path short and free of spaces.
+Use a machine without VS2013, its build tools, or copied VS2013 SDK directories. Install Git for Windows including Git Bash, Python 3.14 or later and Visual Studio 2026 with Desktop development with C++, the v145 x86/x64 MSVC tools, C++ CMake tools for Windows and a Windows SDK. The initial build used MSVC 14.50.35717 and Windows SDK 10.0.26100.0. Keep the checkout path short and free of spaces.
 
 Leave the laptop clean. Skip every installer in `deps`. Do not copy any build outputs,
 SDKs, DLLs, old Visual C++ redistributables or game installation into the checkout.
@@ -18,10 +18,9 @@ CMake and Ninja under `src/compile/win32/vendor145`. The install prefix is local
 to that checkout. Subsequent builds reuse the cache. The build still uses
 repository-supplied third-party code and libraries.
 
-Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Choose a new checkout location if the example path is occupied.
+Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Use a fresh local checkout of feature/win32-video or extract the private source kit into a new directory. For the kit, read START-HERE.txt instead of running git rev-parse.
 
 ```bat
-git clone --single-branch --branch feature/vs2026-win32 https://github.com/SWG-Source/client-tools.git C:\swg-v145
 cd /d C:\swg-v145
 git rev-parse HEAD
 where cl
@@ -50,10 +49,26 @@ In the test copy only, set `disableCutScenes=0` under `[ClientGame]` in
 `user.cfg`. Check several profession videos in character creation with the
 volume up. The startup intro setting is separate.
 
-Bink is loaded when the first cutscene is requested. The test client still
-needs its original Bink DLL for playback and Miles for game audio. Keep both
-in the game directory and out of the build environment. Verify a cinematic
-plays with sound, skip it, then play it again and return to gameplay.
+On feature/win32-video the v145 client decodes .bik files with a static
+FFmpeg 8.1.4 build. The driver downloads SHA-256 pinned FFmpeg source and
+a GNU Make host tool from MSYS2. Git Bash runs the configure and make steps.
+The generated decoder and game remain x86. Allow several minutes on first
+build. If a configure probe is blocked, keep the logs, leave security settings
+unchanged and stop. The Win32 control at 95eb6fec9 still uses the old DLL.
+
+The new player streams from TreeFile, uses the existing graphics renderer
+and sends PCM to the default Windows waveOut device. Game sound still uses
+Miles. FFmpeg networking and command-line utilities are disabled. Keep this
+build private pending review of source and static linking obligations.
+
+After building, run `python -B tools/build-vs2026/movietest.py C:\SWG-Test`
+against a local game copy. This checks all 13 original uncompressed movies
+in sku0_client.toc for frame decoding, non-silent PCM, duration, reopening,
+muted Windows audio submission, pause/resume and early teardown. It cannot confirm audible output,
+lip sync or the in-game renderer. For the live test, use a separate game
+copy without binkw32.dll. Leave Miles installed in the game copy. Watch
+a profession movie through the end, skip another, replay and return to play.
+Confirm that effects and music resume and check clean exit and reconnect.
 
 ## Voice and reporting checks
 
@@ -108,7 +123,7 @@ Use a separate, complete copy of your working SWG 3.0 installation with your own
 | dpvs\Release | dpvs.dll |
 | DllExport\Release | DllExport.dll |
 
-Start `SwgClient_r.exe` directly from the test directory. The original SOE LaunchPad is outside the Kuat workflow. Keep updaters pointed at the original installation. The game still needs the original assets, Miles and Bink runtime files. Use an authorized account and a connection with access to Kuat.
+Start `SwgClient_r.exe` directly from the test directory. The original SOE LaunchPad is outside the Kuat workflow. Keep updaters pointed at the original installation. The game still needs the original assets and Miles runtime files. Use an authorized account and a connection with access to Kuat.
 
 1. Confirm startup reaches login and remains responsive.
 2. Enter the world, move, open the inventory and chat, and check effects, music and sound.
