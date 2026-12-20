@@ -17,7 +17,7 @@
 #include "sharedFoundation/Os.h"
 #include "clientGraphics/TextureFormatInfo.h"
 
-#include <d3dx9tex.h>
+#include "SurfaceCopy.h"
 #include <map>
 
 // ======================================================================
@@ -546,8 +546,8 @@ void Direct3d9_TextureData::lock(LockData &lockData)
 			source.bottom = lockData.getY() + lockData.getHeight();
 
 			// copy and convert the texture bits
-			hresult = D3DXLoadSurfaceFromSurface(plainSurface, NULL, NULL, surface, NULL, &source, D3DX_FILTER_NONE, 0);
-			FATAL_DX_HR("D3DXLoadSurfaceFromSurface failed %s", hresult);
+			hresult = SurfaceCopy::copy(plainSurface, NULL, surface, &source);
+			FATAL_DX_HR("Surface copy failed %s", hresult);
 
 			// release the d3d surface
 			surface->Release();
@@ -600,8 +600,8 @@ void Direct3d9_TextureData::unlock(LockData &lockData)
 		dest.top    = lockData.getY();
 		dest.right  = lockData.getX() + lockData.getWidth();
 		dest.bottom = lockData.getY() + lockData.getHeight();
-		hresult = D3DXLoadSurfaceFromSurface(surface, NULL, &dest, plainSurface, NULL, NULL, D3DX_FILTER_NONE, 0);
-		FATAL_DX_HR("D3DXLoadSurfaceFromSurface failed %s", hresult);
+		hresult = SurfaceCopy::copy(surface, &dest, plainSurface, NULL);
+		FATAL_DX_HR("Surface copy failed %s", hresult);
 
 		// free the resources
 		surface->Release();
@@ -678,8 +678,8 @@ void  Direct3d9_TextureData::copyFrom(int surfaceLevel, TextureGraphicsData cons
 		FATAL_DX_HR("Direct3d9_TextureData::copyFrom() GetSurfaceLevel dst failed %s", hresult);
 	}
 
-	HRESULT const hresult = D3DXLoadSurfaceFromSurface(surfaceDst, NULL, &rectDst, surfaceSrc, NULL, &rectSrc, D3DX_FILTER_NONE, 0);
-	FATAL_DX_HR("Direct3d9_TextureData::copyFrom() D3DXLoadSurfaceFromSurface failed %s", hresult); 
+	HRESULT const hresult = SurfaceCopy::copy(surfaceDst, &rectDst, surfaceSrc, &rectSrc);
+	FATAL_DX_HR("Direct3d9_TextureData::copyFrom() Surface copy failed %s", hresult);
 
 	surfaceDst->Release();
 	surfaceSrc->Release();

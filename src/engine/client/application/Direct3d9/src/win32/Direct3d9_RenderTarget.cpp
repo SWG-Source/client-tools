@@ -14,7 +14,7 @@
 #include "sharedFoundation/PointerDeleter.h"
 #include "clientGraphics/Texture.h"
 
-#include <d3dx9.h>
+#include "SurfaceCopy.h"
 #include <algorithm>
 #include <map>
 
@@ -314,8 +314,8 @@ bool Direct3d9_RenderTarget::copyRenderTargetToNonRenderTargetTexture()
 			rMoveRect.bottom = ms_copyHeight;
 
 			// copy the system memory surface to the user surface
-			hresult = D3DXLoadSurfaceFromSurface(ms_userSurface, NULL, &rMoveRect, ms_systemMemorySurface, NULL, &rMoveRect, D3DX_FILTER_NONE, 0);
-			FATAL_DX_HR("D3DXLoadSurfaceFromSurface failed %s", hresult);
+			hresult = SurfaceCopy::copy(ms_userSurface, &rMoveRect, ms_systemMemorySurface, &rMoveRect);
+			FATAL_DX_HR("Surface copy failed %s", hresult);
 		}
 	}
 	
