@@ -1,0 +1,118 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+// Independent visibility experiment. Inputs are conservative projected bounds
+// in normalized device coordinates, with positive clip W in front of the eye.
+namespace Visibility
+{
+	struct Rect
+	{
+		float left, bottom, right, top;
+	};
+
+	struct Bounds
+	{
+		Rect rect;
+		float nearestW;
+	};
+
+	struct Portal
+	{
+		size_t target;
+		Bounds opening;
+		bool open;
+	};
+
+	struct Cell
+	{
+		std::vector<Portal> exits;
+		std::vector<Bounds> objects;
+	};
+
+	inline bool uncertain(Bounds const &b, float nearW)
+	{
+		Rect const &r = b.rect;
+		return !std::isfinite(b.nearestW) || b.nearestW <= nearW ||
+			!std::isfinite(r.left) || !std::isfinite(r.bottom) ||
+			!std::isfinite(r.right) || !std::isfinite(r.top) ||
+			r.left >= r.right || r.bottom >= r.top;
+	}
+
+	inline bool intersect(Rect const &a, Rect const &b, Rect &out)
+	{
+		out = {std::max(a.left, b.left), std::max(a.bottom, b.bottom),
+			std::min(a.right, b.right), std::min(a.top, b.top)};
+		return out.left < out.right && out.bottom < out.top;
+	}
+
+	using Candidates = std::vector<std::vector<bool>>;
+
+	// Breadth-first order makes earlier visits at least as useful as later ones.
+	// Skip an opening only if one earlier window covers it completely. Combining
+	// two disjoint windows could hide another route through the gap.
+	struct Visit
+	{
+		size_t cell;
+		Rect window;
+		unsigned depth;
+	};
+
+	inline bool contains(Rect const &a, Rect const &b)
+	{
+		return a.left <= b.left && a.bottom <= b.bottom && a.right >= b.right && a.top >= b.top;
+	}
+
+	// Use the client's eight-portal query limit. A malformed graph or excessive
+	// work invalidates the entire result. The caller must retain its control path.
+	template<class Occluded>
+	bool query(std::vector<Cell> const &cells, size_t cameraCell, float nearW,
+		Occluded hidden, Candidates &result, size_t budget = 4096)
+	{
+		result.clear();
+		if (!budget || cameraCell >= cells.size() || !std::isfinite(nearW) || nearW <= 0)
+			return false;
+		Candidates candidates;
+		for (auto const &cell : cells)
+			candidates.emplace_back(cell.objects.size(), false);
+		std::vector<std::vector<Rect>> windows(cells.size());
+		std::vector<Visit> queue = {{cameraCell, {-1,-1,1,1}, 0}};
+		windows[cameraCell].push_back(queue.front().window);
+		for (size_t head = 0; head < queue.size(); ++head)
+		{
+			Visit const current = queue[head];
+			Cell const &cell = cells[current.cell];
+			for (size_t i = 0; i < cell.objects.size(); ++i)
+			{
+				Bounds const &b = cell.objects[i];
+				Rect clipped;
+				if (uncertain(b, nearW) || (intersect(current.window, b.rect, clipped) &&
+					!hidden(current.cell, clipped, b.nearestW)))
+					candidates[current.cell][i] = true;
+			}
+			if (current.depth == 8)
+				continue;
+			for (Portal const &exit : cell.exits)
+			{
+				if (!exit.open)
+					continue;
+				if (exit.target >= cells.size())
+					return false;
+				Rect next = current.window;
+				if (!uncertain(exit.opening, nearW) && !intersect(current.window, exit.opening.rect, next))
+					continue;
+				auto &seen = windows[exit.target];
+				if (std::any_of(seen.begin(), seen.end(), [&](Rect const &r) { return contains(r, next); }))
+					continue;
+				if (queue.size() >= budget)
+					return false;
+				seen.push_back(next);
+				queue.push_back({exit.target, next, current.depth+1});
+			}
+		}
+		result.swap(candidates);
+		return true;
+	}
+}

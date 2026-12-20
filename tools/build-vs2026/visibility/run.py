@@ -1,0 +1,130 @@
+"""Optional Win32 visibility experiment. No client build, asset export or deployment."""
+import argparse
+from collections import defaultdict
+import os
+from pathlib import Path
+import struct
+import subprocess
+import zlib
+
+HERE = Path(__file__).resolve().parent
+WORK = HERE.parents[2] / "src/compile/win32/visibility-check"
+MOC = WORK / "moc"
+REV = "1fd7974456cffa481a1a534328a1d02523d19ce8"
+
+
+def build():
+    if os.getenv("VSCMD_ARG_TGT_ARCH") != "x86":
+        raise SystemExit("Use a VS2026 x86 developer prompt")
+    WORK.mkdir(parents=True, exist_ok=True)
+    if not MOC.exists():
+        subprocess.run(["git", "clone", "--no-checkout",
+                        "https://github.com/GameTechDev/MaskedOcclusionCulling.git", MOC], check=True)
+        subprocess.run(["git", "checkout", "--detach", REV], cwd=MOC, check=True)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=MOC, text=True).strip()
+    if head != REV or subprocess.check_output(["git", "status", "--porcelain"], cwd=MOC):
+        raise SystemExit(f"Expected an unmodified MOC checkout of {REV} in {MOC}")
+    flags = ["cl", "/nologo", "/MT", "/O2", "/EHsc"]
+    # Keep CPU dispatch in the baseline translation unit. AVX-512 is off by default.
+    sources = [MOC / f"MaskedOcclusionCulling{suffix}.cpp" for suffix in ("", "AVX2", "AVX512")]
+    subprocess.run([*flags, "/c", sources[0]], cwd=WORK, check=True)
+    subprocess.run([*flags, "/c", "/arch:AVX2", *sources[1:]], cwd=WORK, check=True)
+    subprocess.run([*flags, "/W4", "/I", MOC, HERE / "VisibilityTest.cpp",
+                    *(path.with_suffix(".obj").name for path in sources)], cwd=WORK, check=True)
+
+
+def records(game):
+    for index in sorted(game.glob("sku*_client.toc")):
+        with index.open("rb") as toc:
+            tag, ver, tc, nc, _, _, count, ts, ns, _, _, fs = struct.unpack("<4s4s4B6I", toc.read(36))
+            if (tag, ver) != (b" COT", b"1000"):
+                raise ValueError(f"Unsupported TOC {index.name}")
+            trees = toc.read(fs).split(b"\0")
+            table, names = toc.read(ts), toc.read(ns)
+            if tc:
+                table = zlib.decompress(table)
+            if nc:
+                names = zlib.decompress(names)
+        if len(table) != 24 * count:
+            raise ValueError("Invalid TOC row count")
+        for name, row in zip(names.split(b"\0"), struct.iter_unpack("<BBH5I", table)):
+            compression, _, tree, _, _, offset, size, packed = row
+            if not name.endswith(b".pob") or not size:
+                continue
+            path = (game / trees[tree].decode("ascii")).resolve()
+            if path.parent != game or max(size, packed) > 32 * 1024 * 1024:
+                raise ValueError(name)
+            with path.open("rb") as stream:
+                stream.seek(offset)
+                raw = stream.read(packed if compression else size)
+            if compression:
+                decoder = zlib.decompressobj()
+                raw = decoder.decompress(raw, size + 1)
+                if not decoder.eof:
+                    raise ValueError(name)
+            if len(raw) != size:
+                raise ValueError(name)
+            yield name, raw
+
+
+def chunks(raw):
+    pos = 0
+    while pos < len(raw):
+        tag, size = struct.unpack_from(">4sI", raw, pos)
+        end = pos + 8 + size
+        if end > len(raw) or (tag == b"FORM" and size < 4):
+            raise ValueError("Invalid IFF chunk size")
+        if tag == b"FORM":
+            yield raw[pos+8:pos+12], raw[pos+12:end]
+        else:
+            yield tag, raw[pos+8:end]
+        pos = end
+
+
+def graph(name, raw):
+    _, root = next(chunks(dict(chunks(raw))[b"PRTO"]))
+    cells = list(chunks(dict(chunks(root))[b"CELS"]))
+    sides = defaultdict(list)
+    for i, (tag, cell) in enumerate(cells):
+        if tag != b"CELL":
+            raise ValueError((name, tag))
+        for kind, portal in chunks(next(chunks(cell))[1]):
+            if kind != b"PRTL":
+                continue
+            version, side = next(chunks(portal))
+            if version not in (b"0002", b"0003", b"0004", b"0005"):
+                raise ValueError((name, version))
+            # Pair the sides by shared geometry. Passability is independent
+            # of visibility. Only v5 has an explicit disabled flag.
+            v5 = version == b"0005"
+            index = struct.unpack_from("<i", side, 2 if v5 else 1)[0]
+            sides[index].append((i, v5 and bool(side[0])))
+    edges = []
+    for pair in sides.values():
+        if len(pair) != 2:
+            raise ValueError((name, pair))
+        for (a, disabled), (b, _) in (pair, pair[::-1]):
+            if not disabled:
+                edges.append((a, b))
+    return len(cells), edges
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--game", type=Path, help="also check room graphs from an existing client copy")
+    args = parser.parse_args()
+    build()
+    command = [WORK / "VisibilityTest.exe"]
+    rows = []
+    if args.game:
+        command.append("--graphs")
+        for name, raw in records(args.game.resolve()):
+            count, edges = graph(name, raw)
+            rows.append(" ".join(map(str, [count, len(edges), *(i for edge in edges for i in edge)])))
+        if not rows:
+            parser.error("No baseline portal records found")
+    subprocess.run(command, cwd=WORK, input=("\n".join(rows) + "\n").encode("ascii"), check=True)
+
+
+if __name__ == "__main__":
+    main()
