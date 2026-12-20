@@ -131,9 +131,13 @@ Windows SDK DirectXMath. The Win32 reference sums products in pairs on rows
 avoid rounding changes when large translations nearly cancel. The reference
 test in tools/build-vs2026/matrixtest.cpp still requires D3DX9.
 
+ScreenshotBmp.h writes 32-bit BMP screenshots from cropped Direct3D surfaces.
+The optional bmptest.cpp comparison still uses D3DX9 as a reference.
+JPEG and TGA screenshot encoders are independent.
+
 | Remaining D3DX9 use | Location | Compatibility check before replacement |
 | --- | --- | --- |
-| BMP screenshot and texture export | Direct3d9.cpp | Compare crop, pitch, channel order and output format. JPEG uses its own encoder. |
+| Developer texture export | Direct3d9.cpp | Preserve image formats, subrectangles and alpha handling for Graphics::writeImage. |
 | Mesh creation and vertex cache optimization | Direct3d9.cpp | Preserve triangle winding and vertex indices. |
 | Shader compilation and assembly | Direct3d9_VertexShaderData.cpp | Exercise legacy profiles, macros and include handlers. |
 | Surface conversion and copy | Direct3d9_TextureData.cpp and Direct3d9_RenderTarget.cpp | Compare format conversion, subrectangles and render-target readback. |

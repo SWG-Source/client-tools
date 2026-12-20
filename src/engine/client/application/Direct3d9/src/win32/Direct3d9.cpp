@@ -35,6 +35,7 @@
 #include "Direct3d9_VertexShaderData.h"
 #include "PaddedVector.h"
 #include "SetupDll.h"
+#include "ScreenshotBmp.h"
 #include "WriteTGA.h"
 
 #include "clientGraphics/Camera.h"
@@ -2799,16 +2800,15 @@ bool Direct3d9Namespace::screenShot(GlScreenShotFormat format, int quality, cons
 		case GSSF_bmp:
 		{
 			char buffer[Os::MAX_PATH_LENGTH];
-			sprintf(buffer, "%s.bmp", fileName);
-
+			bool const desktop = ms_windowed && !ConfigDirect3d9::getScreenShotBackBuffer();
 			RECT r;
-			r.left   = (clientTopLeft.x - monitorCoordinates.left);
-			r.top    = (clientTopLeft.y - monitorCoordinates.top);
+			r.left   = desktop ? clientTopLeft.x - monitorCoordinates.left : 0;
+			r.top    = desktop ? clientTopLeft.y - monitorCoordinates.top : 0;
 			r.right  = r.left + ms_width;
 			r.bottom = r.top + ms_height;
 
-			hresult = D3DXSaveSurfaceToFile(buffer, D3DXIFF_BMP, surface, NULL, &r);
-			if (FAILED(hresult))
+			if (_snprintf_s(buffer, sizeof(buffer), _TRUNCATE, "%s.bmp", fileName) < 0 ||
+				!ScreenshotBmp::save(buffer, ms_device, surface, r))
 			{
 				Graphics::setLastError("engine", "screenshot_failed_write_problem");
 				surface->Release();
