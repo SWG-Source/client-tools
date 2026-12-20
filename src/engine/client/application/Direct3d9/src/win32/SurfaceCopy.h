@@ -1,6 +1,7 @@
 #pragma once
 
 #include <d3dx9tex.h>
+#include "TextureCompression.h"
 
 namespace SurfaceCopy
 {
@@ -165,15 +166,16 @@ namespace SurfaceCopy
 		LONG rows = to.bottom - to.top;
 		unsigned const db = bytesPerUnit(d.Format);
 		unsigned const sb = bytesPerUnit(s.Format);
+		bool const encode = rgb(s.Format) && canDecode(d.Format);
 		bool const decode = canDecode(s.Format) && d.Format == D3DFMT_A8R8G8B8;
 		bool const toPacked = rgb(s.Format) && packed(d.Format);
 		bool const fromPacked = packed(s.Format) && d.Format == D3DFMT_A8R8G8B8;
 		if (!db || !sb || width != from.right - from.left || rows != from.bottom - from.top ||
-			(d.Format != s.Format && !decode && !toPacked && !fromPacked && !(rgb(d.Format) && rgb(s.Format))))
+			(d.Format != s.Format && !encode && !decode && !toPacked && !fromPacked && !(rgb(d.Format) && rgb(s.Format))))
 			return S_FALSE;
 
 		// Copy only whole compressed blocks. Leave partial blocks and small mips to D3DX.
-		if (s.Format >= D3DFMT_DXT1 && s.Format <= D3DFMT_DXT5)
+		if (encode || (s.Format >= D3DFMT_DXT1 && s.Format <= D3DFMT_DXT5))
 		{
 			if ((to.left | to.top | from.left | from.top | width | rows) & 3)
 				return S_FALSE;
@@ -192,10 +194,15 @@ namespace SurfaceCopy
 
 		for (LONG y = 0; y < rows; ++y)
 		{
-			BYTE const *in = static_cast<BYTE const *>(input.pBits) + y * input.Pitch;
+			BYTE const *in = static_cast<BYTE const *>(input.pBits) + y * (encode ? 4 : 1) * input.Pitch;
 			BYTE *out = static_cast<BYTE *>(output.pBits) + y * (decode ? 4 : 1) * output.Pitch;
 			if (s.Format == d.Format)
 				memcpy(out, in, width * sb);
+			else if (encode)
+			{
+				for (LONG x = 0; x < width; ++x)
+					TextureCompression::encodeBlock(in + x*4*sb, input.Pitch, s.Format, out + x*db, d.Format);
+			}
 			else if (decode)
 			{
 				for (LONG x = 0; x < width; ++x)

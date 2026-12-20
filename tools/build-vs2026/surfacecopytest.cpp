@@ -72,6 +72,79 @@ static void compare(IDirect3DDevice9 *device, D3DFORMAT src, D3DFORMAT dst, int 
 	source->Release();
 }
 
+// Compression is lossy. Compare both encoders through the same legacy decoder,
+// including pixels outside the requested subrectangle and nontrivial pitches.
+static void compareCompression(IDirect3DDevice9 *device, D3DFORMAT src, D3DFORMAT dst)
+{
+	IDirect3DSurface9 *source = makeSurface(device, src, 136, 7);
+	IDirect3DSurface9 *blocks = makeSurface(device, dst, 140, 9);
+	IDirect3DSurface9 *decoded = makeSurface(device, D3DFMT_A8R8G8B8, 128, 0);
+	RECT from = {4, 4, 132, 132};
+	RECT to = {8, 4, 136, 132};
+	int const stride = SurfaceCopy::bytesPerUnit(src);
+	D3DLOCKED_RECT data;
+	CHECK(SUCCEEDED(source->LockRect(&data, &from, 0)));
+	srand(12345);
+	for (int y = 0; y < 128; ++y)
+		for (int x = 0; x < 128; ++x)
+		{
+			BYTE *p = static_cast<BYTE *>(data.pBits) + y*data.Pitch + x*stride;
+			for (int c = 0; c < 3; ++c)
+				p[c] = BYTE(y < 32 ? (x/32)*85 : y < 64 ? x + c*y : y < 96 ? rand() : (x/2+y/2+c)%2*255);
+			if (stride == 4)
+				p[3] = BYTE(y < 8 ? (y < 4 ? 0 : 255) : y < 96 ? x*2 + (y&1) : (x*113+y*47));
+		}
+	CHECK(SUCCEEDED(source->UnlockRect()));
+	RECT partial = {0, 0, 3, 4};
+	CHECK(SurfaceCopy::tryCopy(blocks, &partial, source, &partial) == S_FALSE);
+	double error[2] = {};
+	int maxAlpha[2] = {};
+	for (int pass = 0; pass < 2; ++pass)
+	{
+		if (pass == 0)
+		{
+			CHECK(SurfaceCopy::tryCopy(blocks, &to, source, &from) == S_OK);
+			CHECK(SUCCEEDED(blocks->LockRect(&data, NULL, D3DLOCK_READONLY)));
+			int const bytes = SurfaceCopy::bytesPerUnit(dst);
+			for (int y = 0; y < 35; ++y)
+				for (int x = 0; x < 35*bytes; ++x)
+					if (y < 1 || y >= 33 || x < 2*bytes || x >= 34*bytes)
+						CHECK(static_cast<BYTE *>(data.pBits)[y*data.Pitch+x] == BYTE(9 + 37*x + 19*y));
+			CHECK(SUCCEEDED(blocks->UnlockRect()));
+		}
+		else
+			CHECK(SUCCEEDED(D3DXLoadSurfaceFromSurface(blocks, NULL, &to, source, NULL, &from, D3DX_FILTER_NONE, 0)));
+		CHECK(SUCCEEDED(D3DXLoadSurfaceFromSurface(decoded, NULL, NULL, blocks, NULL, &to, D3DX_FILTER_NONE, 0)));
+		D3DLOCKED_RECT original;
+		CHECK(SUCCEEDED(source->LockRect(&original, &from, D3DLOCK_READONLY)));
+		CHECK(SUCCEEDED(decoded->LockRect(&data, NULL, D3DLOCK_READONLY)));
+		for (int y = 0; y < 128; ++y)
+			for (int x = 0; x < 128; ++x)
+			{
+				BYTE const *p = static_cast<BYTE *>(original.pBits) + y*original.Pitch + x*stride;
+				BYTE const *q = static_cast<BYTE *>(data.pBits) + y*data.Pitch + x*4;
+				int alpha = src == D3DFMT_A8R8G8B8 ? p[3] : 255;
+				if (dst == D3DFMT_DXT1)
+					alpha = alpha < 128 ? 0 : 255;
+				int const delta = abs(alpha-q[3]);
+				if (delta > maxAlpha[pass])
+					maxAlpha[pass] = delta;
+				if (alpha)
+					for (int c = 0; c < 3; ++c)
+						error[pass] += (p[c]-q[c])*(p[c]-q[c]);
+			}
+		CHECK(SUCCEEDED(decoded->UnlockRect()));
+		CHECK(SUCCEEDED(source->UnlockRect()));
+	}
+	printf("RGB %d -> DXT%c squared color error %.0f vs %.0f, peak alpha error %d vs %d\n",
+		src, int(dst)>>24, error[0], error[1], maxAlpha[0], maxAlpha[1]);
+	CHECK(maxAlpha[0] <= (dst == D3DFMT_DXT1 ? 0 : dst == D3DFMT_DXT3 ? 8 : 18));
+	CHECK(error[0] <= error[1]*1.05);
+	decoded->Release();
+	blocks->Release();
+	source->Release();
+}
+
 int main()
 {
 	IDirect3D9 *api = Direct3DCreate9(D3D_SDK_VERSION);
@@ -101,6 +174,10 @@ int main()
 				if (SurfaceCopy::rgb(input))
 					compare(device, input, format, 264);
 	}
+	for (auto src : formats)
+		for (auto dst : formats)
+			if (SurfaceCopy::rgb(src) && SurfaceCopy::canDecode(dst))
+				compareCompression(device, src, dst);
 	// Exercise the baked texture path with a managed destination and no explicit rectangles.
 	IDirect3DSurface9 *source = makeSurface(device, D3DFMT_X8R8G8B8, 16, 17, D3DPOOL_SYSTEMMEM);
 	IDirect3DTexture9 *texture = NULL;
