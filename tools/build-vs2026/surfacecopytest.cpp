@@ -21,21 +21,42 @@ static IDirect3DSurface9 *makeSurface(IDirect3DDevice9 *device, D3DFORMAT format
 	return surface;
 }
 
-static void compare(IDirect3DDevice9 *device, D3DFORMAT src, D3DFORMAT dst)
+static void compare(IDirect3DDevice9 *device, D3DFORMAT src, D3DFORMAT dst, int size = 16)
 {
-	IDirect3DSurface9 *source = makeSurface(device, src, 20, 17);
-	IDirect3DSurface9 *expected = makeSurface(device, dst, 16, 3);
-	IDirect3DSurface9 *actual = makeSurface(device, dst, 16, 3);
-	RECT from = {8, 4, 16, 16};
-	RECT to = {4, 0, 12, 12};
+	IDirect3DSurface9 *source = makeSurface(device, src, size+4, 17);
+	IDirect3DSurface9 *expected = makeSurface(device, dst, size, 3);
+	IDirect3DSurface9 *actual = makeSurface(device, dst, size, 3);
+	if (size > 16)
+	{
+		D3DLOCKED_RECT lock;
+		CHECK(SUCCEEDED(source->LockRect(&lock, NULL, 0)));
+		int const lines = src >= D3DFMT_DXT1 ? (size+4)/4 : size+4;
+		for (int i = 0; i < lines*lock.Pitch; ++i)
+			static_cast<BYTE *>(lock.pBits)[i] = BYTE(rand());
+		// Cover every five-bit midpoint tie in the legacy DXT palette.
+		if (src == D3DFMT_DXT1)
+			for (unsigned a = 0; a < 32; ++a)
+			{
+				WORD const block[4] = {WORD(a), WORD(0x8000 + 31-a), 0xaaaa, 0xaaaa};
+				memcpy(static_cast<BYTE *>(lock.pBits) + lock.Pitch + (a+2)*8, block, sizeof(block));
+			}
+		CHECK(SUCCEEDED(source->UnlockRect()));
+	}
+	RECT from = {8, 4, size, size};
+	RECT to = {4, 0, size-4, size-4};
 	CHECK(SUCCEEDED(D3DXLoadSurfaceFromSurface(expected, NULL, &to, source, NULL, &from, D3DX_FILTER_NONE, 0)));
 	CHECK(SurfaceCopy::tryCopy(actual, &to, source, &from) == S_OK);
 	CHECK(SurfaceCopy::tryCopy(actual, NULL, source, &from) == S_FALSE);
 	CHECK(SurfaceCopy::tryCopy(actual, &to, actual, &to) == S_FALSE);
+	if (SurfaceCopy::canDecode(src))
+	{
+		RECT const partial = {0, 0, 2, 2};
+		CHECK(SurfaceCopy::tryCopy(actual, &partial, source, &partial) == S_FALSE);
+	}
 	D3DLOCKED_RECT a, b;
 	CHECK(SUCCEEDED(expected->LockRect(&a, NULL, D3DLOCK_READONLY)));
 	CHECK(SUCCEEDED(actual->LockRect(&b, NULL, D3DLOCK_READONLY)));
-	int const rows = dst >= D3DFMT_DXT1 ? 4 : 16;
+	int const rows = dst >= D3DFMT_DXT1 ? size/4 : size;
 	CHECK(a.Pitch == b.Pitch);
 	for (int i = 0; i < a.Pitch*rows; ++i)
 		if (static_cast<BYTE *>(a.pBits)[i] != static_cast<BYTE *>(b.pBits)[i])
@@ -71,6 +92,15 @@ int main()
 		for (auto dst : formats)
 			if (src == dst || (SurfaceCopy::rgb(src) && SurfaceCopy::rgb(dst)))
 				compare(device, src, dst);
+	for (auto format : formats)
+	{
+		if (SurfaceCopy::packed(format) || SurfaceCopy::canDecode(format))
+			compare(device, format, D3DFMT_A8R8G8B8, 264);
+		if (SurfaceCopy::packed(format))
+			for (auto input : formats)
+				if (SurfaceCopy::rgb(input))
+					compare(device, input, format, 264);
+	}
 	// Exercise the baked texture path with a managed destination and no explicit rectangles.
 	IDirect3DSurface9 *source = makeSurface(device, D3DFMT_X8R8G8B8, 16, 17, D3DPOOL_SYSTEMMEM);
 	IDirect3DTexture9 *texture = NULL;
@@ -86,8 +116,10 @@ int main()
 				(i%4 == 3 ? 255 : BYTE(17 + 37*i + 19*y)));
 	CHECK(SUCCEEDED(target->UnlockRect()));
 	IDirect3DSurface9 *packed = makeSurface(device, D3DFMT_A4R4G4B4, 16, 3);
-	CHECK(SurfaceCopy::tryCopy(packed, NULL, source, NULL) == S_FALSE);
-	CHECK(SUCCEEDED(SurfaceCopy::copy(packed, NULL, source, NULL)));
+	CHECK(SurfaceCopy::tryCopy(packed, NULL, source, NULL) == S_OK);
+	CHECK(SurfaceCopy::tryCopy(target, NULL, packed, NULL) == S_OK);
+	CHECK(SurfaceCopy::tryCopy(source, NULL, packed, NULL) == S_FALSE);
+	CHECK(SUCCEEDED(SurfaceCopy::copy(source, NULL, packed, NULL)));
 	packed->Release();
 	target->Release();
 	texture->Release();
