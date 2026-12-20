@@ -22,7 +22,6 @@ class  Vector;
 class  VertexBufferVector;
 
 #include <d3d9.h>
-#include <dxerr9.h>
 
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/Tag.h"
 #include "clientGraphics/Texture.def"
@@ -31,12 +30,14 @@ class VectorRgba;
 
 // ======================================================================
 // Fancy FATAL_DX_HR macro with debug string.
-#define FATAL_DX_HR(a,b)       FATAL(FAILED(b), (a, DXGetErrorString9(b)))
+#define FATAL_DX_HR(message,hr) \
+	FATAL(FAILED(hr), (message " (HRESULT 0x%08lX)", Direct3d9::errorName(hr), static_cast<unsigned long>(hr)))
 
 class Direct3d9
 {
 public:
 
+	static char const *         errorName(HRESULT result);
 	static IDirect3D9 *         getDirect3d();
 	static int                  getAdapter();
 	static D3DFORMAT            getAdapterFormat();

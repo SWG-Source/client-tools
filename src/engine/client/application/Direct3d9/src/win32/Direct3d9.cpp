@@ -521,6 +521,57 @@ bool Direct3d9Namespace::verify()
 
 // ----------------------------------------------------------------------
 
+char const *Direct3d9::errorName(HRESULT result)
+{
+	// Keep fatal reporting allocation-free even on device or memory failure.
+	switch (result)
+	{
+#define DX_ERROR_NAME(code) case code: return #code
+		DX_ERROR_NAME(E_FAIL);
+		DX_ERROR_NAME(E_INVALIDARG);
+		DX_ERROR_NAME(E_OUTOFMEMORY);
+		DX_ERROR_NAME(E_NOTIMPL);
+		DX_ERROR_NAME(E_NOINTERFACE);
+		DX_ERROR_NAME(E_POINTER);
+		DX_ERROR_NAME(E_ACCESSDENIED);
+		DX_ERROR_NAME(D3DERR_WRONGTEXTUREFORMAT);
+		DX_ERROR_NAME(D3DERR_UNSUPPORTEDCOLOROPERATION);
+		DX_ERROR_NAME(D3DERR_UNSUPPORTEDCOLORARG);
+		DX_ERROR_NAME(D3DERR_UNSUPPORTEDALPHAOPERATION);
+		DX_ERROR_NAME(D3DERR_UNSUPPORTEDALPHAARG);
+		DX_ERROR_NAME(D3DERR_TOOMANYOPERATIONS);
+		DX_ERROR_NAME(D3DERR_CONFLICTINGTEXTUREFILTER);
+		DX_ERROR_NAME(D3DERR_UNSUPPORTEDFACTORVALUE);
+		DX_ERROR_NAME(D3DERR_CONFLICTINGRENDERSTATE);
+		DX_ERROR_NAME(D3DERR_UNSUPPORTEDTEXTUREFILTER);
+		DX_ERROR_NAME(D3DERR_CONFLICTINGTEXTUREPALETTE);
+		DX_ERROR_NAME(D3DERR_DRIVERINTERNALERROR);
+		DX_ERROR_NAME(D3DERR_NOTFOUND);
+		DX_ERROR_NAME(D3DERR_MOREDATA);
+		DX_ERROR_NAME(D3DERR_DEVICELOST);
+		DX_ERROR_NAME(D3DERR_DEVICENOTRESET);
+		DX_ERROR_NAME(D3DERR_NOTAVAILABLE);
+		DX_ERROR_NAME(D3DERR_OUTOFVIDEOMEMORY);
+		DX_ERROR_NAME(D3DERR_INVALIDDEVICE);
+		DX_ERROR_NAME(D3DERR_INVALIDCALL);
+		DX_ERROR_NAME(D3DERR_DRIVERINVALIDCALL);
+		DX_ERROR_NAME(D3DERR_WASSTILLDRAWING);
+		DX_ERROR_NAME(D3DXERR_CANNOTMODIFYINDEXBUFFER);
+		DX_ERROR_NAME(D3DXERR_INVALIDMESH);
+		DX_ERROR_NAME(D3DXERR_CANNOTATTRSORT);
+		DX_ERROR_NAME(D3DXERR_SKINNINGNOTSUPPORTED);
+		DX_ERROR_NAME(D3DXERR_TOOMANYINFLUENCES);
+		DX_ERROR_NAME(D3DXERR_INVALIDDATA);
+		DX_ERROR_NAME(D3DXERR_LOADEDMESHASNODATA);
+		DX_ERROR_NAME(D3DXERR_DUPLICATENAMEDFRAGMENT);
+		DX_ERROR_NAME(D3DXERR_CANNOTREMOVELASTITEM);
+#undef DX_ERROR_NAME
+		default: return "Unknown DirectX error";
+	}
+}
+
+// ----------------------------------------------------------------------
+
 IDirect3D9 *Direct3d9::getDirect3d()
 {
 	return ms_direct3d;
@@ -2072,7 +2123,7 @@ void Direct3d9Namespace::setBrightnessContrastGamma(float brightness, float cont
 	float oneOverGamma = 1.0f / gamma;
 	for ( ; i < 256; ++i, f += step)
 	{
-		float result = pow(0.5f + contrast * ((f * brightness) - 0.5f), oneOverGamma);
+		float result = static_cast<float>(pow(0.5f + contrast * ((f * brightness) - 0.5f), oneOverGamma));
 		WORD w = static_cast<WORD>(clamp(0, static_cast<int>(result * 65535.0f), 65535));
 		BYTE b = static_cast<BYTE>(clamp(0, static_cast<int>(result * 255.0f), 255));
 		gammaRamp.red[i]   = w;
@@ -2519,9 +2570,7 @@ bool Direct3d9Namespace::present(bool windowed, HWND window, int width, int heig
 
 			for (int i = 0; hresult == D3DERR_DEVICELOST && i < 60; ++i)
 			{
-				char present[16];
-				sprintf(present, "%d", HRESULT_CODE(hresult));
-				DEBUG_REPORT_LOG(true, ("Reset failed, trying repeatedly\n"));
+				DEBUG_REPORT_LOG(true, ("Reset failed (HRESULT 0x%08lX), retrying\n", static_cast<unsigned long>(hresult)));
 
 				Sleep(500);
 				hresult = ms_device->Reset(&ms_presentParameters);

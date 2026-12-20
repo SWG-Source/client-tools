@@ -51,10 +51,10 @@ void Direct3d9_VertexBufferDescriptorMap::remove()
 
 const VertexBufferDescriptor &Direct3d9_VertexBufferDescriptorMap::getDescriptor(const VertexBufferFormat &vertexFormat)
 {
-	DescriptorMap::iterator i = ms_descriptorMap->find(vertexFormat.getFlags());
+	DescriptorMap::iterator entryIt = ms_descriptorMap->find(vertexFormat.getFlags());
 
 	// if one wasn't found, add it
-	if (i == ms_descriptorMap->end())
+	if (entryIt == ms_descriptorMap->end())
 	{
 		VertexBufferDescriptor descriptor;
 
@@ -149,10 +149,10 @@ const VertexBufferDescriptor &Direct3d9_VertexBufferDescriptorMap::getDescriptor
 		DEBUG_FATAL(!result.second, ("insert() said entry was already there, but find() didn't locate it"));
 
 		// and we need the iterator to it to return the descriptor
-		i = result.first;
+		entryIt = result.first;
 	}
 
-	return i->second;
+	return entryIt->second;
 }
 
 // ----------------------------------------------------------------------

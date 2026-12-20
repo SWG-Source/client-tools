@@ -404,9 +404,9 @@ void Direct3d9_LightManager::selectLights()
 			ms_currentLights.ambient = ms_fullAmbient;
 
 			LightList::iterator iEnd = ms_lightList.end();
-			for (LightList::iterator i = ms_lightList.begin(); i != iEnd; ++i)
+			for (LightList::iterator lightIt = ms_lightList.begin(); lightIt != iEnd; ++lightIt)
 			{
-				const Light *light = *i;
+				const Light *light = *lightIt;
 				switch (light->getType())
 				{
 					case Light::T_ambient:

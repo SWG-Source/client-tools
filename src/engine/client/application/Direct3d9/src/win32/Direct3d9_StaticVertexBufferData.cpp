@@ -69,7 +69,7 @@ Direct3d9_StaticVertexBufferData::Direct3d9_StaticVertexBufferData(const StaticV
 	// create the VB
 	IDirect3DDevice9 *device = Direct3d9::getDevice();
 	HRESULT hresult = device->CreateVertexBuffer(m_descriptor.vertexSize * m_vertexBuffer.getNumberOfVertices(), 0, 0, D3DPOOL_MANAGED, &m_d3dVertexBuffer, NULL);
-	FATAL_DX_HR("could not create VB %d", hresult);
+	FATAL_DX_HR("could not create VB %s", hresult);
 
 #ifdef _DEBUG
 	Direct3d9_Metrics::vertexBufferMemoryTotal += m_memorySize;

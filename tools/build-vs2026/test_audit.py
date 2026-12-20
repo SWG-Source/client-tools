@@ -60,12 +60,30 @@ class AuditTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "no DLL imports"):
             self.check()
 
+    def test_directx_sdk(self):
+        sdk = "C:/Windows Kits/10/Lib/10.0.26100.0/um/x86/"
+        inputs = {sdk + "dxguid.lib", sdk + "dinput8.lib"}
+        self.assertEqual(audit.check_directx("SwgClient", inputs), [])
+        for path in ("C:/directx9/lib/", sdk.replace("x86", "x64")):
+            self.assertTrue(audit.check_directx("SwgClient", inputs | {path + "dxguid.lib"}))
+        self.assertTrue(audit.check_directx("Direct3d9_vsps", inputs))
+
+    def test_dxerr_removed(self):
+        for ext in ("h", "lib"):
+            self.log.write_text("C:/legacy/DxErr9." + ext, encoding="utf-16")
+            with self.assertRaisesRegex(SystemExit, "legacy DXErr9"):
+                self.check()
+
     def test_retired_launcher(self):
         with patch.object(audit, "OUTPUTS", {"app.exe": "SwgClient"}):
             (audit.BUILD / "app").rename(audit.BUILD / "SwgClient")
             exe = audit.BUILD / "SwgClient/Release/app.exe"
+            folder = exe.parent / "app.tlog"
             with exe.open("ab") as f:
                 f.write(b"SWGTCG\x00misc_tcg_card\x00")
+            (folder / "link.read.1.tlog").write_text(
+                "\n".join("C:/Lib/10.0.26100.0/um/x86/" + lib for lib in ("dinput8.lib", "dxguid.lib")),
+                encoding="utf-16")
             self.check()
             with exe.open("ab") as f:
                 f.write(b"SWGTCG.dll\x00")
@@ -137,7 +155,9 @@ class AuditTest(unittest.TestCase):
             (folder / "CL.read.1.tlog").write_text(str(prefix / "include/jpeglib.h"), encoding="utf-16")
             with self.assertRaisesRegex(SystemExit, "jpeg-static.lib"):
                 self.check()
-            (folder / "link.read.1.tlog").write_text(str(prefix / "lib/jpeg-static.lib"), encoding="utf-16")
+            libs = ["C:/Lib/10.0.26100.0/um/x86/" + lib for lib in ("d3d9.lib", "ddraw.lib", "dxguid.lib")]
+            libs.append(str(prefix / "lib/jpeg-static.lib"))
+            (folder / "link.read.1.tlog").write_text("\n".join(libs), encoding="utf-16")
             self.check()
 
     def test_x64(self):

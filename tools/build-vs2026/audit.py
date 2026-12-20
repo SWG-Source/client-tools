@@ -21,6 +21,24 @@ RETIRED_LINK = re.compile(
     re.I | re.M)
 
 
+def check_directx(project, inputs):
+    if project == "SwgClient":
+        required = {"dinput8.lib", "dxguid.lib"}
+    elif project.startswith("Direct3d9"):
+        required = {"d3d9.lib", "ddraw.lib", "dxguid.lib"}
+    else:
+        return []
+    errors = []
+    for path in inputs:
+        path = path.lower().replace("\\", "/")
+        name = path.rsplit("/", 1)[-1]
+        if name in {"dinput8.lib", "dxguid.lib", "d3d9.lib", "ddraw.lib"}:
+            if not re.search(r"/lib/10\.[0-9.]+/um/x86/", path):
+                errors.append(f"{project}: expected x86 Windows SDK input, found {path}")
+            required.discard(name)
+    return errors + [f"{project}: missing Windows SDK input {lib}" for lib in sorted(required)]
+
+
 def audit():
     logs = list(BUILD.glob("*/Release/**/*.read.*.tlog"))
     errors = []
@@ -42,6 +60,8 @@ def audit():
             errors.append(f"{log}: legacy JPEG input")
         if re.search(r"[\\/]external[\\/]3rd[\\/]library[\\/]pcre[\\/]|[\\/]libpcre\.a$", text, re.I | re.M):
             errors.append(f"{log}: legacy PCRE input")
+        if re.search(r"(?:^|[\\/])dxerr9\.(?:lib|h)$", text, re.I | re.M):
+            errors.append(f"{log}: legacy DXErr9 input")
         project = log.parents[2].name
         if project == "swgClientUserInterface" and log.name.lower().startswith("cl.read."):
             ui_inputs.update(text.lower().splitlines())
@@ -57,8 +77,8 @@ def audit():
         for step in ("cl", "link"):
             if not any(folder in p.parents and p.name.lower().startswith(step + ".read.") for p in logs):
                 errors.append(f"{name}: missing {step} input log")
-        if project == "swgClientUserInterface" and log.name.lower().startswith("cl.read."):
-            ui_inputs.update(text.lower().splitlines())
+        link_inputs = client_inputs if project == "SwgClient" else renderer_inputs.get((project, "link"), set())
+        errors.extend(check_directx(project, link_inputs))
         if project.startswith("Direct3d9"):
             for step, relative in (("cl", "include/jpeglib.h"), ("link", "lib/jpeg-static.lib")):
                 expected = BUILD / "vendor145/prefix" / relative

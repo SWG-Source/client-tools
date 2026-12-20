@@ -8,10 +8,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[2]
 THIRD = "src/external/3rd/library/"
-LIBS = {
-    "directx9/lib/" + name + ".lib"
-    for name in ("dinput8", "dxguid", "d3d9", "d3dx9", "ddraw", "dxerr9")
-} | {"ms_unicode/unicows.lib"}
+LIBS = {"directx9/lib/d3dx9.lib", "ms_unicode/unicows.lib"}
 VENDORS = set("boost debughelp directx9 dpvs stlport453 trackir udplibrary ui videocapture".split())
 SOURCE = set(".c .cpp .cc .h .hpp .inl .inc .def .rc .ico .rc2 .asm .ipp .hxx .cxx .tcc".split())
 

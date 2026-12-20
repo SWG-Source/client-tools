@@ -117,3 +117,25 @@ retain the laptop build and test results. Publication review remains open.
   DXT5, including transparency and premultiplied alpha. Compare mip levels,
   cubemap faces and uncompressed textures against the working Win32 client.
   Check the surface conversion paths in Direct3d9_TextureData.cpp.
+
+## Win32 DirectX dependency audit
+
+Release Win32 uses Windows SDK import libraries for D3D9, DirectDraw and
+DirectInput 8, plus the SDK DXGUID definitions. The renderer reports named
+DirectX errors with hexadecimal HRESULTs without DXErr9. Keep the historical
+SDK tree for older projects. The modern build still reads its headers.
+
+| Remaining D3DX9 use | Location | Compatibility check before replacement |
+| --- | --- | --- |
+| Matrix products and transpose | Direct3d9.cpp | Compare shader constants in both multiplication orders, including the combined fixed-function and shader build. |
+| BMP screenshot and texture export | Direct3d9.cpp | Compare crop, pitch, channel order and output format. JPEG uses its own encoder. |
+| Mesh creation and vertex cache optimization | Direct3d9.cpp | Preserve triangle winding and vertex indices. |
+| Shader compilation and assembly | Direct3d9_VertexShaderData.cpp | Exercise legacy profiles, macros and include handlers. |
+| Surface conversion and copy | Direct3d9_TextureData.cpp and Direct3d9_RenderTarget.cpp | Compare format conversion, subrectangles and render-target readback. |
+
+Texture.cpp selects the source format, reads DDS faces and mip levels and
+computes block pitch. Native DXT uploads can bypass conversion. A successful
+playtest on a GPU with DXT support therefore leaves the CPU fallback untested.
+Before removing D3DX9, compare golden DXT1–5 blocks with the current converter,
+including DXT1 transparent pixels, DXT2/4 premultiplied alpha, DXT3 explicit
+alpha and both DXT5 alpha interpolation modes. Test small mips and padded rows.
