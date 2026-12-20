@@ -10,6 +10,9 @@
 // ======================================================================
 
 #include "FirstDirect3d9.h"
+#ifdef VSPS
+#include "RendererMatrix.h"
+#endif
 #include "Direct3d9.h"
 
 #include "ConfigDirect3d9.h"
@@ -430,10 +433,10 @@ namespace Direct3d9Namespace
 	bool                                ms_usingVertexShader;
 #endif
 
-	D3DXMATRIX                          ms_cachedObjectToWorldMatrix;
-	D3DXMATRIX                          ms_cachedWorldToCameraMatrix;
-	D3DXMATRIX                          ms_cachedProjectionMatrix;
-	D3DXMATRIX                          ms_cachedWorldToProjectionMatrix;
+	D3DMATRIX                           ms_cachedObjectToWorldMatrix;
+	D3DMATRIX                           ms_cachedWorldToCameraMatrix;
+	D3DMATRIX                           ms_cachedProjectionMatrix;
+	D3DMATRIX                           ms_cachedWorldToProjectionMatrix;
 
 #if DEBUG_LEVEL == DEBUG_LEVEL_DEBUG
 	int                                 ms_drawCall = 0;
@@ -3224,7 +3227,7 @@ void Direct3d9Namespace::setWorldToCameraTransform(const Transform &transform, c
 #ifdef VSPS
 	PaddedVector paddedPosition(cameraPosition);
 	Direct3d9_StateCache::setVertexShaderConstants(VSCR_cameraPosition, &paddedPosition, 1);
-	D3DXMatrixMultiply(&ms_cachedWorldToProjectionMatrix, &ms_cachedProjectionMatrix, &ms_cachedWorldToCameraMatrix);
+	RendererMatrix::multiply(ms_cachedWorldToProjectionMatrix, ms_cachedProjectionMatrix, ms_cachedWorldToCameraMatrix);
 #endif
 
 #ifdef _DEBUG
@@ -3290,9 +3293,9 @@ void Direct3d9Namespace::setProjectionMatrix(const GlMatrix4x4 &projectionMatrix
 #endif
 
 #if defined(FFP) && defined(VSPS)
-	D3DXMatrixMultiply(&ms_cachedWorldToProjectionMatrix, &ms_cachedWorldToCameraMatrix, &ms_cachedProjectionMatrix);
+	RendererMatrix::multiply(ms_cachedWorldToProjectionMatrix, ms_cachedWorldToCameraMatrix, ms_cachedProjectionMatrix);
 #elif defined(VSPS)
-	D3DXMatrixMultiply(&ms_cachedWorldToProjectionMatrix, &ms_cachedProjectionMatrix, &ms_cachedWorldToCameraMatrix);
+	RendererMatrix::multiply(ms_cachedWorldToProjectionMatrix, ms_cachedProjectionMatrix, ms_cachedWorldToCameraMatrix);
 #endif
 
 #ifdef _DEBUG
@@ -3961,16 +3964,13 @@ inline bool Direct3d9::drawPrimitive()
 
 		if (ms_transformDirty)
 		{
-			D3DXMATRIX matrices[2];
-
+			D3DMATRIX matrices[2];
 #ifdef FFP
-			D3DXMatrixMultiplyTranspose(matrices+0, &ms_cachedObjectToWorldMatrix, &ms_cachedWorldToProjectionMatrix);
-			D3DXMatrixTranspose(matrices+1, &ms_cachedObjectToWorldMatrix);
+			bool const fixedFunctionLayout = true;
 #else
-			D3DXMatrixMultiply(matrices+0, &ms_cachedWorldToProjectionMatrix, &ms_cachedObjectToWorldMatrix);
-			matrices[1] = ms_cachedObjectToWorldMatrix;
+			bool const fixedFunctionLayout = false;
 #endif
-
+			RendererMatrix::shaderConstants(matrices, ms_cachedObjectToWorldMatrix, ms_cachedWorldToProjectionMatrix, fixedFunctionLayout);
 			Direct3d9_StateCache::setVertexShaderConstants(VSCR_objectWorldCameraProjectionMatrix, matrices, 8);
 			ms_transformDirty = false;
 		}

@@ -18,7 +18,7 @@ CMake and Ninja under `src/compile/win32/vendor145`. The install prefix is local
 to that checkout. Subsequent builds reuse the cache. The build still uses
 repository-supplied third-party code and libraries.
 
-Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Use a fresh local checkout of feature/win32-native-unicode or extract the private source kit into a new directory. For the kit, read START-HERE.txt instead of running git rev-parse.
+Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Use a fresh local checkout of feature/win32-renderer-math or extract the private source kit into a new directory. For the kit, read START-HERE.txt instead of running git rev-parse.
 
 ```bat
 cd /d C:\swg-v145
@@ -42,6 +42,28 @@ Expect x86, a successful stream test, build exit code 0, and a PE32 x86 executab
 A full build runs the dependency audit automatically. To repeat it from the same VS2026 prompt, run `python tools\build-vs2026\audit.py`. It checks for x86 binaries, compiler and linker tracking logs for all six deliverables, VS2013 path markers in Release input logs, and legacy runtime names in direct DLL imports. Use a fresh checkout to avoid stale tracking logs. This check cannot cover dynamically loaded components, statically linked vendor internals or every library search path. Keep the separate build test on a machine without VS2013.
 
 For the optional crash formatter check, run `python tools\build-vs2026\build.py --streams-only --check-crash-summary`. Expect both stream and crash summary tests to pass. If Windows blocks the test executable, record the error and any protection alert. Leave protection enabled and report the test as blocked.
+
+## Renderer matrix checks
+
+The two shader-capable renderers now use DirectXMath from the Windows SDK.
+The fixed-function path still uses D3DMATRIX and SetTransform. D3DX9 remains
+in the kit for shader compilation, mesh optimization, surface conversion,
+image export and the reference calculations in the matrix test.
+
+The dependency tests include a comparison against the Win32 D3DX9 library.
+To repeat it separately from a VS2026 x86 native tools prompt in the repo root, run
+
+```cmd
+cd tools\build-vs2026
+python -c "import vendor; vendor.test_matrix()"
+```
+
+The test compares both shader layouts across 16,384 cases. It checks the
+world-to-projection product and all eight shader registers without a tolerance.
+For playtesting, orbit the camera around a stationary character, zoom in and
+out, then ride past buildings and turn sharply. Watch for jitter, missing
+geometry, displaced equipment and objects moving with the camera. Compare
+the same location with the previous native Unicode client.
 
 ## Native Windows Unicode APIs
 
@@ -141,7 +163,7 @@ In the test copy only, set `disableCutScenes=0` under `[ClientGame]` in
 `user.cfg`. Check several profession videos in character creation with the
 volume up. The startup intro setting is separate.
 
-On feature/win32-native-unicode the v145 client decodes .bik files with a static
+On feature/win32-renderer-math the v145 client decodes .bik files with a static
 FFmpeg 8.1.4 build. The driver downloads SHA-256 pinned FFmpeg source and
 a GNU Make host tool from MSYS2. Git Bash runs the configure and make steps.
 The generated decoder and game remain x86. Allow several minutes on first

@@ -125,9 +125,14 @@ DirectInput 8, plus the SDK DXGUID definitions. The renderer reports named
 DirectX errors with hexadecimal HRESULTs without DXErr9. Keep the historical
 SDK tree for older projects. The modern build still reads its headers.
 
+RendererMatrix.h now handles matrix multiplication and transposition with
+Windows SDK DirectXMath. The Win32 reference sums products in pairs on rows
+0 and 3 and sequentially on rows 1 and 2. Keep that evaluation order to
+avoid rounding changes when large translations nearly cancel. The reference
+test in tools/build-vs2026/matrixtest.cpp still requires D3DX9.
+
 | Remaining D3DX9 use | Location | Compatibility check before replacement |
 | --- | --- | --- |
-| Matrix products and transpose | Direct3d9.cpp | Compare shader constants in both multiplication orders, including the combined fixed-function and shader build. |
 | BMP screenshot and texture export | Direct3d9.cpp | Compare crop, pitch, channel order and output format. JPEG uses its own encoder. |
 | Mesh creation and vertex cache optimization | Direct3d9.cpp | Preserve triangle winding and vertex indices. |
 | Shader compilation and assembly | Direct3d9_VertexShaderData.cpp | Exercise legacy profiles, macros and include handlers. |

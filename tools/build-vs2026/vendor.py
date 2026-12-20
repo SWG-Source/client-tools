@@ -100,7 +100,19 @@ def test_regex():
         subprocess.run([Path(tmp) / "regextest.exe"], cwd=tmp, check=True)
 
 
+def test_matrix():
+    renderer = ROOT / "src/engine/client/application/Direct3d9/src/win32"
+    dx = ROOT / "src/external/3rd/library/directx9"
+    CACHE.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["cl", "/nologo", "/O2", "/MT", "/EHsc", "/fp:precise",
+                    "/I" + str(renderer), "/I" + str(dx / "include"),
+                    Path(__file__).with_name("matrixtest.cpp").resolve(),
+                    "/link", dx / "lib/d3dx9.lib", "advapi32.lib"], cwd=CACHE, check=True)
+    subprocess.run([CACHE / "matrixtest.exe"], cwd=CACHE, check=True)
+
+
 def test():
+    test_matrix()
     test_regex()
     test_jpeg()
     with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
