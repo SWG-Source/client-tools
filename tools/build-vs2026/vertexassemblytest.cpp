@@ -67,8 +67,25 @@ int main()
 	CHECK(FAILED(assembler.assemble(bad, sizeof(bad) - 1, NULL, &includes, &code, &errors)));
 	CHECK(!code && errors && errors->GetBufferSize());
 	errors->Release();
+	std::string declaration = "float2 uv : TEXCOORD7 : register(v14);";
+	VertexAssembler::stripInputSlots(declaration);
+	CHECK(declaration == "float2 uv : TEXCOORD7 ;");
+	std::string constant = "float4 offset : register(c9);";
+	VertexAssembler::stripInputSlots(constant);
+	CHECK(constant == "float4 offset : register(c9);");
+	char const hlsl[] =
+		"float4 point : register(c9);"
+		"struct Input { float4 pos : POSITION0 : register (v0); DECLARE_textureCoordinateSets };"
+		"float4 main(Input i) : POSITION { return i.pos + point * i.uv.x; }";
+	D3D_SHADER_MACRO macros[] = {{"point", "swgPoint"},
+		{"DECLARE_textureCoordinateSets", declaration.c_str()}, {NULL, NULL}};
+	CHECK(SUCCEEDED(assembler.compile20(hlsl, sizeof(hlsl)-1, macros, NULL, &code, NULL)));
+	CHECK(code && *static_cast<DWORD const *>(code->GetBufferPointer()) == D3DVS_VERSION(2,0));
+	code->Release();
+	code = NULL;
 	assembler.remove();
+	CHECK(assembler.compile20(hlsl, sizeof(hlsl)-1, macros, NULL, &code, NULL) == E_NOTIMPL);
 	CHECK(!assembler.available());
 	CHECK(assembler.assemble(source, sizeof(source) - 1, NULL, &includes, &code, NULL) == E_NOTIMPL);
-	puts("Win32 vertex assembly, remapping, includes and error checks passed");
+	puts("Win32 vertex assembly, HLSL, remapping, includes and error checks passed");
 }

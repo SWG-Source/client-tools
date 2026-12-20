@@ -58,9 +58,29 @@ namespace Direct3d9_VertexShaderDataNamespace
 		virtual HRESULT STDMETHODCALLTYPE Open(D3DXINCLUDE_TYPE IncludeType, LPCSTR pFileName, LPCVOID pParentData, LPCVOID *ppData, UINT *pBytes);
 		virtual HRESULT STDMETHODCALLTYPE Open(D3D_INCLUDE_TYPE type, LPCSTR name, LPCVOID parent, LPCVOID *data, UINT *bytes)
 		{
-			return Open(static_cast<D3DXINCLUDE_TYPE>(type), name, parent, data, bytes);
+			HRESULT const result = Open(static_cast<D3DXINCLUDE_TYPE>(type), name, parent, data, bytes);
+			if (SUCCEEDED(result) && modernHlsl &&
+				!strcmp(!strncmp(name, "../../", 6) ? name+6 : name, "vertex_program/include/vertex_shader_constants.inc"))
+			{
+				// This old literal-pool hint conflicts with modern register allocation.
+				// Copy before editing so the TreeFile cache and fallback stay intact.
+				if (constants.empty())
+				{
+					constants.assign(static_cast<char const *>(*data), *bytes);
+					char const hint[] = "#pragma def(vs, c95, 0.0, 0.5f, 1.0f, 1.4426950408889634f)";
+					size_t const pos = constants.find(hint);
+					if (pos != std::string::npos)
+						constants.erase(pos, sizeof(hint)-1);
+				}
+				Close(*data);
+				*data = constants.c_str();
+				*bytes = static_cast<UINT>(constants.size());
+			}
+			return result;
 		}
 		virtual HRESULT STDMETHODCALLTYPE Close(LPCVOID pData);
+		bool modernHlsl = false;
+		std::string constants;
 	};
 
 	typedef std::vector<D3DXMACRO>  Defines;
@@ -154,6 +174,8 @@ HRESULT Direct3d9_VertexShaderDataNamespace::IncludeHandler::Open(D3DXINCLUDE_TY
 
 HRESULT Direct3d9_VertexShaderDataNamespace::IncludeHandler::Close(LPCVOID data)
 {
+	if (modernHlsl && data == constants.c_str())
+		return S_OK;
 	// this is a hack to unload include files for the viewer so that it can be used for interactive shader editing
 	if (!Direct3d9::engineOwnsWindow())
 		delete [] (const_cast<byte *>(reinterpret_cast<byte const *>(data)));
@@ -352,7 +374,7 @@ Direct3d9_VertexShaderData::~Direct3d9_VertexShaderData()
 IDirect3DVertexShader9 * Direct3d9_VertexShaderData::createVertexShader(uint32 textureCoordinateSetKey) const
 {
 	ID3DXBuffer *compiledShader = NULL;
-	ID3DBlob *assembledShader = NULL;
+	ID3DBlob *systemShader = NULL;
 
 	ms_defines.clear();
 	char const * target = NULL;
@@ -438,6 +460,43 @@ IDirect3DVertexShader9 * Direct3d9_VertexShaderData::createVertexShader(uint32 t
 		}
 
 		IncludeHandler includeHandler;
+		if (!strcmp(target, "vs_2_0") && ms_defines.size() <= numberOfTextureCoordinateSets + 2)
+		{
+			// "point" became an HLSL keyword. Remap the old light field for this call only.
+			D3D_SHADER_MACRO macros[numberOfTextureCoordinateSets + 3] = {{"point", "swgPoint"}};
+			std::string declaration;
+			for (size_t i = 0; i+1 < ms_defines.size(); ++i)
+			{
+				macros[i+1].Name = ms_defines[i].Name;
+				macros[i+1].Definition = ms_defines[i].Definition;
+				if (!strcmp(ms_defines[i].Name, "DECLARE_textureCoordinateSets"))
+				{
+					declaration = ms_defines[i].Definition;
+					VertexAssembler::stripInputSlots(declaration);
+					macros[i+1].Definition = declaration.c_str();
+				}
+			}
+			includeHandler.modernHlsl = true;
+			ID3DBlob *errors = NULL;
+			HRESULT const result = ms_assembler.compile20(m_compileText, m_compileTextLength,
+				macros, &includeHandler, &systemShader, &errors);
+			_clearfp();
+			includeHandler.modernHlsl = false;
+			if (errors)
+				errors->Release();
+			if (systemShader)
+			{
+				IDirect3DVertexShader9 *shader = NULL;
+				HRESULT const created = SUCCEEDED(result) ? Direct3d9::getDevice()->CreateVertexShader(
+					static_cast<DWORD const *>(systemShader->GetBufferPointer()), &shader) : result;
+				systemShader->Release();
+				systemShader = NULL;
+				if (SUCCEEDED(created))
+					return shader;
+			}
+			DEBUG_REPORT_LOG_PRINT(true, ("Using legacy HLSL for %s\n", m_vertexShader->m_fileName.getString()));
+		}
+
 		ID3DXBuffer *error = NULL;
 		HRESULT result = D3DXCompileShader(m_compileText, m_compileTextLength, &(ms_defines.front()), &includeHandler, "main", target, 0, &compiledShader, &error, NULL);
 
@@ -538,22 +597,22 @@ IDirect3DVertexShader9 * Direct3d9_VertexShaderData::createVertexShader(uint32 t
 				macros[i].Definition = ms_defines[i].Definition;
 			}
 			HRESULT const result = ms_assembler.assemble(m_compileText, m_compileTextLength,
-				macros, &includeHandler, &assembledShader, &errors);
+				macros, &includeHandler, &systemShader, &errors);
 			_clearfp();
 			if (FAILED(result))
 			{
 				DEBUG_REPORT_LOG_PRINT(true, ("System assembler rejected %s: %s\n", m_vertexShader->m_fileName.getString(),
 					errors ? static_cast<char const *>(errors->GetBufferPointer()) : "no diagnostic"));
-				if (assembledShader)
-					assembledShader->Release();
-				assembledShader = NULL;
+				if (systemShader)
+					systemShader->Release();
+				systemShader = NULL;
 			}
 		}
 		if (errors)
 			errors->Release();
 
 		// Preserve compatibility with older systems and custom shader packs.
-		if (!assembledShader)
+		if (!systemShader)
 		{
 			ID3DXBuffer *error = NULL;
 			HRESULT const result = D3DXAssembleShader(m_compileText, m_compileTextLength,
@@ -566,11 +625,11 @@ IDirect3DVertexShader9 * Direct3d9_VertexShaderData::createVertexShader(uint32 t
 		}
 	}
 
-	void const *tokens = assembledShader ? assembledShader->GetBufferPointer() : compiledShader->GetBufferPointer();
+	void const *tokens = systemShader ? systemShader->GetBufferPointer() : compiledShader->GetBufferPointer();
 	IDirect3DVertexShader9 *vertexShader = NULL;
 	HRESULT const hresult = Direct3d9::getDevice()->CreateVertexShader(static_cast<DWORD const *>(tokens), &vertexShader);
-	if (assembledShader)
-		assembledShader->Release();
+	if (systemShader)
+		systemShader->Release();
 	else
 		compiledShader->Release();
 	FATAL_DX_HR("CreateVertexShader failed %s", hresult);
