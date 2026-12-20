@@ -2286,11 +2286,11 @@ void Graphics::drawSphere(const Vector &center, const float radius, const int ri
 
 				for (int j = 0; j < segments; ++j, ++vbi, angle += segmentStep)
 				{
-					vbi.setPosition(center + transform.rotateTranslate_l2p(Vector(radius * cos(angle), 0, radius * sin(angle))));
+					vbi.setPosition(center + transform.rotateTranslate_l2p(Vector(static_cast<float>(radius * cos(angle)), 0, static_cast<float>(radius * sin(angle)))));
 					vbi.setColor0(color);
 				}
 
-				vbi.setPosition(center + transform.rotateTranslate_l2p(Vector(radius * cos(0.0f), 0, radius * sin(0.0f))));
+				vbi.setPosition(center + transform.rotateTranslate_l2p(Vector(radius, 0, 0)));
 				vbi.setColor0(color);
 			}
 
@@ -2317,11 +2317,11 @@ void Graphics::drawSphere(const Vector &center, const float radius, const int ri
 
 				for (int j = 0; j < segments; ++j, ++vbi, angle += segmentStep)
 				{
-					vbi.setPosition(center + transform.rotateTranslate_l2p(Vector(radius * cos(angle), 0, radius * sin(angle))));
+					vbi.setPosition(center + transform.rotateTranslate_l2p(Vector(static_cast<float>(radius * cos(angle)), 0, static_cast<float>(radius * sin(angle)))));
 					vbi.setColor0(color);
 				}
 
-				vbi.setPosition(center + transform.rotateTranslate_l2p(Vector(radius * cos(0.0f), 0, radius * sin(0.0f))));
+				vbi.setPosition(center + transform.rotateTranslate_l2p(Vector(radius, 0, 0)));
 				vbi.setColor0(color);
 			}
 
@@ -2355,9 +2355,9 @@ void Graphics::drawSphere2(const Vector &center, const float radius, const int t
 			{
 				float phi = (PI / float(tessPhi)) * float(i);
 
-				float x = radius * sin(phi) * cos(theta);
-				float y = radius * cos(phi);
-				float z = radius * sin(phi) * sin(theta);
+				float x = static_cast<float>(radius * sin(phi) * cos(theta));
+				float y = static_cast<float>(radius * cos(phi));
+				float z = static_cast<float>(radius * sin(phi) * sin(theta));
 
 				vbi.setPosition(center + Vector(x,y,z));
 				vbi.setColor0(color);
@@ -2385,9 +2385,9 @@ void Graphics::drawSphere2(const Vector &center, const float radius, const int t
 			{
 				float theta = (PI_TIMES_2 / float(tessTheta)) * float(i);
 
-				float x = radius * sin(phi) * cos(theta);
-				float y = radius * cos(phi);
-				float z = radius * sin(phi) * sin(theta);
+				float x = static_cast<float>(radius * sin(phi) * cos(theta));
+				float y = static_cast<float>(radius * cos(phi));
+				float z = static_cast<float>(radius * sin(phi) * sin(theta));
 
 				vbi.setPosition(center + Vector(x,y,z));
 				vbi.setColor0(color);
@@ -2417,9 +2417,9 @@ void Graphics::drawXZCircle(const Vector &center, const float radius, const int 
 	{
 		float theta = (PI_TIMES_2 / float(tessTheta)) * float(i);
 
-		float x = radius * cos(theta);
+		float x = static_cast<float>(radius * cos(theta));
 		float y = 0;
-		float z = radius * sin(theta);
+		float z = static_cast<float>(radius * sin(theta));
 
 		vbi.setPosition(center + Vector(x,y,z));
 		vbi.setColor0(color);
@@ -2507,23 +2507,23 @@ void Graphics::drawCylinder(const Vector &base, const float radius, const float 
 	// Vertical lines for cylinder
 
 	vertexBuffer.lock( nSpokes * 2 );
-	VertexBufferWriteIterator vbi = vertexBuffer.begin();
+	VertexBufferWriteIterator verticalIt = vertexBuffer.begin();
 
 	for (int i = 0; i < nSpokes; i++)
 	{
 		float angle = (PI_TIMES_2 / float(nSpokes)) * float(i);
 
-		float x = radius * cos(angle);
+		float x = static_cast<float>(radius * cos(angle));
 		float y = height;
-		float z = radius * sin(angle);
+		float z = static_cast<float>(radius * sin(angle));
 
-		vbi.setPosition(base + Vector(x,0,z));
-		vbi.setColor0(color);
-		++vbi;
+		verticalIt.setPosition(base + Vector(x,0,z));
+		verticalIt.setColor0(color);
+		++verticalIt;
 
-		vbi.setPosition(base + Vector(x,y,z));
-		vbi.setColor0(color);
-		++vbi;
+		verticalIt.setPosition(base + Vector(x,y,z));
+		verticalIt.setColor0(color);
+		++verticalIt;
 
 	}
 
@@ -2543,9 +2543,9 @@ void Graphics::drawCylinder(const Vector &base, const float radius, const float 
 		{
 			float angle = (PI_TIMES_2 / float(tessTheta)) * float(i);
 
-			float x = radius * cos(angle);
+			float x = static_cast<float>(radius * cos(angle));
 			float y = (height / float(tessZ)) * float(j);
-			float z = radius * sin(angle);
+			float z = static_cast<float>(radius * sin(angle));
 
 			vbi.setPosition(base + Vector(x,y,z));
 			vbi.setColor0(color);
@@ -2571,8 +2571,8 @@ void Graphics::drawCylinder(const Vector &base, const float radius, const float 
 		{
 			float angle = (PI_TIMES_2 / float(nSpokes)) * float(i);
 
-			float x = radius * cos(angle);
-			float z = radius * sin(angle);
+			float x = static_cast<float>(radius * cos(angle));
+			float z = static_cast<float>(radius * sin(angle));
 
 			vbi.setPosition(base + Vector(0,0,0));
 			vbi.setColor0(color);
@@ -2614,8 +2614,8 @@ void Graphics::drawCylinder(const Vector &base, const float radius, const float 
 				{
 					float angle = (PI_TIMES_2 / float(tessTheta)) * float(i);
 
-					float x = rho * cos(angle);
-					float z = rho * sin(angle);
+					float x = static_cast<float>(rho * cos(angle));
+					float z = static_cast<float>(rho * sin(angle));
 
 					vbi.setPosition(base + Vector(x,y,z));
 					vbi.setColor0(color);
