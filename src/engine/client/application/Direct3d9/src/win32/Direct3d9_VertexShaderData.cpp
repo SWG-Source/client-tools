@@ -27,6 +27,7 @@
 #include <vector>
 #include <d3dx9.h>
 #include <d3dx9shader.h>
+#include "VertexAssembler.h"
 
 // ======================================================================
 
@@ -51,10 +52,14 @@ namespace Direct3d9_VertexShaderDataNamespace
 		Include & operator =(Include const &);
 	};
 
-	class IncludeHandler : public ID3DXInclude
+	class IncludeHandler : public ID3DXInclude, public ID3DInclude
 	{
 	public:
 		virtual HRESULT STDMETHODCALLTYPE Open(D3DXINCLUDE_TYPE IncludeType, LPCSTR pFileName, LPCVOID pParentData, LPCVOID *ppData, UINT *pBytes);
+		virtual HRESULT STDMETHODCALLTYPE Open(D3D_INCLUDE_TYPE type, LPCSTR name, LPCVOID parent, LPCVOID *data, UINT *bytes)
+		{
+			return Open(static_cast<D3DXINCLUDE_TYPE>(type), name, parent, data, bytes);
+		}
 		virtual HRESULT STDMETHODCALLTYPE Close(LPCVOID pData);
 	};
 
@@ -67,6 +72,7 @@ namespace Direct3d9_VertexShaderDataNamespace
 	const Tag TAG_DOT3 = TAG(D,O,T,3);
 
 	// these exist to avoid disk access and memory allocations creating shaders
+	VertexAssembler ms_assembler;
 	Defines        ms_defines;
 	char           ms_scratchBuffer[2 * 1024];
 	IncludeCache * ms_includeCache;
@@ -207,6 +213,7 @@ void Direct3d9_VertexShaderDataNamespace::skipRestOfTheLine(const char *& s)
 
 void Direct3d9_VertexShaderData::install()
 {
+	ms_assembler.install();
 	ms_defines.reserve(32);
 	ms_includeCache = new IncludeCache;
 }
@@ -215,6 +222,7 @@ void Direct3d9_VertexShaderData::install()
 
 void Direct3d9_VertexShaderData::remove()
 {
+	ms_assembler.remove();
 	if (ms_includeCache)
 	{
 		while (!ms_includeCache->empty())
@@ -344,6 +352,7 @@ Direct3d9_VertexShaderData::~Direct3d9_VertexShaderData()
 IDirect3DVertexShader9 * Direct3d9_VertexShaderData::createVertexShader(uint32 textureCoordinateSetKey) const
 {
 	ID3DXBuffer *compiledShader = NULL;
+	ID3DBlob *assembledShader = NULL;
 
 	ms_defines.clear();
 	char const * target = NULL;
@@ -518,16 +527,54 @@ IDirect3DVertexShader9 * Direct3d9_VertexShaderData::createVertexShader(uint32 t
 		}
 
 		IncludeHandler includeHandler;
-		HRESULT result = D3DXAssembleShader(m_compileText, m_compileTextLength, &(ms_defines.front()), &includeHandler, 0, &compiledShader, NULL);
-		FATAL(FAILED(result), ("Could not compile shader %s %d", m_vertexShader->m_fileName.getString(), HRESULT_CODE(result)));
+		// Up to eight texture inputs, maxTextureCoordinate, TARGET and a terminator.
+		D3D_SHADER_MACRO macros[numberOfTextureCoordinateSets + 3];
+		ID3DBlob *errors = NULL;
+		if (ms_assembler.available() && ms_defines.size() <= sizeof(macros) / sizeof(macros[0]))
+		{
+			for (size_t i = 0; i < ms_defines.size(); ++i)
+			{
+				macros[i].Name = ms_defines[i].Name;
+				macros[i].Definition = ms_defines[i].Definition;
+			}
+			HRESULT const result = ms_assembler.assemble(m_compileText, m_compileTextLength,
+				macros, &includeHandler, &assembledShader, &errors);
+			_clearfp();
+			if (FAILED(result))
+			{
+				DEBUG_REPORT_LOG_PRINT(true, ("System assembler rejected %s: %s\n", m_vertexShader->m_fileName.getString(),
+					errors ? static_cast<char const *>(errors->GetBufferPointer()) : "no diagnostic"));
+				if (assembledShader)
+					assembledShader->Release();
+				assembledShader = NULL;
+			}
+		}
+		if (errors)
+			errors->Release();
+
+		// Preserve compatibility with older systems and custom shader packs.
+		if (!assembledShader)
+		{
+			ID3DXBuffer *error = NULL;
+			HRESULT const result = D3DXAssembleShader(m_compileText, m_compileTextLength,
+				&ms_defines.front(), &includeHandler, 0, &compiledShader, &error);
+			_clearfp();
+			FATAL(FAILED(result), ("Could not assemble shader %s %d (%s)", m_vertexShader->m_fileName.getString(),
+				HRESULT_CODE(result), error ? static_cast<char const *>(error->GetBufferPointer()) : "no diagnostic"));
+			if (error)
+				error->Release();
+		}
 	}
 
-	// create the vertex shader	from the binary token stream
+	void const *tokens = assembledShader ? assembledShader->GetBufferPointer() : compiledShader->GetBufferPointer();
 	IDirect3DVertexShader9 *vertexShader = NULL;
-	HRESULT const hresult = Direct3d9::getDevice()->CreateVertexShader(reinterpret_cast<DWORD const *>(compiledShader->GetBufferPointer()), &vertexShader);
+	HRESULT const hresult = Direct3d9::getDevice()->CreateVertexShader(static_cast<DWORD const *>(tokens), &vertexShader);
+	if (assembledShader)
+		assembledShader->Release();
+	else
+		compiledShader->Release();
 	FATAL_DX_HR("CreateVertexShader failed %s", hresult);
 	NOT_NULL(vertexShader);
-	compiledShader->Release();
 
 	return vertexShader;
 }

@@ -100,6 +100,17 @@ def test_regex():
         subprocess.run([Path(tmp) / "regextest.exe"], cwd=tmp, check=True)
 
 
+def test_vertex_assembly():
+    renderer = ROOT / "src/engine/client/application/Direct3d9/src/win32"
+    dx = ROOT / "src/external/3rd/library/directx9"
+    CACHE.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["cl", "/nologo", "/O2", "/MT", "/EHsc", "/I" + str(renderer),
+                    "/I" + str(dx / "include"), Path(__file__).with_name("vertexassemblytest.cpp").resolve(),
+                    "/link", dx / "lib/d3dx9.lib", "advapi32.lib", "user32.lib",
+                    "gdi32.lib", "legacy_stdio_definitions.lib"], cwd=CACHE, check=True)
+    subprocess.run([CACHE / "vertexassemblytest.exe"], cwd=CACHE, check=True)
+
+
 def test_matrix():
     renderer = ROOT / "src/engine/client/application/Direct3d9/src/win32"
     dx = ROOT / "src/external/3rd/library/directx9"

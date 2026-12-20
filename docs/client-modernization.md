@@ -151,7 +151,7 @@ optimizer must respect those boundaries, winding and order-dependent draws.
 
 | Remaining production D3DX9 use | Location | Compatibility check before replacement |
 | --- | --- | --- |
-| Shader compilation and assembly | Direct3d9_VertexShaderData.cpp | Exercise legacy profiles, macros and include handlers. |
+| HLSL compilation and assembly fallback | Direct3d9_VertexShaderData.cpp | Preserve explicit input registers, constant bindings and instruction limits for both shader profiles. |
 | Surface conversion and copy | Direct3d9_TextureData.cpp and Direct3d9_RenderTarget.cpp | Compare format conversion, subrectangles and render-target readback. |
 
 Texture.cpp selects the source format, reads DDS faces and mip levels and
@@ -160,3 +160,22 @@ playtest on a GPU with DXT support therefore leaves the CPU fallback untested.
 Before removing D3DX9, compare golden DXT1–5 blocks with the current converter,
 including DXT1 transparent pixels, DXT2/4 premultiplied alpha, DXT3 explicit
 alpha and both DXT5 alpha interpolation modes. Test small mips and padded rows.
+
+## Win32 vertex assembly checks
+
+The shader-capable renderers try D3DAssemble from the system copy of
+d3dcompiler_47.dll. This entry point is absent from the SDK import library.
+The renderer resolves it dynamically and retains D3DXAssembleShader if it
+is missing or rejects the source. The fixed-function renderer is unchanged.
+HLSL continues through D3DXCompileShader. The newer compiler rejects the
+legacy point identifier and register annotations on structure members.
+Removing annotations in a diagnostic experiment still produced overlapping
+register errors and instruction-limit failures. Preserve the originals until
+the register assignments and legacy profile limits can be verified.
+
+A local comparison used 94 assembly files, two profiles and four texture
+coordinate mappings (sequential, reversed, shared and high slots). The
+744 successful results matched the original bytecode exactly and passed
+Direct3D 9 shader creation. All eight remaining cases used procedural_clouds.vsh.
+Both assemblers reported an invalid cUserConstant register. No asset was
+patched. The sample covers representative mappings, not every permutation.
