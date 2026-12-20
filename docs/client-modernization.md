@@ -86,3 +86,21 @@ Two dumps from the initial Win32 playtest showed an access violation in MemoryMa
 The clean-check worktree was rebuilt with VS2013 paths removed from the build environment. The STLport regression test and Release Win32 build passed. The build read logs showed stlport_ucrt.lib and no VC7.1 STLport or VS2013 paths. The six outputs, Miles and Bink showed no direct VS2013 CRT imports. VS2013 remains installed on this machine.
 
 Two launches in a separate copy of the client exited with code 0 and left no minidumps. On the second run, the login screen rendered, the process was responsive and the Back button exited normally. The loaded modules included gl07_r.dll, dpvs.dll, mss32.dll and binkw32.dll. These checks did not sign in. Repeat the in-world test, shutdown and reconnect with this build before merging.
+
+## 2026-12-20 laptop checkpoint
+
+Source kit revision `95eb6fec9` is the Win32 comparison build. The desktop
+rebuild from the extracted kit completed all 59 projects with 533 warnings.
+Its stream and vendor checks passed, and 120 input logs and six x86 images
+passed the dependency audit.
+
+The laptop tester reported a successful build, Kuat login, movement in world
+and entry into character creation to view profession movies. Playback and audio
+had been confirmed separately on the earlier desktop build. The laptop report
+does not distinguish the packaged control from the locally built files.
+Bitdefender previously blocked vendortest.exe on the laptop. Its final result
+and the laptop dependency audit remain unconfirmed.
+
+Keep this experimental baseline for comparison. Before promotion, identify
+the running binaries, confirm movie sound, clean exit and reconnect, and
+retain the laptop build and test results. Publication review remains open.
