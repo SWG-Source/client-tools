@@ -29,9 +29,15 @@ void SoundObject3d::alter()
 {
 	m_positionPrevious = m_positionCurrent;
 
+#ifdef SWG_MINIAUDIO
+	GameAudio::listener(m_positionCurrent.x, m_positionCurrent.y, m_positionCurrent.z,
+		m_vectorForward.x, m_vectorForward.y, m_vectorForward.z,
+		m_vectorUp.x, m_vectorUp.y, m_vectorUp.z);
+#else
 	AIL_set_listener_3D_position(m_object, m_positionCurrent.x, m_positionCurrent.y, m_positionCurrent.z);
 	AIL_set_listener_3D_velocity_vector(m_object, 0.0f, 0.0f, 0.0f);
 	AIL_set_listener_3D_orientation(m_object, m_vectorForward.x, m_vectorForward.y, m_vectorForward.z, m_vectorUp.x, m_vectorUp.y, m_vectorUp.z);
+#endif
 }
 
 // ============================================================================

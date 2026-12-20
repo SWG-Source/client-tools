@@ -18,7 +18,7 @@ CMake and Ninja under `src/compile/win32/vendor145`. The install prefix is local
 to that checkout. Subsequent builds reuse the cache. The build still uses
 repository-supplied third-party code and libraries.
 
-Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Use a fresh local checkout of feature/win32-video or extract the private source kit into a new directory. For the kit, read START-HERE.txt instead of running git rev-parse.
+Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Use a fresh local checkout of feature/win32-audio or extract the private source kit into a new directory. For the kit, read START-HERE.txt instead of running git rev-parse.
 
 ```bat
 cd /d C:\swg-v145
@@ -43,13 +43,43 @@ A full build runs the dependency audit automatically. To repeat it from the same
 
 For the optional crash formatter check, run `python tools\build-vs2026\build.py --streams-only --check-crash-summary`. Expect both stream and crash summary tests to pass. If Windows blocks the test executable, record the error and any protection alert. Leave protection enabled and report the test as blocked.
 
+## Experimental Win32 game audio
+
+The v145 client builds miniaudio 0.11.23 from its SHA-256 pinned upstream
+header. The driver builds swgaudio.lib outside STLport. No Miles installer,
+SDK or plugin directory is required. The earlier movie build 241e882e5 is
+the Miles comparison client. Keep its folder and the original game intact.
+
+Use a separate test copy without Mss32.dll, the miles folder or binkw32.dll.
+After building, run `python -B tools/build-vs2026/audiotest.py C:\SWG-Test`
+from the VS2026 x86 developer prompt.
+
+This test reads WAV and MP3 entries from the local sample, music and sound
+folders indexed by the SKU archives. It opens each decoder and checks the
+first 128 ms or less. Silent introductions are possible. It checks synthetic
+stereo positioning, gain, seek, pitch, finite and infinite loops, callback
+release and muted device playback. A working output device is required.
+
+In the game, compare the same area against the previous client. Start with
+moderate volume. Test menu clicks, music transitions, footsteps, turning
+beside a fixed sound source, combat, travel, sliders, muting, a profession
+movie and the return to game audio. Check for clipping, stalls, repeating
+short effects and music loop gaps. Exit and reconnect.
+
+The first backend targets 48 kHz stereo on the default output device. It
+pans using the listener's right axis. Existing game code supplies distance
+attenuation. Discrete surround and environmental reverb are unsupported.
+Encoded streams are held in memory and decoded in small blocks. Monitor
+Win32 memory use and loading stalls. Byte-based loop points use proportional
+frame offsets, which can be approximate for variable-bit-rate MP3s.
+
 ## Cutscenes
 
 In the test copy only, set `disableCutScenes=0` under `[ClientGame]` in
 `user.cfg`. Check several profession videos in character creation with the
 volume up. The startup intro setting is separate.
 
-On feature/win32-video the v145 client decodes .bik files with a static
+On feature/win32-audio the v145 client decodes .bik files with a static
 FFmpeg 8.1.4 build. The driver downloads SHA-256 pinned FFmpeg source and
 a GNU Make host tool from MSYS2. Git Bash runs the configure and make steps.
 The generated decoder and game remain x86. Allow several minutes on first
@@ -57,8 +87,8 @@ build. If a configure probe is blocked, keep the logs, leave security settings
 unchanged and stop. The Win32 control at 95eb6fec9 still uses the old DLL.
 
 The new player streams from TreeFile, uses the existing graphics renderer
-and sends PCM to the default Windows waveOut device. Game sound still uses
-Miles. FFmpeg networking and command-line utilities are disabled. Keep this
+and sends PCM to the default Windows waveOut device. Game sound uses
+miniaudio. FFmpeg networking and command-line utilities are disabled. Keep this
 build private pending review of source and static linking obligations.
 
 After building, run `python -B tools/build-vs2026/movietest.py C:\SWG-Test`
@@ -66,7 +96,7 @@ against a local game copy. This checks all 13 original uncompressed movies
 in sku0_client.toc for frame decoding, non-silent PCM, duration, reopening,
 muted Windows audio submission, pause/resume and early teardown. It cannot confirm audible output,
 lip sync or the in-game renderer. For the live test, use a separate game
-copy without binkw32.dll. Leave Miles installed in the game copy. Watch
+copy without binkw32.dll. Watch
 a profession movie through the end, skip another, replay and return to play.
 Confirm that effects and music resume and check clean exit and reconnect.
 
@@ -123,7 +153,7 @@ Use a separate, complete copy of your working SWG 3.0 installation with your own
 | dpvs\Release | dpvs.dll |
 | DllExport\Release | DllExport.dll |
 
-Start `SwgClient_r.exe` directly from the test directory. The original SOE LaunchPad is outside the Kuat workflow. Keep updaters pointed at the original installation. The game still needs the original assets and Miles runtime files. Use an authorized account and a connection with access to Kuat.
+Start `SwgClient_r.exe` directly from the test directory. The original SOE LaunchPad is outside the Kuat workflow. Keep updaters pointed at the original installation. The game still needs the original game assets. Use an authorized account and a connection with access to Kuat.
 
 1. Confirm startup reaches login and remains responsive.
 2. Enter the world, move, open the inventory and chat, and check effects, music and sound.

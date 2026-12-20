@@ -48,6 +48,8 @@ def main():
         import vendor
         vendor.build()
         vendor.test()
+        import audio_build
+        audio_build.build()
         import ffmpeg_build
         ffmpeg_build.build()
         ffmpeg_build.build_player()

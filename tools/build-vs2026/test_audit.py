@@ -77,6 +77,17 @@ class AuditTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "legacy Bink SDK"):
             self.check()
 
+    def test_runtime_miles(self):
+        with self.image.open("ab") as f:
+            f.write(b"Mss32.DLL")
+        with self.assertRaisesRegex(SystemExit, "legacy Miles DLL"):
+            self.check()
+
+    def test_legacy_miles_sdk(self):
+        self.log.write_text(r"C:\src\external\3rd\library\miles\include\mss.h", encoding="utf-16")
+        with self.assertRaisesRegex(SystemExit, "legacy Miles SDK"):
+            self.check()
+
     def test_runtime_bink(self):
         with patch.object(audit, "OUTPUTS", {"app.exe": "SwgClient"}):
             (audit.BUILD / "app").rename(audit.BUILD / "SwgClient")
@@ -87,7 +98,7 @@ class AuditTest(unittest.TestCase):
 
     def test_retired_link_inputs(self):
         for lib in ("libEverQuestTCG", "libMozilla", "QtCore4", "xul", "lcdui", "lgLcd",
-                    "binkw32", "vivoxsdk", "vivoxSharedWrapper_release", "blat", "clientBugReporting",
+                    "mss32", "binkw32", "vivoxsdk", "vivoxSharedWrapper_release", "blat", "clientBugReporting",
                     "OpenMayaUI", "libclient", "MFCM80UD", "VideoCapture_release",
                     "zlib", "libxml2-win32-release"):
             with self.subTest(lib=lib):

@@ -15,7 +15,7 @@ LEGACY = re.compile(
 # Keep the SWGTCG account flag and misc_tcg_card item type valid.
 RETIRED_LAUNCHER = re.compile(rb"SWGTCG\.dll|SwgCuiTcgWindow|/pda\.Tcg\b|tcgDirectory\x00", re.I)
 RETIRED_LINK = re.compile(
-    r"(?:^|[\\/])(?:libEverQuestTCG|libMozilla|lcdui|lgLcd|binkw32|blat|clientBugReporting|"
+    r"(?:^|[\\/])(?:libEverQuestTCG|libMozilla|lcdui|lgLcd|mss32|binkw32|blat|clientBugReporting|"
     r"OpenMaya[^\\/]*|Foundation|libclient|librpc|libsupp|MFCM?S?80U?D|DejaDLL.Win32|"
     r"VideoCapture_release|ImageCapture_release|AudioCapture|vivox[^\\/]*|zlib|libxml2-win32-[a-z]+|xpcom|xul|qt-mt334|QtCore[d]?4|QtGui[d]?4)\.lib$",
     re.I | re.M)
@@ -34,6 +34,8 @@ def audit():
                 errors.append(f"{log}: retired link input {retired.group()}")
         if re.search(r"[\\/]external[\\/]3rd[\\/]library[\\/]bink[\\/]", text, re.I):
             errors.append(f"{log}: legacy Bink SDK input")
+        if re.search(r"[\\/]external[\\/]3rd[\\/]library[\\/]miles(?:-7\.2e)?[\\/]", text, re.I):
+            errors.append(f"{log}: legacy Miles SDK input")
         match = LEGACY.search(text)
         if match:
             errors.append(f"{log}: possible legacy input {match.group()}")
@@ -49,6 +51,8 @@ def audit():
             image.seek(struct.unpack("<I", image.read(4))[0])
             if image.read(6) != b"PE\0\0\x4c\x01":
                 errors.append(f"{name}: expected a Win32 x86 image")
+        if b"mss32.dll" in binary.read_bytes().lower():
+            errors.append(f"{name}: legacy Miles DLL reference")
         if project == "SwgClient":
             data = binary.read_bytes()
             if b"binkw32.dll" in data.lower():
@@ -68,7 +72,7 @@ def audit():
                 errors.append(f"{name}: legacy dependency {dll}")
         print(f"{name}: {', '.join(imports)}")
     if "SwgClient_r.exe" in OUTPUTS:
-        for name in ("libzs.lib", "libxml2s.lib", "swgmovie.lib", "avformat.lib",
+        for name in ("libzs.lib", "libxml2s.lib", "swgaudio.lib", "swgmovie.lib", "avformat.lib",
                      "avcodec.lib", "swscale.lib", "avutil.lib"):
             expected = BUILD / "vendor145/prefix/lib" / name
             if str(expected).lower() not in client_inputs:

@@ -14,9 +14,13 @@
 #include "sharedDebug/FirstSharedDebug.h"
 #include "sharedMemoryManager/FirstSharedMemoryManager.h"
 
+#ifdef SWG_MINIAUDIO
+#include "../win32/GameAudio.h"
+#else
 #pragma warning(push, 3)
 #include <mss.h>
 #pragma warning(pop)
+#endif
 
 // ======================================================================
 

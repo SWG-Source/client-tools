@@ -171,9 +171,11 @@ namespace AudioNamespace
 
 	bool s_silenceNonBufferedMusic = false;
 
+#ifndef SWG_MINIAUDIO
 	HPROVIDER s_audioFilterProvider = 0;
 	HDRIVERSTATE s_audioFilter = 0;
 
+#endif
 	int         getMaxStreamSampleCount();
 	char const *getAttenuationMethodString(Audio::AttenuationMethod const attenuationMethod);
 
@@ -227,6 +229,7 @@ namespace AudioNamespace
 
 using namespace AudioNamespace;
 
+#ifndef SWG_MINIAUDIO
 // Callbacks for Miles to the TreeFile system
 
 static U32 __stdcall fileOpenCallBack(char const *fileName, U32 *fileHandle);
@@ -234,10 +237,13 @@ static void __stdcall fileCloseCallBack(U32 fileHandle);
 static S32 __stdcall fileSeekCallBack(U32 fileHandle, S32 offset, U32 type);
 static U32 __stdcall fileReadCallBack(U32 fileHandle, void *buffer, U32 bytes);
 
+#endif
 static SoundId attachSound(SoundTemplate const *soundTemplate, Object const *object, char const *hardPointName=0);
 static bool cacheSound(SoundTemplate const *soundTemplate);
+#ifndef SWG_MINIAUDIO
 static S32 getBits();
 static S32 getFrequency();
+#endif
 static SampleIdToSample3dMap::iterator getIterSampleIdToSample3dMap(SampleId const &sampleId);
 static SoundIdToSoundMap::iterator getIterSoundIdToSoundMap(SoundId const &soundId);
 static void getSampleTime(char const *path, byte *fileImage, int fileSize, float &timeTotal, float &timeCurrent);
@@ -600,7 +606,25 @@ SampleId AudioNamespace::createSampleId(Sound2 &sound)
 
 				SampleStream sampleStream;
 
+#ifdef SWG_MINIAUDIO
+				// Keep archive I/O off the audio callback. Only the encoded bytes
+				// are retained, PCM is decoded incrementally by the mixer.
+				AbstractFile *file = TreeFile::open(sound.getSamplePath()->getString(), AbstractFile::PriorityAudioVideo, true);
+				if (file)
+				{
+					int const bytes = file->length();
+					byte *data = file->readEntireFileAndClose();
+					delete file;
+					HSTREAM voice = AIL_allocate_sample_handle(s_digitalDevice2d);
+					if (AIL_set_named_sample_file(voice, 0, data, bytes, 0))
+						sampleStream.m_stream = voice;
+					else
+						AIL_release_sample_handle(voice);
+					delete [] data;
+				}
+#else
 				sampleStream.m_stream = AIL_open_stream(s_digitalDevice2d, sound.getSamplePath()->getString(), 0);
+#endif
 
 				if (sampleStream.m_stream != NULL)
 				{
@@ -1278,6 +1302,20 @@ bool Audio::install()
 
 	s_localPurgeList.clear();
 
+#ifdef SWG_MINIAUDIO
+	s_maxDigitalMixerChannels = 64;
+	s_digitalDevice2d = GameAudio::start();
+	if (!s_digitalDevice2d)
+	{
+		WARNING(true, ("Audio: unable to open the default stereo playback device"));
+		remove();
+		setEnabled(false);
+		return false;
+	}
+	s_speakers = MSS_MC_STEREO;
+	s_listener.m_object = s_digitalDevice2d;
+	s_listener.alter();
+#else
 	// Set the miles directory
 
 	std::string redistDirectory(AIL_set_redist_directory("miles"));
@@ -1325,6 +1363,7 @@ bool Audio::install()
 	REPORT_LOG(true, ("Audio: Miles speakers are %s\n", getSpeakerSpec().c_str()));
 	REPORT_LOG(true, ("Audio: Miles Max DIG_MIXER_CHANNELS(%d)\n", getMaxDigitalMixerChannels()));
 
+#endif
 	// This disables any reberb from a previous product
 
 	setRoomType(RT_generic);
@@ -1430,7 +1469,13 @@ void Audio::remove()
 
 		// Now shutdown Miles completely
 
+#ifdef SWG_MINIAUDIO
+		GameAudio::shutdown();
+		s_bufferedSoundSample = s_bufferedMusicSample = NULL;
+		s_listener.m_object = NULL;
+#else
 		AIL_shutdown();
+#endif
 	}
 
 #ifdef _DEBUG
@@ -1487,7 +1532,11 @@ bool Audio::isMilesEnabled()
 
 void *Audio::getMilesDigitalDriver()
 {
+#ifdef SWG_MINIAUDIO
+	return NULL;
+#else
 	return (void *)s_digitalDevice2d;
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -1936,7 +1985,11 @@ void Audio::alter(float const deltaTime, Object const *listener)
 	{
 		NP_PROFILER_AUTO_BLOCK_DEFINE("update listener");
 
+#ifdef SWG_MINIAUDIO
+		s_timerCurrentDelay = GameAudio::delay();
+#else
 		s_timerCurrentDelay = static_cast<int>(AIL_get_timer_highest_delay());
+#endif
 		s_timerHighestDelay = (s_timerCurrentDelay > s_timerHighestDelay) ? s_timerCurrentDelay : s_timerHighestDelay;
 		s_digitalLatency = getDigitalLatency();
 		s_digitalCpuPercent = getDigitalCpuPercent();
@@ -1988,7 +2041,6 @@ void Audio::alter(float const deltaTime, Object const *listener)
 				{
 					// The sample is not a good choice to play so stop it
 
-					Sound2 * sound = (*iterUtilitySoundList);
 					float const fadeOutTime = 0.0f;
 					bool const keepAlive = sound->isInfiniteLooping();
 
@@ -2313,7 +2365,9 @@ void Audio::alter(float const deltaTime, Object const *listener)
 
 		// Start the new queued sounds that did not get thrown out
 
+#ifndef SWG_MINIAUDIO
 		Audio::lock();
+#endif
 
 		QueuedSamplesToStartList::const_iterator iterQueuedSoundsToStartdList = s_queuedSamplesToStartList.begin();
 
@@ -2330,7 +2384,9 @@ void Audio::alter(float const deltaTime, Object const *listener)
 			}
 		}
 
+#ifndef SWG_MINIAUDIO
 		Audio::unLock();
+#endif
 
 		s_queuedSamplesToStartList.clear();
 
@@ -2441,9 +2497,12 @@ void Audio::alter(float const deltaTime, Object const *listener)
 	}
 
 	{
-		NP_PROFILER_AUTO_BLOCK_DEFINE("Miles AIL_serve()");
-
+		NP_PROFILER_AUTO_BLOCK_DEFINE("Audio service");
+#ifdef SWG_MINIAUDIO
+		GameAudio::service();
+#else
 		serve();
+#endif
 	}
 }
 
@@ -2461,13 +2520,18 @@ void Audio::setSamplePosition_w(SampleId const &sampleId, Vector const &position
 //-----------------------------------------------------------------------------
 std::string Audio::getMilesVersion()
 {
+#ifdef SWG_MINIAUDIO
+	return GameAudio::version();
+#else
 	char version[256];
 	AIL_MSS_version(version, sizeof(version));
 
 	return version;
+#endif
 }
 
 //-----------------------------------------------------------------------------
+#ifndef SWG_MINIAUDIO
 S32 getFrequency()
 {
 	// Should this value be user definable?
@@ -2484,6 +2548,7 @@ S32 getBits()
 }
 
 //-----------------------------------------------------------------------------
+#endif
 S32 getChannels()
 {
 	// Should this value be user definable?
@@ -2529,6 +2594,12 @@ std::vector<std::string> Audio::get3dProviders()
 //-----------------------------------------------------------------------------
 std::string Audio::getSampleType(void *fileImage, int fileSize)
 {
+#ifdef SWG_MINIAUDIO
+	GameSoundInfo info;
+	if (!fileImage || fileSize <= 0 || !GameAudio::describe(fileImage, fileSize, info))
+		return "Unsupported audio";
+	return info.format == 1 ? "Wave audio" : "MPEG Layer 3 audio";
+#else
 	std::string text("");
 
 	if (s_installed)
@@ -2633,6 +2704,7 @@ std::string Audio::getSampleType(void *fileImage, int fileSize)
 	}
 
 	return text;
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -2918,7 +2990,11 @@ void Audio::startSample(Sound2 &sound)
 			void *sampleRawData = iterSample->second.m_sampleRawData;
 			HSAMPLE hSample3d = iterSampleIdToSample3dMap->second.m_sample;
 
+#ifdef SWG_MINIAUDIO
+			S32 resultSet3dSampleFile = AIL_set_named_sample_file(hSample3d, 0, sampleRawData, iterSample->second.m_fileSize, 0);
+#else
 			S32 resultSet3dSampleFile = AIL_set_sample_file(hSample3d, sampleRawData, 0);
+#endif
 
 			if (resultSet3dSampleFile != 0)
 			{
@@ -2959,8 +3035,11 @@ void Audio::startSample(Sound2 &sound)
 				Vector const position(iterSampleIdToSample3dMap->second.m_sound->getPosition_w());
 
 				AIL_set_sample_3D_position(hSample3d, position.x, position.y, position.z);
+#ifndef SWG_MINIAUDIO
 				AIL_set_sample_3D_velocity_vector(hSample3d, 0.0f, 0.0f, 0.0f);
+#endif
 
+#ifndef SWG_MINIAUDIO
 				// Set the audible distances
 
 				float distanceAtMaxVolume = iterSampleIdToSample3dMap->second.m_sound->getTemplate()->getDistanceAtMaxVolume();
@@ -2983,6 +3062,7 @@ void Audio::startSample(Sound2 &sound)
 
 				AIL_set_sample_3D_distances(hSample3d, distanceMax, distanceMin, 1);
 
+#endif
 				// Play the sample
 
 				AIL_start_sample(hSample3d);
@@ -3519,7 +3599,11 @@ int Audio::getDigitalCpuPercent()
 
 	if (s_installed)
 	{
+#ifdef SWG_MINIAUDIO
+		result = GameAudio::cpu();
+#else
 		result = AIL_digital_CPU_percent(s_digitalDevice2d);
+#endif
 	}
 
 	return result;
@@ -3532,7 +3616,11 @@ int Audio::getDigitalLatency()
 
 	if (s_installed)
 	{
+#ifdef SWG_MINIAUDIO
+		result = GameAudio::latency();
+#else
 		result = AIL_digital_latency(s_digitalDevice2d);
+#endif
 	}
 
 	return result;
@@ -3694,7 +3782,11 @@ AudioSampleInformation Audio::getSampleInformation(std::string const &path)
 	{
 		if (!path.empty())
 		{
+#ifdef SWG_MINIAUDIO
+			GameSoundInfo soundInfo;
+#else
 			AILSOUNDINFO soundInfo;
+#endif
 
 			AbstractFile *file = TreeFile::open(path.c_str(), AbstractFile::PriorityData, true);
 			if (file)
@@ -3703,7 +3795,11 @@ AudioSampleInformation Audio::getSampleInformation(std::string const &path)
 				byte *fileImage = file->readEntireFileAndClose();
 				delete file;
 
+#ifdef SWG_MINIAUDIO
+				S32 result = GameAudio::describe(fileImage, fileSize, soundInfo);
+#else
 				S32 result = AIL_WAV_info(fileImage, &soundInfo);
+#endif
 
 				if (result)
 				{
@@ -3777,6 +3873,9 @@ std::string const &Audio::getCurrent3dProvider()
 //-----------------------------------------------------------------------------
 void Audio::setRoomType(RoomType const roomType)
 {
+#ifdef SWG_MINIAUDIO
+	UNREF(roomType);
+#else
 	if (s_installed && isRoomTypeSupported())
 	{
 		switch (roomType)
@@ -3810,11 +3909,15 @@ void Audio::setRoomType(RoomType const roomType)
 			default:                 { DEBUG_FATAL(true, ("Trying to set an unknown room type.")); } break;
 		}
 	}
+#endif
 }
 
 //-----------------------------------------------------------------------------
 Audio::RoomType Audio::getRoomType()
 {
+#ifdef SWG_MINIAUDIO
+	return RT_notSupported;
+#else
 	RoomType result = RT_notSupported;
 
 	if (s_digitalDevice2d != NULL)
@@ -3852,6 +3955,7 @@ Audio::RoomType Audio::getRoomType()
 	}
 
 	return result;
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -3929,6 +4033,7 @@ float Audio::getSampleEffectsLevel(SampleId const &sampleId)
 }
 
 
+#ifndef SWG_MINIAUDIO
 static int once = true;
 
 //-----------------------------------------------------------------------------
@@ -4095,6 +4200,7 @@ U32 __stdcall fileReadCallBack(U32 const fileHandle, void *buffer, U32 const byt
 }
 
 //-----------------------------------------------------------------------------
+#endif
 bool Audio::isRoomTypeSupported()
 {
 	return (getRoomType() != RT_notSupported);
@@ -4448,9 +4554,9 @@ void getSampleTime(char const *path, byte *fileImage, int fileSize, float &timeT
 				{
 					AIL_sample_ms_position(sample, &total, &current);
 					AIL_end_sample(sample);
-					AIL_release_sample_handle(sample);
 				}
 			}
+			AIL_release_sample_handle(sample);
 		}
 
 		timeTotal = static_cast<float>(total) / 1000.0f;
@@ -4538,6 +4644,9 @@ SampleIdToSample3dMap::iterator getIterSampleIdToSample3dMap(SampleId const &sam
 //-----------------------------------------------------------------------------
 char const *getFileError()
 {
+#ifdef SWG_MINIAUDIO
+	return "Unable to open or decode game audio";
+#else
 	char const *result = "";
 
 	switch (AIL_file_error())
@@ -4553,6 +4662,7 @@ char const *getFileError()
 	}
 
 	return result;
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -4915,13 +5025,21 @@ Object const * const Audio::getListener()
 //-----------------------------------------------------------------------------
 void Audio::lock()
 {
+#ifdef SWG_MINIAUDIO
+	GameAudio::lock();
+#else
 	AIL_lock();
+#endif
 }
 
 //-----------------------------------------------------------------------------
 void Audio::unLock()
 {
+#ifdef SWG_MINIAUDIO
+	GameAudio::unlock();
+#else
 	AIL_unlock();
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -4951,7 +5069,11 @@ void Audio::serve()
 		if (deltaTime > 0.05f)
 		{
 			deltaTime = 0.0f;
+#ifdef SWG_MINIAUDIO
+			GameAudio::service();
+#else
 			AIL_serve();
+#endif
 		}
 	}
 }
@@ -5111,15 +5233,23 @@ void Audio::setToolApplication(bool const toolApplication)
 //-----------------------------------------------------------------------------
 void Audio::setLargePreMixBuffer()
 {
+#ifdef SWG_MINIAUDIO
+	GameAudio::service();
+#else
 	AIL_set_preference(DIG_DS_MIX_FRAGMENT_CNT, 64);
 	AIL_serve();
+#endif
 }
 
 //-----------------------------------------------------------------------------
 void Audio::setNormalPreMixBuffer()
 {
+#ifdef SWG_MINIAUDIO
+	GameAudio::service();
+#else
 	AIL_set_preference(DIG_DS_MIX_FRAGMENT_CNT, s_bufferFragmentsMin);
 	AIL_serve();
+#endif
 }
 
 //-----------------------------------------------------------------------------
