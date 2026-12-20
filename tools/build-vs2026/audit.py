@@ -53,12 +53,9 @@ def check_renderer_symbols(folder):
     if re.search(r"\b_?D3DXCreateMesh(?:FVF)?(?:@\d+)?\b", symbols):
         errors.append(f"{obj}: legacy D3DX mesh creation")
     # Inspect undefined C entry points across all renderer translation units.
-    allowed = {"D3DXLoadSurfaceFromSurface"}
     calls = set(re.findall(r"\bUNDEF\b[^\n]*\|\s+(?:__imp_)?_?(D3DX\w+)", symbols))
-    for call in sorted(calls - allowed):
+    for call in sorted(calls):
         errors.append(f"{folder}: unexpected D3DX9 reference {call}")
-    if calls:
-        print(f"{folder.parent.name} remaining D3DX9 calls: {', '.join(sorted(calls))}")
     return errors
 
 
@@ -93,6 +90,8 @@ def audit():
         if project.startswith("Direct3d9"):
             step = log.name.lower().split(".")[0]
             renderer_inputs.setdefault((project, step), set()).update(text.lower().splitlines())
+        if re.search(r"(?:^|[\\/])d3dx9(?:d|_\d+)?\.lib$", text, re.I | re.M):
+            errors.append(f"{log}: legacy D3DX9 library")
         match = LEGACY.search(text)
         if match:
             errors.append(f"{log}: possible legacy input {match.group()}")

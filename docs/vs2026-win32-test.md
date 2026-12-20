@@ -59,8 +59,7 @@ d3dcompiler_47.dll with D3DAssemble. Both HLSL profiles use D3DCompile
 from that same DLL. For vs_1_1 the renderer batches the four point light
 weights in memory to fit the 128-slot limit. Check point lights, water and
 terrain when testing that profile. The fixed-function renderer does not
-need the compiler. D3DX9 still handles surface conversions outside the
-native paths. Do not copy a
+need the compiler. Do not copy a
 compiler DLL into the game folder. In a shader-enabled renderer check the
 sky, terrain, reflective equipment, moving characters and weapon effects.
 Compare the same scene against the previous build. For failures record the
@@ -77,8 +76,7 @@ vehicle. Compare silhouettes, clothing and attachments with the fallback.
 
 The Win32 Release client already skips Graphics::writeImage. The renderer
 now excludes its developer-only texture export code too. The audit checks
-Direct3d9.obj for D3DX9 texture and surface save references in all three
-renderers. Run the audit before cleaning the build intermediates.
+all three renderers for D3DX9 object references and the Release logs for legacy library inputs. Run the audit before cleaning the build intermediates.
 Normal screenshot capture and DDS loading are independent of these UI dumps.
 
 ## BMP screenshots
@@ -98,12 +96,15 @@ Restore the previous screenshot format afterward.
 ## Renderer matrix checks
 
 The two shader-capable renderers now use DirectXMath from the Windows SDK.
-The fixed-function path still uses D3DMATRIX and SetTransform. D3DX9 remains
-in the kit for surface conversion
-and the reference calculations in the matrix test.
+The fixed-function path still uses D3DMATRIX and SetTransform. The standard
+build uses a scalar reference for matrix calculations and checks DXT1 through
+DXT5 blocks without a GPU. It requires no D3DX9 library.
 
-The dependency tests include a comparison against the Win32 D3DX9 library.
-To repeat it separately from a VS2026 x86 native tools prompt in the repo root, run
+The optional vertex, BMP, surface and matrix comparisons require a full
+checkout with the original D3DX9 reference library. They are unavailable in
+the filtered source kit. The game does not link that library.
+
+To compare matrix results separately from a VS2026 x86 native tools prompt in the repo root, run
 
 ```cmd
 cd tools\build-vs2026
@@ -323,3 +324,20 @@ python tools\build-vs2026\package_test.py C:\SWG-Playtest C:\PrivateBuilds\my-bu
 ```
 
 The packager checks the build outputs against the playtest copy and private archive. It refuses to overwrite an existing ZIP. Share only the experimental ZIP as a separate prerelease download. Include the copy-first warning in the release notes. Keep stable updates separate and retest shared fixes on both builds.
+
+## Native surface copies
+
+Use a copy of the working game. Check heat distortion around weapons,
+transparent foliage, distant objects as mip levels change, and clothing
+after a customization change. The renderer preserves the existing DDS files.
+It copies same-format blocks directly and converts other formats in memory.
+DXT2 and DXT4 color channels can differ by one unit after unpremultiplication
+in the comparison test. Compression is lossy.
+
+For the optional GPU comparison, run the following from the repository root
+in an x86 VS2026 developer prompt with a Direct3D 9 display.
+
+```cmd
+cd tools\build-vs2026
+python -c "import vendor; vendor.test_surfaces()"
+```

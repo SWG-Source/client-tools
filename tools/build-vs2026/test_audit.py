@@ -190,7 +190,12 @@ class AuditTest(unittest.TestCase):
         self.dump.return_value = writers + "144 00000000 UNDEF notype () External | _D3DXCompileShader@40\n"
         self.assertIn("unexpected D3DX9 reference D3DXCompileShader", audit.check_renderer_symbols(folder)[0])
         self.dump.return_value = writers + "144 00000000 UNDEF notype () External | _D3DXLoadSurfaceFromSurface@32\n"
-        self.assertEqual([], audit.check_renderer_symbols(folder))
+        self.assertIn("unexpected D3DX9 reference D3DXLoadSurfaceFromSurface", audit.check_renderer_symbols(folder)[0])
+
+    def test_d3dx_link(self):
+        self.log.with_name("link.read.1.tlog").write_text(r"C:\legacy\d3dx9.lib", encoding="utf-16")
+        with self.assertRaisesRegex(SystemExit, "legacy D3DX9 library"):
+            self.check()
 
     def test_renderer_uses_local_jpeg(self):
         project = "Direct3d9_ffp"

@@ -8,7 +8,6 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[2]
 THIRD = "src/external/3rd/library/"
-LIBS = {"directx9/lib/d3dx9.lib"}
 VENDORS = set("boost debughelp directx9 dpvs stlport453 trackir udplibrary ui videocapture".split())
 SOURCE = set(".c .cpp .cc .h .hpp .inl .inc .def .rc .ico .rc2 .asm .ipp .hxx .cxx .tcc".split())
 
@@ -23,7 +22,7 @@ def include(name):
         return True
     relative = str(path).removeprefix(THIRD)
     if path.suffix in {".a", ".lib"}:
-        return relative in LIBS
+        return False
     if str(path).startswith("src/external/3rd/"):
         if relative.split("/")[0] not in VENDORS:
             return False
@@ -44,9 +43,6 @@ def main():
                         "docs/win32-baseline.md"], cwd=ROOT, check=True)
         with ZipFile(snapshot) as archive:
             names = [n for n in archive.namelist() if not n.endswith("/") and include(n)]
-            missing = LIBS - {n.lower().removeprefix(THIRD) for n in names}
-            if missing:
-                raise RuntimeError(f"Missing prebuilt libraries {missing}")
             with ZipFile(output, "x", ZIP_DEFLATED, compresslevel=3) as kit:
                 kit.writestr("START-HERE.txt", f"""Private Win32 build test from {revision}
 Keep local. Redistribution review is pending. See docs/win32-baseline.md.

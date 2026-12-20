@@ -45,7 +45,7 @@ static void compare(IDirect3DDevice9 *device, D3DFORMAT src, D3DFORMAT dst, int 
 	RECT from = {8, 4, size, size};
 	RECT to = {4, 0, size-4, size-4};
 	CHECK(SUCCEEDED(D3DXLoadSurfaceFromSurface(expected, NULL, &to, source, NULL, &from, D3DX_FILTER_NONE, 0)));
-	CHECK(SurfaceCopy::tryCopy(actual, &to, source, &from) == S_OK);
+	CHECK(SurfaceCopy::copy(actual, &to, source, &from) == S_OK);
 	CHECK(SurfaceCopy::tryCopy(actual, NULL, source, &from) == S_FALSE);
 	CHECK(SurfaceCopy::tryCopy(actual, &to, actual, &to) == S_FALSE);
 	if (SurfaceCopy::canDecode(src))
@@ -61,6 +61,10 @@ static void compare(IDirect3DDevice9 *device, D3DFORMAT src, D3DFORMAT dst, int 
 	for (int i = 0; i < a.Pitch*rows; ++i)
 		if (static_cast<BYTE *>(a.pBits)[i] != static_cast<BYTE *>(b.pBits)[i])
 		{
+			// Unpremultiplying DXT2/4 can differ by one rounding unit.
+			if ((src == D3DFMT_DXT2 || src == D3DFMT_DXT4) && i%4 != 3 &&
+				abs(static_cast<BYTE *>(a.pBits)[i]-static_cast<BYTE *>(b.pBits)[i]) == 1)
+				continue;
 			fprintf(stderr, "%d -> %d byte %d expected %u got %u\n", src, dst, i,
 				static_cast<BYTE *>(a.pBits)[i], static_cast<BYTE *>(b.pBits)[i]);
 			exit(1);
@@ -145,6 +149,71 @@ static void compareCompression(IDirect3DDevice9 *device, D3DFORMAT src, D3DFORMA
 	source->Release();
 }
 
+static void checkGpu(IDirect3DDevice9 *device)
+{
+	IDirect3DSurface9 *src = NULL, *dst = NULL;
+	CHECK(SUCCEEDED(device->CreateRenderTarget(16, 16, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &src, NULL)));
+	CHECK(SUCCEEDED(device->CreateRenderTarget(16, 16, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &dst, NULL)));
+	CHECK(SUCCEEDED(device->ColorFill(src, NULL, 0xff123456)));
+	CHECK(SUCCEEDED(device->ColorFill(dst, NULL, 0xffabcdef)));
+	RECT area = {2, 3, 13, 15};
+	CHECK(SUCCEEDED(device->BeginScene()));
+	CHECK(SurfaceCopy::copy(dst, &area, src, &area) == S_OK);
+	CHECK(SUCCEEDED(device->EndScene()));
+	auto readback = makeSurface(device, D3DFMT_A8R8G8B8, 16, 0, D3DPOOL_SYSTEMMEM);
+	CHECK(SUCCEEDED(device->GetRenderTargetData(dst, readback)));
+	D3DLOCKED_RECT lock;
+	CHECK(SUCCEEDED(readback->LockRect(&lock, NULL, D3DLOCK_READONLY)));
+	for (int y = 0; y < 16; ++y)
+		for (int x = 0; x < 16; ++x)
+		{
+			DWORD const *row = reinterpret_cast<DWORD const *>(static_cast<BYTE *>(lock.pBits)+y*lock.Pitch);
+			CHECK(row[x] == (x >= 2 && x < 13 && y >= 3 && y < 15 ? 0xff123456 : 0xffabcdef));
+		}
+	CHECK(SUCCEEDED(readback->UnlockRect()));
+	CHECK(SurfaceCopy::copy(readback, NULL, src, NULL) == S_OK);
+	CHECK(SurfaceCopy::copy(dst, &area, readback, &area) == S_OK);
+	CHECK(SUCCEEDED(device->GetRenderTargetData(dst, readback)));
+	CHECK(SUCCEEDED(readback->LockRect(&lock, NULL, D3DLOCK_READONLY)));
+	CHECK(*static_cast<DWORD *>(lock.pBits) == 0xffabcdef);
+	CHECK(reinterpret_cast<DWORD *>(static_cast<BYTE *>(lock.pBits)+3*lock.Pitch)[2] == 0xff123456);
+	CHECK(SUCCEEDED(readback->UnlockRect()));
+	readback->Release();
+	src->Release();
+	dst->Release();
+}
+
+static void checkMips(IDirect3DDevice9 *device)
+{
+	IDirect3DTexture9 *texture = NULL;
+	CHECK(SUCCEEDED(device->CreateTexture(8, 8, 4, 0, D3DFMT_DXT1, D3DPOOL_MANAGED, &texture, NULL)));
+	auto src = makeSurface(device, D3DFMT_A8R8G8B8, 4, 0);
+	D3DLOCKED_RECT lock;
+	CHECK(SUCCEEDED(src->LockRect(&lock, NULL, 0)));
+	memset(lock.pBits, 255, lock.Pitch*4);
+	CHECK(SUCCEEDED(src->UnlockRect()));
+	for (int level = 2; level <= 3; ++level)
+	{
+		IDirect3DSurface9 *mip = NULL;
+		CHECK(SUCCEEDED(texture->GetSurfaceLevel(level, &mip)));
+		CHECK(SurfaceCopy::copy(mip, NULL, src, NULL) == S_OK);
+		auto out = makeSurface(device, D3DFMT_A8R8G8B8, 4, 1);
+		CHECK(SurfaceCopy::copy(out, NULL, mip, NULL) == S_OK);
+		CHECK(SUCCEEDED(out->LockRect(&lock, NULL, D3DLOCK_READONLY)));
+		for (int y = 0; y < 4; ++y)
+			for (int x = 0; x < 4; ++x)
+			{
+				DWORD const *row = reinterpret_cast<DWORD const *>(static_cast<BYTE *>(lock.pBits)+y*lock.Pitch);
+				CHECK(row[x] == (x < (8>>level) && y < (8>>level) ? 0xffffffffu : 0));
+			}
+		CHECK(SUCCEEDED(out->UnlockRect()));
+		out->Release();
+		mip->Release();
+	}
+	src->Release();
+	texture->Release();
+}
+
 int main()
 {
 	IDirect3D9 *api = Direct3DCreate9(D3D_SDK_VERSION);
@@ -178,6 +247,14 @@ int main()
 		for (auto dst : formats)
 			if (SurfaceCopy::rgb(src) && SurfaceCopy::canDecode(dst))
 				compareCompression(device, src, dst);
+	compare(device, D3DFMT_DXT2, D3DFMT_A8R8G8B8, 264);
+	compare(device, D3DFMT_DXT4, D3DFMT_A8R8G8B8, 264);
+	compare(device, D3DFMT_A8, D3DFMT_A8R8G8B8);
+	compare(device, D3DFMT_L8, D3DFMT_A8R8G8B8);
+	compare(device, D3DFMT_A8R8G8B8, D3DFMT_A8);
+	compare(device, D3DFMT_A8R8G8B8, D3DFMT_L8);
+	checkGpu(device);
+	checkMips(device);
 	// Exercise the baked texture path with a managed destination and no explicit rectangles.
 	IDirect3DSurface9 *source = makeSurface(device, D3DFMT_X8R8G8B8, 16, 17, D3DPOOL_SYSTEMMEM);
 	IDirect3DTexture9 *texture = NULL;
