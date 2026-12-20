@@ -104,3 +104,16 @@ and the laptop dependency audit remain unconfirmed.
 Keep this experimental baseline for comparison. Before promotion, identify
 the running binaries, confirm movie sound, clean exit and reconnect, and
 retain the laptop build and test results. Publication review remains open.
+
+## Phase 1.5 texture and text checks (Win32)
+
+* JPEG is used by Direct3d9.cpp for screenshot encoding. Check output colors,
+  dimensions and quality settings after replacing the prebuilt library.
+* PCRE supplies regular expression matching, including mount name lookup in
+  SwgCuiCommandParserMount.cpp. Test valid, invalid and unmatched patterns.
+* Preserve DDS decoding independently of JPEG. Texture.cpp parses DDS headers,
+  mip levels and cubemaps. Keep direct compressed texture uploads where supported.
+  Before removing D3DX9, verify conversion and fallback decoding for DXT1 through
+  DXT5, including transparency and premultiplied alpha. Compare mip levels,
+  cubemap faces and uncompressed textures against the working Win32 client.
+  Check the surface conversion paths in Direct3d9_TextureData.cpp.
