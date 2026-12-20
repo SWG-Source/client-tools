@@ -1,7 +1,7 @@
 # Win32 baseline and release review
 
 The original Win32 control at 95eb6fec9 used Bink headers and binkw32.dll.
-On feature/win32-bmp, follow the [audio and movie test guide](vs2026-win32-test.md#experimental-win32-game-audio).
+On feature/win32-texture-export, follow the [audio and movie test guide](vs2026-win32-test.md#experimental-win32-game-audio).
 Review the FFmpeg source, build configuration and static linking requirements
 before redistribution. The historical control remains available separately.
 

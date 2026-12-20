@@ -135,9 +135,15 @@ ScreenshotBmp.h writes 32-bit BMP screenshots from cropped Direct3D surfaces.
 The optional bmptest.cpp comparison still uses D3DX9 as a reference.
 JPEG and TGA screenshot encoders are independent.
 
-| Remaining D3DX9 use | Location | Compatibility check before replacement |
+Graphics::writeImage only forwards UI texture dumps in development builds.
+Direct3d9.cpp now uses the same PRODUCTION guard for the D3DX9 exporter.
+The Release renderer keeps the Gl_api slot for binary compatibility and
+leaves it null. BMP, JPEG and TGA game screenshots use separate writers.
+Before retiring D3DX9 from developer tools, preserve subrectangles, alpha
+extraction, power-of-two padding and the supported image formats.
+
+| Remaining production D3DX9 use | Location | Compatibility check before replacement |
 | --- | --- | --- |
-| Developer texture export | Direct3d9.cpp | Preserve image formats, subrectangles and alpha handling for Graphics::writeImage. |
 | Mesh creation and vertex cache optimization | Direct3d9.cpp | Preserve triangle winding and vertex indices. |
 | Shader compilation and assembly | Direct3d9_VertexShaderData.cpp | Exercise legacy profiles, macros and include handlers. |
 | Surface conversion and copy | Direct3d9_TextureData.cpp and Direct3d9_RenderTarget.cpp | Compare format conversion, subrectangles and render-target readback. |

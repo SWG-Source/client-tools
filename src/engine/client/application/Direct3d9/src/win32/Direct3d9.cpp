@@ -279,7 +279,6 @@ namespace Direct3d9Namespace
 	void                               pixSetMarker(WCHAR const * markerName);
 	void                               pixBeginEvent(WCHAR const * eventName);
 	void                               pixEndEvent(WCHAR const * eventName);
-	bool                               writeImage(char const * file, int const width, int const height, int const pitch, int const * pixelsARGB, bool const alphaExtend, Gl_imageFormat const imageFormat, Rectangle2d const * subRect);
 
 	void                               _queryVideoMemory();
 
@@ -495,7 +494,10 @@ namespace Direct3d9Namespace
 
 	PerformanceTimer *ms_performanceTimer;
 
+#if PRODUCTION == 0
 	int nextPowerOfTwo(int x);
+	bool                               writeImage(char const * file, int const width, int const height, int const pitch, int const * pixelsARGB, bool const alphaExtend, Gl_imageFormat const imageFormat, Rectangle2d const * subRect);
+#endif
 
 	// video capture variables
 	IDirect3DSurface9 *ms_videoSurface;             // Surface to StretchRect the backbuffer to
@@ -1182,7 +1184,13 @@ bool Direct3d9::install(Gl_install *gl_install)
 	ms_glApi.pixBeginEvent = pixBeginEvent;
 	ms_glApi.pixEndEvent = pixEndEvent;
 
+	// Graphics::writeImage only forwards developer exports. Keep the ABI slot
+	// in production as well, so the following antialias callbacks never move.
+#if PRODUCTION == 0
 	ms_glApi.writeImage = writeImage;
+#else
+	ms_glApi.writeImage = NULL;
+#endif
 
 	ms_glApi.supportsAntialias = supportsAntialias;
 	ms_glApi.setAntialiasEnabled = setAntialiasEnabled;
@@ -4660,6 +4668,7 @@ void Direct3d9Namespace::pixEndEvent(WCHAR const *)
 
 // ----------------------------------------------------------------------
 
+#if PRODUCTION == 0
 int Direct3d9Namespace::nextPowerOfTwo(int x)
 {
 	x--;
@@ -4745,7 +4754,6 @@ bool Direct3d9Namespace::writeImage(char const * file, int const width, int cons
 
 // ----------------------------------------------------------------------
 
-#if PRODUCTION == 0
 bool Direct3d9Namespace::createVideoBuffers(int width, int height)
 {
 	if (ms_videoSurface || ms_videoOffScreenSurface)

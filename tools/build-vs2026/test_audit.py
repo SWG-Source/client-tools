@@ -159,11 +159,25 @@ class AuditTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "expected static JPEG"):
             self.check()
 
+    def test_renderer_exports(self):
+        folder = self.image.parent
+        self.assertTrue(audit.check_renderer_exports(folder))
+        (folder / "Direct3d9.obj").touch()
+        self.assertTrue(audit.check_renderer_exports(folder))
+        writers = "_writeScreenshotJpeg\n?write@WriteTGA@@"
+        for symbol in ("_D3DXSaveTextureToFileA@16", "_D3DXSaveSurfaceToFileW@20"):
+            self.dump.return_value = writers + "\n" + symbol
+            self.assertIn("retired image export", audit.check_renderer_exports(folder)[0])
+        self.dump.return_value = writers
+        self.assertEqual([], audit.check_renderer_exports(folder))
+
     def test_renderer_uses_local_jpeg(self):
         project = "Direct3d9_ffp"
         with patch.object(audit, "OUTPUTS", {"app.exe": project}):
             (audit.BUILD / "app").rename(audit.BUILD / project)
             folder = audit.BUILD / project / "Release/app.tlog"
+            (folder.parent / "Direct3d9.obj").touch()
+            self.dump.return_value = "_writeScreenshotJpeg\n?write@WriteTGA@@\n    KERNEL32.dll\n"
             prefix = audit.BUILD / "vendor145/prefix"
             with self.assertRaisesRegex(SystemExit, "missing JPEG input"):
                 self.check()
