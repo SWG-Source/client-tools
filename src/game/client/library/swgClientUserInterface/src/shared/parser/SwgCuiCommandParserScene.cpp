@@ -66,7 +66,7 @@
 #include "clientUserInterface/CuiSpatialChatManager.h"
 #include "clientUserInterface/CuiStaticLootItemManager.h"
 #include "clientUserInterface/CuiTextManager.h"
-#include "pcre/pcre.h"
+#include "CommandRegex.h"
 #include "sharedCollision/CollideParameters.h"
 #include "sharedCollision/CollisionInfo.h"
 #include "sharedCollision/CollisionProperty.h"
@@ -111,7 +111,6 @@
 #include "sharedObject/RotationDynamics.h"
 #include "sharedObject/SlottedContainer.h"
 #include "sharedObject/World.h"
-#include "sharedRegex/RegexServices.h"
 #include "sharedSkillSystem/SkillManager.h"
 #include "sharedSkillSystem/SkillObject.h"
 #include "sharedTerrain/TerrainObject.h"
@@ -673,36 +672,22 @@ static void PlayAnimation (const SwgCuiCommandParserScene::StringVector_t & argv
 		}
 
 		//-- check if a match string was specified
-		pcre *regularExpression = 0;
-
-		const bool doRegex = (argv.size() >= 3);
-		if (doRegex)
+		bool const doRegex = argv.size() >= 3;
+		std::string const pattern = doRegex ? Unicode::wideToNarrow(argv[2]) : std::string();
+		CommandRegex regularExpression(doRegex ? pattern.c_str() : NULL);
+		if (doRegex && !regularExpression.valid())
 		{
-			//-- Compile the regular expression.
-			char const *errorString = 0;
-			int         errorOffset = 0;
-
-			regularExpression = pcre_compile(Unicode::wideToNarrow(argv [2]).c_str(), 0, &errorString, &errorOffset, NULL);
-			if (!regularExpression)
-			{
-				//-- Error.
-				char messageBuffer[1024];
-				snprintf(messageBuffer, sizeof(messageBuffer) - 1, "Error in regular expression [%s]: compile error=[%s], offset=[%d].\n", Unicode::wideToNarrow(argv[2]).c_str(), errorString, errorOffset);
-				messageBuffer[sizeof(messageBuffer) - 1] = '\0';
-
-				result = Unicode::narrowToWide(messageBuffer);
-				fclose(indirectionFile);
-				return;
-			}
+			char messageBuffer[1024];
+			snprintf(messageBuffer, sizeof(messageBuffer), "Error in regular expression [%s]: compile error=[%s], offset=[%d].\n", pattern.c_str(), regularExpression.error(), regularExpression.offset());
+			messageBuffer[sizeof(messageBuffer) - 1] = '\0';
+			result = Unicode::narrowToWide(messageBuffer);
+			fclose(indirectionFile);
+			return;
 		}
 
 		//-- process the file
 		char        pathBuffer [2*MAX_PATH];
 		std::string pathAsString; 
-
-		int const   maxSupportedCaptureCount = 10;
-		int const   subscriptCount           = (maxSupportedCaptureCount + 1) * 3;
-		int         captureData[subscriptCount];
 
 		while (!feof (indirectionFile))
 		{
@@ -729,13 +714,12 @@ static void PlayAnimation (const SwgCuiCommandParserScene::StringVector_t & argv
 			if (doRegex)
 			{
 				//-- Apply regular expression to the animation filename.
-				NOT_NULL(regularExpression);
-				int const resultCode = pcre_exec(regularExpression, NULL, pathAsString.c_str(), pathAsString.length(), 0, 0, &captureData[0], sizeof(captureData));
+				int const resultCode = regularExpression.match(pathAsString.c_str());
 				if (resultCode < 0)
 				{
 					//-- The animation name did not match.
 					addAnimation = false;
-					DEBUG_WARNING(resultCode < -1, ("pcre_exec error: return code = (%d).", resultCode));
+					DEBUG_WARNING(resultCode < -1, ("regex match error: return code = (%d).", resultCode));
 				}
 			}
 
@@ -746,12 +730,7 @@ static void PlayAnimation (const SwgCuiCommandParserScene::StringVector_t & argv
 		IGNORE_RETURN (fclose (indirectionFile));
 		indirectionFile = 0;
 
-		if (regularExpression)
-		{
-			//-- Cleanup regular expression memory allocation.
-			RegexServices::freeMemory(regularExpression);
-			regularExpression = 0;
-		}
+
 	}
 
 	// strategy: for each animation file specified, try to load it and

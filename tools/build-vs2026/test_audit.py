@@ -105,6 +105,17 @@ class AuditTest(unittest.TestCase):
                 self.assertRegex("a.lib\nC:\\libs\\" + lib + ".LIB\n", audit.RETIRED_LINK)
         self.assertNotRegex(r"C:\libMozilla\other.lib", audit.RETIRED_LINK)
 
+    def test_old_pcre(self):
+        for path in (r"C:\src\external\3rd\library\pcre\4.1\pcre.h", r"C:\lib\libpcre.a"):
+            self.log.write_text(path, encoding="utf-16")
+            with self.assertRaisesRegex(SystemExit, "legacy PCRE"):
+                self.check()
+
+    def test_dynamic_pcre(self):
+        self.dump.return_value = "    pcre2-8.dll\n"
+        with self.assertRaisesRegex(SystemExit, "expected static PCRE2"):
+            self.check()
+
     def test_old_jpeg(self):
         self.log.write_text(r"C:\src\external\3rd\library\libjpeg\include\jpeglib.h", encoding="utf-16")
         with self.assertRaisesRegex(SystemExit, "legacy JPEG"):

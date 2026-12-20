@@ -26,6 +26,7 @@ def audit():
     errors = []
     client_inputs = set()
     renderer_inputs = {}
+    ui_inputs = set()
     for log in logs:
         text = log.read_text(encoding="utf-16")
         if log.name.lower().startswith("link.read.") and log.parents[2].name == "SwgClient":
@@ -39,7 +40,11 @@ def audit():
             errors.append(f"{log}: legacy Miles SDK input")
         if re.search(r"[\\/]external[\\/]3rd[\\/]library[\\/]libjpeg[\\/]", text, re.I):
             errors.append(f"{log}: legacy JPEG input")
+        if re.search(r"[\\/]external[\\/]3rd[\\/]library[\\/]pcre[\\/]|[\\/]libpcre\.a$", text, re.I | re.M):
+            errors.append(f"{log}: legacy PCRE input")
         project = log.parents[2].name
+        if project == "swgClientUserInterface" and log.name.lower().startswith("cl.read."):
+            ui_inputs.update(text.lower().splitlines())
         if project.startswith("Direct3d9"):
             step = log.name.lower().split(".")[0]
             renderer_inputs.setdefault((project, step), set()).update(text.lower().splitlines())
@@ -52,6 +57,8 @@ def audit():
         for step in ("cl", "link"):
             if not any(folder in p.parents and p.name.lower().startswith(step + ".read.") for p in logs):
                 errors.append(f"{name}: missing {step} input log")
+        if project == "swgClientUserInterface" and log.name.lower().startswith("cl.read."):
+            ui_inputs.update(text.lower().splitlines())
         if project.startswith("Direct3d9"):
             for step, relative in (("cl", "include/jpeglib.h"), ("link", "lib/jpeg-static.lib")):
                 expected = BUILD / "vendor145/prefix" / relative
@@ -82,11 +89,16 @@ def audit():
         for dll in imports:
             if re.match(r"(?:lib)?(?:turbo)?jpeg[^.]*\.dll$", dll, re.I):
                 errors.append(f"{name}: expected static JPEG, found {dll}")
+            if re.match(r"(?:lib)?pcre.*\.dll$", dll, re.I):
+                errors.append(f"{name}: expected static PCRE2, found {dll}")
             if LEGACY.search(dll):
                 errors.append(f"{name}: legacy dependency {dll}")
         print(f"{name}: {', '.join(imports)}")
     if "SwgClient_r.exe" in OUTPUTS:
-        for name in ("libzs.lib", "libxml2s.lib", "swgaudio.lib", "swgmovie.lib", "avformat.lib",
+        header = BUILD / "vendor145/prefix/include/pcre2.h"
+        if str(header).lower() not in ui_inputs:
+            errors.append(f"Missing PCRE2 header input {header}")
+        for name in ("pcre2-8-static.lib", "libzs.lib", "libxml2s.lib", "swgaudio.lib", "swgmovie.lib", "avformat.lib",
                      "avcodec.lib", "swscale.lib", "avutil.lib"):
             expected = BUILD / "vendor145/prefix/lib" / name
             if str(expected).lower() not in client_inputs:

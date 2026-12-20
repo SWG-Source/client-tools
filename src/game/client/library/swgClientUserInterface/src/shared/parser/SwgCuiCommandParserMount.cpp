@@ -17,7 +17,7 @@
 #include "clientGraphics/RenderWorld.h"
 #include "clientSkeletalAnimation/SkeletalAppearance2.h"
 #include "clientUserInterface/CuiCombatManager.h"
-#include "pcre/pcre.h"
+#include "CommandRegex.h"
 #include "sharedFoundation/CrcString.h"
 #include "sharedFoundation/ConstCharCrcString.h"
 #include "sharedGame/MountValidScaleRangeTable.h"
@@ -28,7 +28,6 @@
 #include "sharedObject/ObjectTemplateList.h"
 #include "sharedObject/SlottedContainmentProperty.h"
 #include "sharedObject/SlotIdManager.h"
-#include "sharedRegex/RegexServices.h"
 #include "swgSharedUtility/States.def"
 
 #include "Unicode.h"
@@ -154,13 +153,10 @@ bool SwgCuiCommandParserMountNamespace::lookupMountNameByRegex(char const *mount
 	NOT_NULL(mountNameRegex);
 
 	//-- Compile the regex.
-	char const *errorString = NULL;
-	int         errorOffset = 0;
-
-	pcre *const compiledRegex = pcre_compile(mountNameRegex, 0, &errorString, &errorOffset, NULL);
-	if (!compiledRegex)
+	CommandRegex compiledRegex(mountNameRegex);
+	if (!compiledRegex.valid())
 	{
-		DEBUG_WARNING(true, ("failed to compile regex [%s]: errorString=[%s], errorOffset=[%d]", mountNameRegex, errorString, errorOffset));
+		DEBUG_WARNING(true, ("failed to compile regex [%s]: errorString=[%s], errorOffset=[%d]", mountNameRegex, compiledRegex.error(), compiledRegex.offset()));
 		return false;
 	}
 
@@ -173,10 +169,10 @@ bool SwgCuiCommandParserMountNamespace::lookupMountNameByRegex(char const *mount
 		CrcString const &testMountName = MountValidScaleRangeTable::getCreatureName(i);
 
 		// Test mount name against regex.
-		int const regexCompareCode = pcre_exec(compiledRegex, NULL, testMountName.getString(), static_cast<int>(strlen(testMountName.getString())), 0, 0, 0, 0);
+		int const regexCompareCode = compiledRegex.match(testMountName.getString());
 		if (regexCompareCode < -1)
 		{
-			DEBUG_WARNING(true, ("error: pcre_exec returned [%d] with regex [%s] trying to match against [%s].", regexCompareCode, mountNameRegex, mountName->getString()));
+			DEBUG_WARNING(true, ("error: regex match returned [%d] with regex [%s] trying to match against [%s].", regexCompareCode, mountNameRegex, testMountName.getString()));
 			break;
 		}
 		else if (regexCompareCode >= 0)
@@ -185,9 +181,6 @@ bool SwgCuiCommandParserMountNamespace::lookupMountNameByRegex(char const *mount
 			mountName   = &testMountName;
 		}
 	}
-
-	//-- Release resources.
-	RegexServices::freeMemory(compiledRegex);
 
 	return returnValue;
 }

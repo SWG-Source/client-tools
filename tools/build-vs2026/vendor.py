@@ -16,7 +16,13 @@ JPEG = (
     "6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a",
     ["ENABLE_SHARED", "WITH_CRT_DLL", "WITH_SIMD", "WITH_TOOLS", "WITH_TESTS", "WITH_TURBOJPEG"],
 )
+PCRE2 = (
+    "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.50/pcre2-10.50.tar.gz",
+    "6b82c13aec938cc8187e31d067277160ebd2262524c3ecd2dbf392511d623e4d",
+    ["BUILD_SHARED_LIBS", "PCRE2_BUILD_PCRE2GREP", "PCRE2_BUILD_TESTS", "PCRE2_SUPPORT_JIT"],
+)
 PACKAGES = [
+    PCRE2,
     JPEG,
     ("https://zlib.net/zlib-1.4.tar.gz",
      "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",
@@ -84,7 +90,18 @@ def test_jpeg():
         subprocess.run([Path(tmp) / "jpegtest.exe"], cwd=tmp, check=True)
 
 
+def test_regex():
+    parser = ROOT / "src/game/client/library/swgClientUserInterface/src/shared/parser"
+    with tempfile.TemporaryDirectory(dir=CACHE, ignore_cleanup_errors=True) as tmp:
+        subprocess.run(["cl", "/nologo", "/O2", "/MT", "/EHsc", "/DSWG_PCRE2",
+                        "/I" + str(PREFIX / "include"), "/I" + str(parser),
+                        Path(__file__).with_name("regextest.cpp").resolve(),
+                        "/link", PREFIX / "lib/pcre2-8-static.lib"], cwd=tmp, check=True)
+        subprocess.run([Path(tmp) / "regextest.exe"], cwd=tmp, check=True)
+
+
 def test():
+    test_regex()
     test_jpeg()
     with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
         subprocess.run(["cl", "/nologo", "/O2", "/MT", "/EHsc", "/DLIBXML_STATIC",
