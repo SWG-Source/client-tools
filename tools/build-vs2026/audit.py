@@ -54,8 +54,6 @@ def check_renderer_symbols(folder):
         errors.append(f"{obj}: legacy D3DX mesh creation")
     # Inspect undefined C entry points across all renderer translation units.
     allowed = {"D3DXLoadSurfaceFromSurface"}
-    if folder.parent.name != "Direct3d9_ffp":
-        allowed.add("D3DXCompileShader")
     calls = set(re.findall(r"\bUNDEF\b[^\n]*\|\s+(?:__imp_)?_?(D3DX\w+)", symbols))
     for call in sorted(calls - allowed):
         errors.append(f"{folder}: unexpected D3DX9 reference {call}")

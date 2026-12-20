@@ -62,15 +62,63 @@ public:
 		}
 	}
 
-	HRESULT compile20(char const *source, size_t length, D3D_SHADER_MACRO const *defines,
+	// vs_1_1 has only 128 slots. Batch four scalar clamps and multiplies
+	// into vector operations while reusing the asset's attenuation calculation.
+	static void batchPointLights(std::string &text)
+	{
+		std::string const signature = "float4 calculateDiffusePointLight(";
+		std::string const tail = "return max(dot(normal_w, lightDirection), 0.0) * distanceAttenuation * light.diffuseColor;";
+		size_t const start = text.find(signature);
+		if (start == std::string::npos || text.find("swgPointFactors") != std::string::npos)
+			return;
+		size_t const finish = text.find(tail, start);
+		if (finish == std::string::npos || text.find('}', start) < finish)
+			return;
+
+		std::string helper = "float2 swgPointFactors(" + text.substr(start+signature.size(), finish-start-signature.size());
+		helper += "return float2(dot(normal_w,lightDirection),distanceAttenuation);}\n";
+		helper += "float4 swgPointWeights(float3 pos,float3 n){float4 d,a;float2 f;\n";
+		for (int i = 0; i < 4; ++i)
+		{
+			std::string const index(1, char('0'+i));
+			helper += "f=swgPointFactors(lightData.point["+index+"],pos,n);d["+index+"]=f.x;a["+index+"]=f.y;\n";
+		}
+		helper += "return max(d,0)*a;}\n";
+
+		bool changed = false;
+		char const *outputs[] = {"result", "output.diffuse"};
+		for (char const *output : outputs)
+		{
+			std::string const add = std::string(output) + " += ";
+			std::string before, after = "float4 swgWeights = swgPointWeights(vertexPosition_w, normal_w);\n";
+			for (int i = 0; i < 4; ++i)
+			{
+				std::string const index(1, char('0'+i));
+				std::string const light = "lightData.point[" + index + "]";
+				if (i)
+					before += text.find("\r\n") == std::string::npos ? "\n\t" : "\r\n\t";
+				before += add + "calculateDiffusePointLight(" + light + ", vertexPosition_w, normal_w);";
+				after += add + "swgWeights[" + index + "] * " + light + ".diffuseColor;\n";
+			}
+			for (size_t pos = text.find(before, finish); pos != std::string::npos; pos = text.find(before, pos+after.size()))
+			{
+				text.replace(pos, before.size(), after);
+				changed = true;
+			}
+		}
+		if (changed)
+			text.insert(start, helper);
+	}
+
+	HRESULT compile(char const *target, char const *source, size_t length, D3D_SHADER_MACRO const *defines,
 		ID3DInclude *includes, ID3DBlob **code, ID3DBlob **errors) const
 	{
 		if (!m_compile)
 			return E_NOTIMPL;
 		std::string text(source, length);
 		stripInputSlots(text);
-		return m_compile(text.data(), text.size(), NULL, defines, includes, "main", "vs_2_0",
-			D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY, 0, code, errors);
+		return m_compile(text.data(), text.size(), NULL, defines, includes, "main", target,
+			D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | (!strcmp(target, "vs_1_1") ? D3DCOMPILE_OPTIMIZATION_LEVEL3 : 0), 0, code, errors);
 	}
 
 private:

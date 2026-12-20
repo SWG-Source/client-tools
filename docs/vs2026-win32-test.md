@@ -55,9 +55,12 @@ python -c "import vendor; vendor.test_vertex_assembly()"
 
 The test compares both profiles with three texture registers, an include
 and a missing-file error. Assembly shaders require the Windows system
-d3dcompiler_47.dll with D3DAssemble. The fixed-function renderer does
-not need the assembler. D3DX9 still handles legacy HLSL and surface
-conversions outside the native paths. Do not copy a
+d3dcompiler_47.dll with D3DAssemble. Both HLSL profiles use D3DCompile
+from that same DLL. For vs_1_1 the renderer batches the four point light
+weights in memory to fit the 128-slot limit. Check point lights, water and
+terrain when testing that profile. The fixed-function renderer does not
+need the compiler. D3DX9 still handles surface conversions outside the
+native paths. Do not copy a
 compiler DLL into the game folder. In a shader-enabled renderer check the
 sky, terrain, reflective equipment, moving characters and weapon effects.
 Compare the same scene against the previous build. For failures record the
@@ -96,7 +99,7 @@ Restore the previous screenshot format afterward.
 
 The two shader-capable renderers now use DirectXMath from the Windows SDK.
 The fixed-function path still uses D3DMATRIX and SetTransform. D3DX9 remains
-in the kit for shader compilation, surface conversion
+in the kit for surface conversion
 and the reference calculations in the matrix test.
 
 The dependency tests include a comparison against the Win32 D3DX9 library.

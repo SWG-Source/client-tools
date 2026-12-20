@@ -188,6 +188,8 @@ class AuditTest(unittest.TestCase):
         self.assertIn("unexpected D3DX9 reference D3DXAssembleShader", audit.check_renderer_symbols(folder)[0])
         self.assertIn(shader, self.dump.call_args.args[0])
         self.dump.return_value = writers + "144 00000000 UNDEF notype () External | _D3DXCompileShader@40\n"
+        self.assertIn("unexpected D3DX9 reference D3DXCompileShader", audit.check_renderer_symbols(folder)[0])
+        self.dump.return_value = writers + "144 00000000 UNDEF notype () External | _D3DXLoadSurfaceFromSurface@32\n"
         self.assertEqual([], audit.check_renderer_symbols(folder))
 
     def test_renderer_uses_local_jpeg(self):

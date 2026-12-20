@@ -79,12 +79,37 @@ int main()
 		"float4 main(Input i) : POSITION { return i.pos + point * i.uv.x; }";
 	D3D_SHADER_MACRO macros[] = {{"point", "swgPoint"},
 		{"DECLARE_textureCoordinateSets", declaration.c_str()}, {NULL, NULL}};
-	CHECK(SUCCEEDED(assembler.compile20(hlsl, sizeof(hlsl)-1, macros, NULL, &code, NULL)));
+	CHECK(SUCCEEDED(assembler.compile("vs_2_0", hlsl, sizeof(hlsl)-1, macros, NULL, &code, NULL)));
 	CHECK(code && *static_cast<DWORD const *>(code->GetBufferPointer()) == D3DVS_VERSION(2,0));
 	code->Release();
 	code = NULL;
+	CHECK(SUCCEEDED(assembler.compile("vs_1_1", hlsl, sizeof(hlsl)-1, macros, NULL, &code, NULL)));
+	CHECK(code && *static_cast<DWORD const *>(code->GetBufferPointer()) == D3DVS_VERSION(1,1));
+	code->Release();
+	code = NULL;
+
+	// Exercise the limited-profile rewrite without needing game data.
+	std::string lights =
+		"struct PointLight {float3 direction; float4 diffuseColor;};\n"
+		"struct Lights {PointLight point[4];}; Lights lightData : register(c0);\n"
+		"float4 calculateDiffusePointLight(PointLight light,float3 pos,float3 normal_w){\n"
+		"float3 lightDirection=light.direction-pos;float distanceAttenuation=1;\n"
+		"return max(dot(normal_w, lightDirection), 0.0) * distanceAttenuation * light.diffuseColor;}\n"
+		"float4 main(float3 vertexPosition_w:POSITION,float3 normal_w:NORMAL):POSITION{float4 result=0;\n";
+	for (int i = 0; i < 4; ++i)
+		lights += "\tresult += calculateDiffusePointLight(lightData.point[" + std::to_string(i) + "], vertexPosition_w, normal_w);\n";
+	lights += "return result;}\n";
+	std::string incomplete = lights.substr(0, lights.find("point[3]"));
+	std::string const original = incomplete;
+	VertexAssembler::batchPointLights(incomplete);
+	CHECK(incomplete == original);
+	VertexAssembler::batchPointLights(lights);
+	CHECK(lights.find("swgWeights[3]") != std::string::npos);
+	CHECK(SUCCEEDED(assembler.compile("vs_1_1", lights.c_str(), lights.size(), macros, NULL, &code, NULL)));
+	code->Release();
+	code = NULL;
 	assembler.remove();
-	CHECK(assembler.compile20(hlsl, sizeof(hlsl)-1, macros, NULL, &code, NULL) == E_NOTIMPL);
+	CHECK(assembler.compile("vs_2_0", hlsl, sizeof(hlsl)-1, macros, NULL, &code, NULL) == E_NOTIMPL);
 	CHECK(!assembler.available());
 	CHECK(assembler.assemble(source, sizeof(source) - 1, NULL, &includes, &code, NULL) == E_NOTIMPL);
 	puts("Win32 vertex assembly, HLSL, remapping, includes and error checks passed");
