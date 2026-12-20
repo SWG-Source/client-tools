@@ -39,8 +39,8 @@ def check_directx(project, inputs):
     return errors + [f"{project}: missing Windows SDK input {lib}" for lib in sorted(required)]
 
 
-def check_renderer_exports(folder):
-    # D3DX9 is static, so its save functions are invisible in DLL import lists.
+def check_renderer_symbols(folder):
+    # D3DX9 is static, so its utility functions are invisible in DLL import lists.
     obj = folder / "Direct3d9.obj"
     if not obj.is_file():
         return [f"{obj}: missing renderer object"]
@@ -49,7 +49,10 @@ def check_renderer_exports(folder):
     if "writeScreenshotJpeg" not in symbols or "WriteTGA" not in symbols:
         return [f"{obj}: missing screenshot writer symbols"]
     retired = re.findall(r"\b_?D3DXSave(?:Texture|Surface)ToFile[AW]?", symbols)
-    return [f"{obj}: retired image export {symbol}" for symbol in sorted(set(retired))]
+    errors = [f"{obj}: retired image export {symbol}" for symbol in sorted(set(retired))]
+    if re.search(r"\b_?D3DXCreateMesh(?:FVF)?(?:@\d+)?\b", symbols):
+        errors.append(f"{obj}: legacy D3DX mesh creation")
+    return errors
 
 
 def audit():
@@ -95,7 +98,7 @@ def audit():
         link_inputs = client_inputs if project == "SwgClient" else renderer_inputs.get((project, "link"), set())
         errors.extend(check_directx(project, link_inputs))
         if project.startswith("Direct3d9"):
-            errors.extend(check_renderer_exports(folder))
+            errors.extend(check_renderer_symbols(folder))
             for step, relative in (("cl", "include/jpeglib.h"), ("link", "lib/jpeg-static.lib")):
                 expected = BUILD / "vendor145/prefix" / relative
                 if str(expected).lower() not in renderer_inputs.get((project, step), set()):

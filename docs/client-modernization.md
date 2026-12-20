@@ -142,9 +142,15 @@ leaves it null. BMP, JPEG and TGA game screenshots use separate writers.
 Before retiring D3DX9 from developer tools, preserve subrectangles, alpha
 extraction, power-of-two padding and the supported image formats.
 
+The only skeletal call to optimizeIndexBuffer was already commented out.
+Release now leaves the optimizer callback null and Graphics preserves the
+input order when it is absent. The renderer ABI is unchanged. The developer
+implementation remains behind the PRODUCTION guard. The buffer can contain
+separate triangle lists and strips with their own draw ranges. Any future
+optimizer must respect those boundaries, winding and order-dependent draws.
+
 | Remaining production D3DX9 use | Location | Compatibility check before replacement |
 | --- | --- | --- |
-| Mesh creation and vertex cache optimization | Direct3d9.cpp | Preserve triangle winding and vertex indices. |
 | Shader compilation and assembly | Direct3d9_VertexShaderData.cpp | Exercise legacy profiles, macros and include handlers. |
 | Surface conversion and copy | Direct3d9_TextureData.cpp and Direct3d9_RenderTarget.cpp | Compare format conversion, subrectangles and render-target readback. |
 

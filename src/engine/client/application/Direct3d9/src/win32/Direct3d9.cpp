@@ -272,7 +272,9 @@ namespace Direct3d9Namespace
 	void                               addDeviceRestoredCallback(CallbackFunction callbackFunction);
 	void                               removeDeviceRestoredCallback(CallbackFunction callbackFunction);
 
+#if PRODUCTION == 0
 	void                               optimizeIndexBuffer(WORD *indices, int numIndices);
+#endif
 
 	void                               setBloomEnabled(bool enabled);
 
@@ -1176,19 +1178,18 @@ bool Direct3d9::install(Gl_install *gl_install)
 
 	ms_glApi.getMaximumVertexBufferStreamCount = getMaximumVertexBufferStreamCount;
 
-	ms_glApi.optimizeIndexBuffer			   = optimizeIndexBuffer;
-
 	ms_glApi.setBloomEnabled = setBloomEnabled;
 
 	ms_glApi.pixSetMarker = pixSetMarker;
 	ms_glApi.pixBeginEvent = pixBeginEvent;
 	ms_glApi.pixEndEvent = pixEndEvent;
 
-	// Graphics::writeImage only forwards developer exports. Keep the ABI slot
-	// in production as well, so the following antialias callbacks never move.
+	// Keep the callback slots in every build so the renderer ABI stays fixed.
 #if PRODUCTION == 0
+	ms_glApi.optimizeIndexBuffer = optimizeIndexBuffer;
 	ms_glApi.writeImage = writeImage;
 #else
+	ms_glApi.optimizeIndexBuffer = NULL;
 	ms_glApi.writeImage = NULL;
 #endif
 
@@ -4558,6 +4559,7 @@ float Direct3d9::stopPerformanceTimer()
 
 // ----------------------------------------------------------------------
 
+#if PRODUCTION == 0
 void Direct3d9Namespace::optimizeIndexBuffer(WORD *indices, int numIndices)
 {
 	ID3DXMesh* pD3DXMesh;
@@ -4622,6 +4624,7 @@ void Direct3d9Namespace::optimizeIndexBuffer(WORD *indices, int numIndices)
 	delete [] adjacencyTable;
 	pD3DXMesh->Release();
 }
+#endif
 
 // ----------------------------------------------------------------------
 

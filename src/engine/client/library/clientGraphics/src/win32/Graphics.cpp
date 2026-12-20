@@ -3370,7 +3370,10 @@ void Graphics::drawIndexedTriangleFan(int baseIndex, int minimumVertexIndex, int
 */
 void Graphics::optimizeIndexBuffer(Index *indices, int numIndices)
 {
-	ms_api->optimizeIndexBuffer(indices, numIndices);
+	// Production renderers leave this optional callback unset. Preserve the
+	// original index order when no triangle-list optimizer is available.
+	if (ms_api->optimizeIndexBuffer)
+		ms_api->optimizeIndexBuffer(indices, numIndices);
 }
 
 // ----------------------------------------------------------------------

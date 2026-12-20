@@ -159,17 +159,24 @@ class AuditTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "expected static JPEG"):
             self.check()
 
+    def test_legacy_mesh_optimizer(self):
+        folder = self.image.parent
+        (folder / "Direct3d9.obj").touch()
+        for symbol in ("_D3DXCreateMeshFVF@24", "_D3DXCreateMesh@24"):
+            self.dump.return_value = "_writeScreenshotJpeg\n?write@WriteTGA@@\n" + symbol
+            self.assertIn("legacy D3DX mesh", audit.check_renderer_symbols(folder)[0])
+
     def test_renderer_exports(self):
         folder = self.image.parent
-        self.assertTrue(audit.check_renderer_exports(folder))
+        self.assertTrue(audit.check_renderer_symbols(folder))
         (folder / "Direct3d9.obj").touch()
-        self.assertTrue(audit.check_renderer_exports(folder))
+        self.assertTrue(audit.check_renderer_symbols(folder))
         writers = "_writeScreenshotJpeg\n?write@WriteTGA@@"
         for symbol in ("_D3DXSaveTextureToFileA@16", "_D3DXSaveSurfaceToFileW@20"):
             self.dump.return_value = writers + "\n" + symbol
-            self.assertIn("retired image export", audit.check_renderer_exports(folder)[0])
+            self.assertIn("retired image export", audit.check_renderer_symbols(folder)[0])
         self.dump.return_value = writers
-        self.assertEqual([], audit.check_renderer_exports(folder))
+        self.assertEqual([], audit.check_renderer_symbols(folder))
 
     def test_renderer_uses_local_jpeg(self):
         project = "Direct3d9_ffp"
