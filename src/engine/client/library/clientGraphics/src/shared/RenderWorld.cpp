@@ -39,6 +39,71 @@
 
 #include <vector>
 
+#if defined(SWG_VISIBILITY_COMPARE)
+#include "VisibilityProbe.h"
+#include "sharedObject/PortalProperty.h"
+#include "sharedObject/Object.h"
+
+namespace VisibilityProbe
+{
+	Frame *current = 0;
+
+	// No engine pointers survive resolveVisibility. Never call from a worker.
+	class Sample
+	{
+	public:
+		Sample(CellProperty const *origin, Transform const &camera, Vector const &upper, Vector const &lower)
+		: previous(current)
+		{
+			Projection projection = {upper.x, lower.y, lower.x, upper.y, upper.z};
+			current = previous ? 0 : begin(origin, origin != CellProperty::getWorldCellProperty(), projection);
+			if (!current)
+				return;
+			while (void const *key = nextCell(current))
+			{
+				CellProperty const *cell = static_cast<CellProperty const *>(key);
+				for (int i = 0; i < cell->getNumberOfPortalObjects(); ++i)
+				{
+					auto const &entry = cell->getPortalObject(i);
+					if (!entry.portalList || !entry.portalProperty)
+						continue;
+					for (auto it = entry.portalList->begin(); it != entry.portalList->end(); ++it)
+					{
+						Portal const *door = *it;
+						if (!door || door->isDisabled() || door->isClosed() || !door->getNeighbor())
+						{
+							portal(current, 0, 0, 0, true);
+							continue;
+						}
+						auto const &vertices = door->getGeometry().getVertices();
+						Point points[128];
+						// Oversized or unavailable geometry leaves the opening unrestricted.
+						unsigned const count = vertices.size() <= 128 ? static_cast<unsigned>(vertices.size()) : 0;
+						Object const &owner = entry.attached ? entry.portalProperty->getOwner() : cell->getOwner();
+						for (unsigned j = 0; j < count; ++j)
+						{
+							Vector const v = camera.rotateTranslate_p2l(owner.rotateTranslate_o2w(vertices[j]));
+							points[j] = Point{v.x, v.y, v.z};
+						}
+						portal(current, door->getNeighbor()->getParentCell(), points, count, false);
+					}
+				}
+			}
+		}
+
+		~Sample()
+		{
+			Frame *sample = current;
+			current = previous;
+			finish(sample);
+		}
+
+	private:
+		Frame *previous;
+	};
+}
+#endif
+
 #define DO_OBJECT_TRACKING 0
 
 #if DO_OBJECT_TRACKING
@@ -1038,6 +1103,10 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 #endif
 	{
 		clearVisibleCells();
+#if defined(SWG_VISIBILITY_COMPARE)
+		VisibilityProbe::Sample sample(ms_cameraCell, ms_cameraToWorld,
+			ms_cameraFrustum[Camera::FV_NearUpperLeft], ms_cameraFrustum[Camera::FV_NearLowerRight]);
+#endif
 		NP_PROFILER_AUTO_BLOCK_DEFINE("resolveVisibility");
 
 		// the end of this profiler block is in RenderWorldCommander::command() case QUERY_BEGIN

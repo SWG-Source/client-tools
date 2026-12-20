@@ -1,0 +1,20 @@
+#pragma once
+
+// POD boundary between clientGraphics and the optional standalone comparator.
+// All inputs are borrowed only for the call. No visibility result returns to the game.
+namespace VisibilityProbe
+{
+	struct Frame;
+	struct Point { float x, y, z; };
+	struct Matrix { float m[4][4]; };
+	struct Projection { float left, bottom, right, top, nearZ; };
+
+	Frame *begin(void const *origin, bool interior, Projection projection);
+	void const *nextCell(Frame *);
+	void portal(Frame *, void const *target, Point const *points, unsigned count, bool closed);
+	void reportCell(Frame *, void const *cell);
+	void reportObject(Frame *, void const *cell, Matrix const &toCamera, Point center, float radius);
+	void occluder(Frame *, void const *cell, Matrix const &toCamera,
+		void const *vertices, unsigned vertexCount, int const *indices, unsigned indexCount);
+	void finish(Frame *);
+}

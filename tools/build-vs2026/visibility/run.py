@@ -1,5 +1,7 @@
 """Optional Win32 visibility experiment. No client build, asset export or deployment."""
 import argparse
+import csv
+import tempfile
 from collections import defaultdict
 import os
 from pathlib import Path
@@ -31,6 +33,29 @@ def build():
     subprocess.run([*flags, "/c", "/arch:AVX2", *sources[1:]], cwd=WORK, check=True)
     subprocess.run([*flags, "/W4", "/I", MOC, HERE / "VisibilityTest.cpp",
                     *(path.with_suffix(".obj").name for path in sources)], cwd=WORK, check=True)
+    subprocess.run([*flags, "/W4", "/I", MOC, "/c", HERE / "VisibilityProbe.cpp"], cwd=WORK, check=True)
+    library = WORK / "VisibilityProbe.lib"
+    subprocess.run(["lib", "/nologo", "/out:VisibilityProbe.lib", "VisibilityProbe.obj",
+                    *(path.with_suffix(".obj").name for path in sources)], cwd=WORK, check=True)
+    with tempfile.TemporaryDirectory(dir=WORK) as folder:
+        directory = Path(folder)
+        exe = directory / "ProbeTest.exe"
+        log = directory / "visibility-compare.csv"
+        subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
+        subprocess.run([exe], cwd=WORK, check=True)
+        if log.exists():
+            raise RuntimeError("Unexpected log without marker")
+        (directory / "visibility-compare.enabled").touch()
+        for _ in range(2):
+            subprocess.run([exe, "--enabled"], cwd=WORK, check=True)
+        with log.open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        expected = dict(valid=1, interior=0, cells=2, open=1, closed=1, cell_reports=3,
+                        cell_misses=1, visible_reports=6, unmapped=1, uncertain=1,
+                        portal_or_frustum_misses=1, meshes=1, triangles=2, depth_tests=2, depth_misses=1)
+        if len(rows) != 2 or any(row[k] != str(v) for row in rows for k, v in expected.items()):
+            raise RuntimeError(f"Unexpected probe results {rows}")
+        print("Passed probe opt-in, append, portal and depth checks")
 
 
 def records(game):

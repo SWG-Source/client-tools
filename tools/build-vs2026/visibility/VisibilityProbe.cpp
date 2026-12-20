@@ -1,0 +1,325 @@
+#define NOMINMAX
+#include <windows.h>
+#include "VisibilityProbe.h"
+#include "PortalVisibility.h"
+#include "MaskedOcclusionCulling.h"
+#include <cstdio>
+#include <cfloat>
+#include <cstring>
+#include <memory>
+#include <unordered_map>
+
+namespace VisibilityProbe
+{
+	using namespace Visibility;
+	using MOC = MaskedOcclusionCulling;
+	using Clock = LARGE_INTEGER;
+
+	static Clock tick()
+	{
+		Clock value;
+		QueryPerformanceCounter(&value);
+		return value;
+	}
+
+	static Point transform(Matrix const &m, Point p)
+	{
+		Point r;
+		r.x = m.m[0][0]*p.x + m.m[0][1]*p.y + m.m[0][2]*p.z + m.m[0][3];
+		r.y = m.m[1][0]*p.x + m.m[1][1]*p.y + m.m[1][2]*p.z + m.m[1][3];
+		r.z = m.m[2][0]*p.x + m.m[2][1]*p.y + m.m[2][2]*p.z + m.m[2][3];
+		return r;
+	}
+
+	struct Frame
+	{
+		Projection projection;
+		bool interior;
+		bool valid = true;
+		size_t cursor = 0;
+		unsigned open = 0, closed = 0, reported = 0, unknown = 0, uncertainObjects = 0;
+		unsigned submitted = 0, skipped = 0, triangles = 0;
+		Clock started = tick();
+		Clock snapshotEnd = {};
+		std::vector<Cell> cells;
+		std::vector<void const *> keys;
+		std::vector<unsigned> depth;
+		std::unordered_map<void const *, size_t> ids;
+		std::vector<void const *> reportedCells;
+		std::unique_ptr<MOC, void(*)(MOC *)> depthBuffer{nullptr, MOC::Destroy};
+
+		size_t intern(void const *key, unsigned level)
+		{
+			auto added = ids.emplace(key, keys.size());
+			if (added.second)
+			{
+				keys.push_back(key);
+				depth.push_back(level);
+				cells.emplace_back();
+			}
+			return added.first->second;
+		}
+
+		// Project to the same off-center frustum passed to the dPVS camera.
+		Point clip(Point p) const
+		{
+			Projection const &v = projection;
+			return {(2*v.nearZ*p.x - (v.right+v.left)*p.z)/(v.right-v.left),
+				(2*v.nearZ*p.y - (v.top+v.bottom)*p.z)/(v.top-v.bottom), p.z};
+		}
+
+		Bounds project(Point const *points, unsigned count) const
+		{
+			Bounds b = {{FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX}, FLT_MAX};
+			float farthest = -FLT_MAX;
+			if (!count)
+				return {};
+			for (unsigned i = 0; i < count; ++i)
+			{
+				Point const p = clip(points[i]);
+				if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z))
+					return {};
+				farthest = std::max(farthest, p.z);
+				b.nearestW = std::min(b.nearestW, p.z);
+				if (p.z <= projection.nearZ)
+					continue;
+				b.rect.left = std::min(b.rect.left, p.x/p.z);
+				b.rect.right = std::max(b.rect.right, p.x/p.z);
+				b.rect.bottom = std::min(b.rect.bottom, p.y/p.z);
+				b.rect.top = std::max(b.rect.top, p.y/p.z);
+			}
+			if (farthest < projection.nearZ)
+				return {{2,2,3,3}, projection.nearZ+1};
+			// Keep near-plane crossings conservative instead of projecting through the eye.
+			return b;
+		}
+	};
+
+	static wchar_t logPath[MAX_PATH];
+	static bool enabled()
+	{
+		wchar_t path[MAX_PATH];
+		DWORD const n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+		if (!n || n >= MAX_PATH)
+			return false;
+		wchar_t *base = wcsrchr(path, L'\\');
+		if (!base)
+			return false;
+		base[1] = 0;
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare.csv") ||
+			wcscat_s(path, L"visibility-compare.enabled"))
+			return false;
+		DWORD const attr = GetFileAttributesW(path);
+		return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
+	}
+
+	Frame *begin(void const *origin, bool interior, Projection projection)
+	{
+		static bool const active = enabled();
+		static DWORD last = GetTickCount()-1000;
+		DWORD const now = GetTickCount();
+		if (!active || !origin || now-last < 1000 || !(projection.nearZ > 0) ||
+			!(projection.right > projection.left && projection.top > projection.bottom))
+			return nullptr;
+		last = now;
+		try
+		{
+			std::unique_ptr<Frame> f(new Frame);
+			f->projection = projection;
+			f->interior = interior;
+			f->intern(origin, 0);
+			return f.release();
+		}
+		catch (...) { return nullptr; }
+	}
+
+	void const *nextCell(Frame *f)
+	{
+		while (f->valid && f->cursor < f->keys.size())
+		{
+			size_t const i = f->cursor++;
+			if (f->depth[i] < 8)
+				return f->keys[i];
+		}
+		f->snapshotEnd = tick();
+		return nullptr;
+	}
+
+	void portal(Frame *f, void const *target, Point const *points, unsigned count, bool closed)
+	{
+		if (!f->valid)
+			return;
+		if (closed)
+		{
+			++f->closed;
+			return;
+		}
+		if (!target || !f->cursor || ++f->open > 16384)
+		{
+			f->valid = false;
+			return;
+		}
+		try
+		{
+			Bounds const b = f->project(points, count);
+			Rect overlap;
+			if (!uncertain(b, f->projection.nearZ) && !intersect({-1,-1,1,1}, b.rect, overlap))
+				return;
+			size_t const src = f->cursor-1;
+			size_t const dst = f->intern(target, f->depth[src]+1);
+			f->cells[src].exits.push_back({dst, b, true});
+		}
+		catch (...) { f->valid = false; }
+	}
+
+	void reportCell(Frame *f, void const *cell)
+	{
+		try { f->reportedCells.push_back(cell); }
+		catch (...) { f->valid = false; }
+	}
+
+	void reportObject(Frame *f, void const *cell, Matrix const &m, Point center, float radius)
+	{
+		if (!f->valid)
+			return;
+		if (++f->reported > 65536)
+		{
+			f->valid = false;
+			return;
+		}
+		auto const it = f->ids.find(cell);
+		if (it == f->ids.end())
+		{
+			++f->unknown;
+			return;
+		}
+		Point corners[8];
+		for (int i = 0; i < 8; ++i)
+			corners[i] = transform(m, {center.x + (i&1 ? radius : -radius),
+				center.y + (i&2 ? radius : -radius), center.z + (i&4 ? radius : -radius)});
+		Bounds const b = radius > 0 ? f->project(corners, 8) : Bounds{};
+		if (uncertain(b, f->projection.nearZ))
+			++f->uncertainObjects;
+		try { f->cells[it->second].objects.push_back(b); }
+		catch (...) { f->valid = false; }
+	}
+
+	void occluder(Frame *f, void const *cell, Matrix const &m, void const *vertices,
+		unsigned vertexCount, int const *indices, unsigned indexCount)
+	{
+		// Only explicit write meshes from the camera cell may contribute depth.
+		if (!f->valid || cell != f->keys.front())
+			return;
+		if (!vertexCount || !indexCount || indexCount%3 || vertexCount > 65536 ||
+			indexCount > 3*(32768-f->triangles))
+		{
+			++f->skipped;
+			return;
+		}
+		try
+		{
+			std::vector<float> xyzw(vertexCount*4);
+			for (unsigned i = 0; i < vertexCount; ++i)
+			{
+				Point v;
+				memcpy(&v, static_cast<char const *>(vertices)+i*sizeof(Point), sizeof(Point));
+				Point const p = f->clip(transform(m, v));
+				if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
+					p.z <= f->projection.nearZ)
+				{
+					++f->skipped;
+					return;
+				}
+				xyzw[4*i] = p.x;
+				xyzw[4*i+1] = p.y;
+				xyzw[4*i+3] = p.z;
+			}
+			for (unsigned i = 0; i < indexCount; ++i)
+				if (unsigned(indices[i]) >= vertexCount)
+				{
+					++f->skipped;
+					return;
+				}
+			if (!f->depthBuffer)
+			{
+				f->depthBuffer.reset(MOC::Create());
+				if (!f->depthBuffer)
+				{
+					f->valid = false;
+					return;
+				}
+				f->depthBuffer->SetResolution(512,256);
+				f->depthBuffer->SetNearClipPlane(f->projection.nearZ);
+				f->depthBuffer->ClearBuffer();
+			}
+			f->depthBuffer->RenderTriangles(xyzw.data(), reinterpret_cast<unsigned const *>(indices),
+				indexCount/3, nullptr, MOC::BACKFACE_NONE);
+			f->triangles += indexCount/3;
+			++f->submitted;
+		}
+		catch (...) { f->valid = false; }
+	}
+
+	void finish(Frame *raw)
+	{
+		std::unique_ptr<Frame> f(raw);
+		if (!f)
+			return;
+		Clock const comparisonStart = tick();
+		unsigned portalMiss = 0, depthMiss = 0, cellMiss = 0, tested = 0;
+		try
+		{
+			// An unbounded sentinel records portal reachability independently of objects.
+			for (auto &cell : f->cells)
+				cell.objects.push_back({});
+			Candidates reached;
+			auto clear = [](size_t, Rect, float) { return false; };
+			f->valid = f->valid && query(f->cells, 0, f->projection.nearZ, clear, reached);
+			if (f->valid)
+			{
+				for (void const *cell : f->reportedCells)
+				{
+					auto const it = f->ids.find(cell);
+					if (it == f->ids.end() || !reached[it->second].back())
+						++cellMiss;
+				}
+				for (size_t i = 0; i < reached.size(); ++i)
+					for (size_t j = 0; j+1 < reached[i].size(); ++j)
+					{
+						if (!reached[i][j])
+						{
+							++portalMiss;
+							continue;
+						}
+						Bounds const &b = f->cells[i].objects[j];
+						Rect r;
+						if (i != 0 || !f->depthBuffer || uncertain(b, f->projection.nearZ) ||
+							!intersect({-1,-1,1,1}, b.rect, r))
+							continue;
+						++tested;
+						if (f->depthBuffer->TestRect(r.left,r.bottom,r.right,r.top,b.nearestW) == MOC::OCCLUDED)
+							++depthMiss;
+					}
+			}
+		}
+		catch (...) { f->valid = false; }
+		Clock frequency;
+		QueryPerformanceFrequency(&frequency);
+		double const ms = 1000.0 / frequency.QuadPart;
+		double const snapshot = (f->snapshotEnd.QuadPart - f->started.QuadPart)*ms;
+		double const compare = (tick().QuadPart - comparisonStart.QuadPart)*ms;
+		FILE *file = nullptr;
+		if (_wfopen_s(&file, logPath, L"ab") || !file)
+			return;
+		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms\n");
+		SYSTEMTIME t;
+		GetSystemTime(&t);
+		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f\n",
+			t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond,int(f->valid),int(f->interior),
+			f->cells.size(),f->open,f->closed,f->reportedCells.size(),cellMiss,
+			f->reported,f->unknown,f->uncertainObjects,portalMiss,f->submitted,f->skipped,
+			f->triangles,tested,depthMiss,snapshot,compare);
+		fclose(file);
+	}
+}

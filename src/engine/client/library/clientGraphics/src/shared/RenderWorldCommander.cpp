@@ -26,6 +26,46 @@
 #include "dpvsCell.hpp"
 #include "dpvsObject.hpp"
 
+#if defined(SWG_VISIBILITY_COMPARE)
+#include "VisibilityProbe.h"
+#include "sharedMath/IndexedTriangleList.h"
+#include "dpvsModel.hpp"
+#include "../../../clientObject/src/shared/appearance/DetailAppearanceTemplate.h"
+
+namespace VisibilityProbe
+{
+	extern Frame *current;
+	static void visible(DPVS::Object const &object, Appearance const &appearance, DPVS::Matrix4x4 const &matrix)
+	{
+		DPVS::Cell const *cell = object.getCell();
+		void const *key = cell ? cell->getUserPointer() : 0;
+		Matrix transform;
+		static_assert(sizeof(transform.m) == sizeof(matrix.m), "Unexpected camera matrix layout");
+		memcpy(transform.m, matrix.m, sizeof(transform.m));
+		DPVS::Vector3 center;
+		float radius = 0;
+		DPVS::Model const *model = object.getTestModel();
+		if (!model)
+			return;
+		model->getSphere(center, radius);
+		reportObject(current, key, transform, Point{center.v[0],center.v[1],center.v[2]}, radius);
+
+		DPVS::Model const *write = object.getWriteModel();
+		if (!write)
+			return;
+		auto const *detail = dynamic_cast<DetailAppearanceTemplate const *>(appearance.getAppearanceTemplate());
+		if (!detail || detail->getDpvsWriteShape() != write)
+			return;
+		IndexedTriangleList const *shape = detail->getWriteShape();
+		if (!shape || shape->getVertices().empty() || shape->getIndices().empty())
+			return;
+		static_assert(sizeof(Vector) == sizeof(Point), "Unexpected mesh vertex layout");
+		occluder(current, key, transform, &shape->getVertices().front(), static_cast<unsigned>(shape->getVertices().size()),
+			&shape->getIndices().front(), static_cast<unsigned>(shape->getIndices().size()));
+	}
+}
+#endif
+
 #define V3_TO_VECTOR(a)  (reinterpret_cast<Vector *>(&a)[0])
 
 #include <typeinfo>
@@ -181,6 +221,10 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 				NP_PROFILER_AUTO_BLOCK_DEFINE("RenderWorldCommander::cellImmediateReport");
 
 				const CellProperty *cell = static_cast<const CellProperty *>(getCell()->getUserPointer());
+#if defined(SWG_VISIBILITY_COMPARE)
+				if (VisibilityProbe::current)
+					VisibilityProbe::reportCell(VisibilityProbe::current, cell);
+#endif
 				RenderWorld::cellVisible(cell);
 				cell->callPreVisibilityTraversalRenderHookFunctions();
 		} break;
@@ -386,6 +430,14 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 				++ms_numberOfVisibleObjects;
 #endif
 
+#if defined(SWG_VISIBILITY_COMPARE)
+				if (VisibilityProbe::current)
+				{
+					DPVS::Matrix4x4 matrix;
+					getInstance()->getObjectToCameraMatrix(matrix);
+					VisibilityProbe::visible(*dpvsObject, *ourAppearance, matrix);
+				}
+#endif
 				m_objectRenderedThisFrame.insert(ourObject->getNetworkId());
 
 #if COMMANDER_USE_DPVS_TRANSFORMS

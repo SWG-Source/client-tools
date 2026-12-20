@@ -3,8 +3,8 @@
 ## Decision
 
 Keep the current client as the control. Test a project-owned cell and portal
-traversal layer with an optional CPU occlusion backend. This experiment builds
-separately and does not change a client project, installer or deployment.
+traversal layer with an optional CPU occlusion backend. The default client build omits
+the experiment. The optional comparison build leaves dPVS in charge of drawing.
 
 Hybrid Graphics' dPVS was [acquired by Umbra in 2006](https://www.mmorpg.com/news/dpvs-middleware-acquired-by-umbra-2000061001).
 [Amazon reportedly acquired Umbra in 2021](https://nordic9.com/news/umbra-was-acquired-by-amazon-news0788254989/).
@@ -57,20 +57,34 @@ of buildings in the world. No game assets belong in this directory.
   region-of-influence or immediate-report callbacks. A door behind an opening
   can require suppression of a duplicate neighboring door.
 
-## Next integration check
+## Win32 client comparison
 
-1. Create a read-only snapshot at the RenderWorld camera query. Map cells and
-   object identities to frame-local indices. Capture the active camera, cell
-   transforms, portal triangles, winding, closed flags and conservative bounds.
-   Avoid retaining engine pointers between frames.
-2. Replay recorded frames offline. Clip openings at the near plane before
-   projection. Include only verified opaque occluder triangles. Keep candidates
-   on invalid bounds or absent depth data. Compare frustum and portal results
-   separately from occlusion to localize differences.
-3. Keep dPVS in charge of drawing and callback order during side-by-side
-   measurements. Investigate every object it draws that the alternative drops.
-   Test city streets, doors, overlapping buildings, particles, lights, moving
-   vehicles, zone changes and reconnect. Compare frame times on the same routes.
-4. Only consider an opt-in experimental renderer after visibility, callback
-   and lifetime checks pass. Removing the DLL also requires replacing the
-   remaining exposed types in client and shared engine code. Keep x64 separate.
+Either command above also builds and tests VisibilityProbe.lib. Add
+`-p:SwgVisibility=true` to the regular v145 Win32 Release SwgClient MSBuild
+command on the same checkout. Use the resulting executable in a separate test
+copy with the upstream license. Keep the existing dPVS DLL. Omit the property
+to rebuild the ordinary client before packaging.
+
+Create an empty file named `visibility-compare.enabled` beside the test EXE
+before launch. Delete the marker and restart to disable sampling. The probe
+appends numeric counts and UTC timestamps to `visibility-compare.csv` in that
+directory at most once per second. Move the CSV between runs for separate logs.
+
+Spend five seconds at each stop. Look across a city street, approach a house,
+pause on both sides of its doorway, visit furnished rooms and turn back toward
+the street. Walk out, circle the building and ride past on a speeder. Exit the
+game. Check for both interior and exterior samples.
+
+* Exclude rows with valid=0. Check cell_misses, portal_or_frustum_misses and
+  depth_misses separately. Each indicates a potential disagreement with an
+  actual dPVS report. Investigate before changing rendering behavior.
+* Check unmapped and uncertain counts alongside visible_reports. Near-plane
+  crossings get conservative treatment. Depth tests use only explicit write
+  meshes in the camera cell. Zero depth_tests means no evidence for occlusion.
+* The probe only sees objects dPVS reports. It cannot measure extra draws or
+  establish parity. The two timing fields exclude callback work, including
+  occluder rasterization. Use independent frame timing for performance tests.
+
+Future checks include callback order, object lifetimes, zone changes and
+reconnects. Removing dPVS also requires replacing exposed engine types.
+Keep architecture changes separate.
