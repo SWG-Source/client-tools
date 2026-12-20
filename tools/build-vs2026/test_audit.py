@@ -105,6 +105,30 @@ class AuditTest(unittest.TestCase):
                 self.assertRegex("a.lib\nC:\\libs\\" + lib + ".LIB\n", audit.RETIRED_LINK)
         self.assertNotRegex(r"C:\libMozilla\other.lib", audit.RETIRED_LINK)
 
+    def test_old_jpeg(self):
+        self.log.write_text(r"C:\src\external\3rd\library\libjpeg\include\jpeglib.h", encoding="utf-16")
+        with self.assertRaisesRegex(SystemExit, "legacy JPEG"):
+            self.check()
+
+    def test_dynamic_jpeg(self):
+        self.dump.return_value = "    jpeg62.dll\n"
+        with self.assertRaisesRegex(SystemExit, "expected static JPEG"):
+            self.check()
+
+    def test_renderer_uses_local_jpeg(self):
+        project = "Direct3d9_ffp"
+        with patch.object(audit, "OUTPUTS", {"app.exe": project}):
+            (audit.BUILD / "app").rename(audit.BUILD / project)
+            folder = audit.BUILD / project / "Release/app.tlog"
+            prefix = audit.BUILD / "vendor145/prefix"
+            with self.assertRaisesRegex(SystemExit, "missing JPEG input"):
+                self.check()
+            (folder / "CL.read.1.tlog").write_text(str(prefix / "include/jpeglib.h"), encoding="utf-16")
+            with self.assertRaisesRegex(SystemExit, "jpeg-static.lib"):
+                self.check()
+            (folder / "link.read.1.tlog").write_text(str(prefix / "lib/jpeg-static.lib"), encoding="utf-16")
+            self.check()
+
     def test_x64(self):
         self.write_image(0x8664)
         with self.assertRaisesRegex(SystemExit, "expected a Win32 x86 image"):

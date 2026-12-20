@@ -25,6 +25,7 @@ def audit():
     logs = list(BUILD.glob("*/Release/**/*.read.*.tlog"))
     errors = []
     client_inputs = set()
+    renderer_inputs = {}
     for log in logs:
         text = log.read_text(encoding="utf-16")
         if log.name.lower().startswith("link.read.") and log.parents[2].name == "SwgClient":
@@ -36,6 +37,12 @@ def audit():
             errors.append(f"{log}: legacy Bink SDK input")
         if re.search(r"[\\/]external[\\/]3rd[\\/]library[\\/]miles(?:-7\.2e)?[\\/]", text, re.I):
             errors.append(f"{log}: legacy Miles SDK input")
+        if re.search(r"[\\/]external[\\/]3rd[\\/]library[\\/]libjpeg[\\/]", text, re.I):
+            errors.append(f"{log}: legacy JPEG input")
+        project = log.parents[2].name
+        if project.startswith("Direct3d9"):
+            step = log.name.lower().split(".")[0]
+            renderer_inputs.setdefault((project, step), set()).update(text.lower().splitlines())
         match = LEGACY.search(text)
         if match:
             errors.append(f"{log}: possible legacy input {match.group()}")
@@ -45,6 +52,11 @@ def audit():
         for step in ("cl", "link"):
             if not any(folder in p.parents and p.name.lower().startswith(step + ".read.") for p in logs):
                 errors.append(f"{name}: missing {step} input log")
+        if project.startswith("Direct3d9"):
+            for step, relative in (("cl", "include/jpeglib.h"), ("link", "lib/jpeg-static.lib")):
+                expected = BUILD / "vendor145/prefix" / relative
+                if str(expected).lower() not in renderer_inputs.get((project, step), set()):
+                    errors.append(f"{name}: missing JPEG input {expected}")
         binary = folder / name
         with binary.open("rb") as image:
             image.seek(60)
@@ -68,6 +80,8 @@ def audit():
         if not imports:
             errors.append(f"{name}: no DLL imports parsed")
         for dll in imports:
+            if re.match(r"(?:lib)?(?:turbo)?jpeg[^.]*\.dll$", dll, re.I):
+                errors.append(f"{name}: expected static JPEG, found {dll}")
             if LEGACY.search(dll):
                 errors.append(f"{name}: legacy dependency {dll}")
         print(f"{name}: {', '.join(imports)}")

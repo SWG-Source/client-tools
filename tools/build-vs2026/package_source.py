@@ -11,9 +11,9 @@ THIRD = "src/external/3rd/library/"
 LIBS = {
     "directx9/lib/" + name + ".lib"
     for name in ("dinput8", "dxguid", "d3d9", "d3dx9", "ddraw", "dxerr9")
-} | {"libjpeg/lib/libjpeg.lib", "ms_unicode/unicows.lib",
+} | {"ms_unicode/unicows.lib",
      "pcre/4.1/win32/lib/libpcre.a"}
-VENDORS = set("boost debughelp directx9 dpvs libjpeg pcre stlport453 trackir udplibrary ui videocapture".split())
+VENDORS = set("boost debughelp directx9 dpvs pcre stlport453 trackir udplibrary ui videocapture".split())
 SOURCE = set(".c .cpp .cc .h .hpp .inl .inc .def .rc .ico .rc2 .asm .ipp .hxx .cxx .tcc".split())
 
 

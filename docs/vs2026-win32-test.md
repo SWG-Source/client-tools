@@ -18,7 +18,7 @@ CMake and Ninja under `src/compile/win32/vendor145`. The install prefix is local
 to that checkout. Subsequent builds reuse the cache. The build still uses
 repository-supplied third-party code and libraries.
 
-Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Use a fresh local checkout of feature/win32-audio or extract the private source kit into a new directory. For the kit, read START-HERE.txt instead of running git rev-parse.
+Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Use a fresh local checkout of feature/win32-jpeg or extract the private source kit into a new directory. For the kit, read START-HERE.txt instead of running git rev-parse.
 
 ```bat
 cd /d C:\swg-v145
@@ -42,6 +42,25 @@ Expect x86, a successful stream test, build exit code 0, and a PE32 x86 executab
 A full build runs the dependency audit automatically. To repeat it from the same VS2026 prompt, run `python tools\build-vs2026\audit.py`. It checks for x86 binaries, compiler and linker tracking logs for all six deliverables, VS2013 path markers in Release input logs, and legacy runtime names in direct DLL imports. Use a fresh checkout to avoid stale tracking logs. This check cannot cover dynamically loaded components, statically linked vendor internals or every library search path. Keep the separate build test on a machine without VS2013.
 
 For the optional crash formatter check, run `python tools\build-vs2026\build.py --streams-only --check-crash-summary`. Expect both stream and crash summary tests to pass. If Windows blocks the test executable, record the error and any protection alert. Leave protection enabled and report the test as blocked.
+
+## JPEG screenshots
+
+The Release Win32 driver downloads [libjpeg-turbo 3.2.2](https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/3.2.2)
+and verifies SHA-256 before building the static x86 library. SIMD is disabled
+to avoid a separate assembler requirement on clean machines. All three
+Direct3D 9 renderers use the same encoder. The non-v145 fallback remains
+available through the original project configuration.
+
+The vendor test encodes a cropped BGRX buffer with row padding, decodes the
+JPEG and verifies dimensions, color order, orientation and quality settings.
+It also tests an invalid output directory and an invalid stride. The audit
+checks each renderer for local JPEG headers and the static library.
+
+In the separate client copy, select JPEG screenshots and capture a scene with
+distinct red and blue details. Check the newest file in `screenshots` at the
+game resolution. Try a moved window and a second quality setting. Check that
+the crop follows the game window and no row slants or red/blue swaps appear.
+Confirm rendering resumes. DDS texture loading remains a separate test.
 
 ## Experimental Win32 game audio
 
@@ -79,7 +98,7 @@ In the test copy only, set `disableCutScenes=0` under `[ClientGame]` in
 `user.cfg`. Check several profession videos in character creation with the
 volume up. The startup intro setting is separate.
 
-On feature/win32-audio the v145 client decodes .bik files with a static
+On feature/win32-jpeg the v145 client decodes .bik files with a static
 FFmpeg 8.1.4 build. The driver downloads SHA-256 pinned FFmpeg source and
 a GNU Make host tool from MSYS2. Git Bash runs the configure and make steps.
 The generated decoder and game remain x86. Allow several minutes on first

@@ -50,7 +50,7 @@ MSBuild.exe src/build/win32/swg.sln -nologo -m:4 -t:SwgClient -p:Configuration=R
 
 The project defaults still select v120. The command overrides them for this build only. For a shorter renderer check replace the target argument with `-t:Direct3d9,Direct3d9_ffp,Direct3d9_vsps,dpvs`.
 
-The Win32 renderer builds instantiate STLport containers from headers without the legacy stream library. They use the current MSVC legacy_stdio_definitions import support for references from old DirectX and JPEG inputs. The delay-load hook still routes DllExport requests to the main executable. The later Talus playtest exercised this path with the game client.
+The original Win32 renderer builds instantiate STLport containers from headers without the legacy stream library. Those builds used MSVC legacy_stdio_definitions import support for references from old DirectX and JPEG inputs. The delay-load hook still routes DllExport requests to the main executable. The later Talus playtest exercised this path with the game client.
 
 DUMPBIN verified x86 machine type and linker 14.50 on gl05_r.dll, gl06_r.dll, gl07_r.dll, DllExport.dll and dpvs.dll under src/compile/win32. The v145 Release Win32 projects now set TargetName to match each renderer and client output. No deployment to the original client was performed.
 

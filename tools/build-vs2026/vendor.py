@@ -11,13 +11,19 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "src/compile/win32/vendor145"
 PREFIX = CACHE / "prefix"
+JPEG = (
+    "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz",
+    "6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a",
+    ["ENABLE_SHARED", "WITH_CRT_DLL", "WITH_SIMD", "WITH_TOOLS", "WITH_TESTS", "WITH_TURBOJPEG"],
+)
 PACKAGES = [
+    JPEG,
     ("https://zlib.net/zlib-1.4.tar.gz",
      "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",
-     ["ZLIB_BUILD_SHARED", "ZLIB_BUILD_TESTING"]),
+     ["BUILD_SHARED_LIBS", "ZLIB_BUILD_SHARED", "ZLIB_BUILD_TESTING"]),
     ("https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz",
      "98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821",
-     ["LIBXML2_WITH_" + name for name in
+     ["BUILD_SHARED_LIBS"] + ["LIBXML2_WITH_" + name for name in
       ("DOCS", "HTTP", "ICONV", "ICU", "MODULES", "PROGRAMS", "PYTHON", "TESTS")]),
 ]
 
@@ -49,27 +55,37 @@ def sources(url, digest):
     return source
 
 
-def build():
+def build(packages=PACKAGES):
     base = Path(os.environ["VSINSTALLDIR"]) / "Common7/IDE/CommonExtensions/Microsoft/CMake"
     cmake = base / "CMake/bin/cmake.exe"
     ninja = base / "Ninja/ninja.exe"
     if not cmake.is_file() or not ninja.is_file():
         raise SystemExit("Select C++ CMake tools for Windows in VS2026 Desktop development with C++.")
     CACHE.mkdir(parents=True, exist_ok=True)
-    for url, digest, disabled in PACKAGES:
+    for url, digest, disabled in packages:
         source = sources(url, digest)
         out = CACHE / (source.name + "-build")
         subprocess.run([cmake, "-S", source, "-B", out, "-G", "Ninja",
                         f"-DCMAKE_MAKE_PROGRAM={ninja.as_posix()}",
                         "-DCMAKE_C_COMPILER=cl", "-DCMAKE_BUILD_TYPE=Release",
                         "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
-                        "-DBUILD_SHARED_LIBS=OFF", f"-DCMAKE_INSTALL_PREFIX={PREFIX.as_posix()}",
+                        f"-DCMAKE_INSTALL_PREFIX={PREFIX.as_posix()}",
                         *[f"-D{name}=OFF" for name in disabled]], check=True)
         subprocess.run([cmake, "--build", out, "--parallel", "8"], check=True)
         subprocess.run([cmake, "--install", out], check=True)
 
 
+def test_jpeg():
+    encoder = ROOT / "src/engine/client/application/Direct3d9/src/win32/ScreenshotJpeg.c"
+    with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
+        subprocess.run(["cl", "/nologo", "/O2", "/MT", "/I" + str(PREFIX / "include"),
+                        Path(__file__).with_name("jpegtest.c").resolve(), encoder,
+                        "/link", PREFIX / "lib/jpeg-static.lib"], cwd=tmp, check=True)
+        subprocess.run([Path(tmp) / "jpegtest.exe"], cwd=tmp, check=True)
+
+
 def test():
+    test_jpeg()
     with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
         subprocess.run(["cl", "/nologo", "/O2", "/MT", "/EHsc", "/DLIBXML_STATIC",
                         "/I" + str(PREFIX / "include"), "/I" + str(PREFIX / "include/libxml2"),

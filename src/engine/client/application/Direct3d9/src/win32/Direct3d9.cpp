@@ -64,7 +64,11 @@
 
 extern "C"
 {
+#ifdef SWG_TURBO_JPEG
+#include "ScreenshotJpeg.h"
+#else
 #include "jpeglib.h"
+#endif
 
 
 #if _MSC_VER < 1300
@@ -2772,14 +2776,23 @@ bool Direct3d9Namespace::screenShot(GlScreenShotFormat format, int quality, cons
 				surface->Release();
 				return false;
 			}
+			char buffer[Os::MAX_PATH_LENGTH];
+#ifdef SWG_TURBO_JPEG
+			// The front buffer covers the monitor. Its stride may include padding.
+			bool const desktop = ms_windowed && !ConfigDirect3d9::getScreenShotBackBuffer();
+			int const x = desktop ? clientTopLeft.x - monitorCoordinates.left : 0;
+			int const y = desktop ? clientTopLeft.y - monitorCoordinates.top : 0;
+			bool const saved = _snprintf_s(buffer, sizeof(buffer), _TRUNCATE, "%s.jpg", fileName) >= 0 &&
+				writeScreenshotJpeg(buffer, lockedRect.pBits, lockedRect.Pitch, x, y, ms_width, ms_height, quality);
+#else
 			byte const *start = reinterpret_cast<byte const *>(lockedRect.pBits) + offset;
 
-			// open the output file
-			char buffer[Os::MAX_PATH_LENGTH];
 			sprintf(buffer, "%s.jpg", fileName);
 			FILE *outputFile = fopen(buffer, "wb");
 			if (outputFile == NULL)
 			{
+				surface->UnlockRect();
+				surface->Release();
 				Graphics::setLastError("engine", "screenshot_failed_write_problem");
 				return false;
 			}
@@ -2822,9 +2835,19 @@ bool Direct3d9Namespace::screenShot(GlScreenShotFormat format, int quality, cons
 
 			fclose(outputFile);
 
+#endif
 			// unlock the surface
 			hresult = surface->UnlockRect();
 			FATAL_DX_HR("Unlock failed %s", hresult);
+
+#ifdef SWG_TURBO_JPEG
+			if (!saved)
+			{
+				surface->Release();
+				Graphics::setLastError("engine", "screenshot_failed_write_problem");
+				return false;
+			}
+#endif
 
 			break;
 		}
