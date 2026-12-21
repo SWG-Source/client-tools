@@ -44,7 +44,7 @@ def check_probe(flags, library):
     with tempfile.TemporaryDirectory(dir=WORK, ignore_cleanup_errors=True) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare-v5.csv"
+        log = directory / "visibility-compare-v6.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -59,8 +59,10 @@ def check_probe(flags, library):
                         write_models=1, terrain_attempts=1, terrain_meshes=1, unmapped=1, uncertain=1,
                         portal_or_frustum_misses=1, meshes=1, triangles=2, depth_tests=5, depth_misses=4,
                         margin_kept=1, skeletal_kept=1, conservative_misses=2,
-                        by_class=("Actor=1:1:0:0:0:0:1:0:0:0:0:0:0|Edge=1:1:0:0:0:1:0:0:0:0:0:0:0|"
-                                  "TestChunk=1:1:1:1:0:0:0:1:1:0:0:1:0|Unknown=2:1:0:0:0:0:0:1:0:0:0:1:1"))
+                        by_class=("Actor=1:1:0:0:0:0:1:0:1:1:0:0:0:0:1:0:0|"
+                                  "Edge=1:1:0:0:0:1:0:0:0:0:0:0:0:0:0:0:0|"
+                                  "TestChunk=1:1:1:1:0:0:0:1:1:0:0:1:0:0:0:0:0|"
+                                  "Unknown=2:1:0:0:0:0:0:1:0:0:0:1:1:0:0:4:1"))
         if len(rows) != 2 or any(row[k] != str(v) for row in rows for k, v in expected.items()):
             raise RuntimeError(f"Unexpected probe results {rows}")
         print("Passed probe opt-in, append, portal and depth checks")

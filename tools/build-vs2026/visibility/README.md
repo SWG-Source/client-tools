@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v5.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v6.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -99,8 +99,8 @@ Keep architecture changes separate.
 
 ## Depth disagreements by appearance class
 
-The v5 CSV extends the v4 by_class field. Each pipe-separated entry has the form
-`Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining:transforms:different:different_miss:rays:blocked`. Class names come from C++
+The v6 CSV extends the v5 by_class field. Each pipe-separated entry has the form
+`Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining:transforms:different:different_miss:rays:blocked:adjusted_different:scale_resolved:corners_blocked:all_blocked`. Class names come from C++
 RTTI. No player names, asset paths or pointer values are logged. These are
 report counts, so one object can appear in multiple samples.
 
@@ -146,10 +146,22 @@ Different_miss counts such differences among the remaining depth disagreements.
 An animated or deliberately offset appearance can have a different pose.
 
 Rays counts up to four remaining disagreements per class, subject to a shared
-131072 triangle budget per sample. Blocked counts rays from the camera through
+327680 ray-triangle budget per sample. Blocked counts rays from the camera through
 the projected rectangle center that intersect another instance's terrain
 before the nearest bound. This checks triangle coverage independently of the
 depth rasterizer, using the same projected geometry. A hit does not prove
 the entire object is hidden. A clear ray can also indicate a non-terrain
 occluder. Interpret with write_models and terrain_meshes. No decision from
 these checks feeds back into drawing.
+
+The original owner-scale comparison remains available. adjusted_different
+repeats the comparison using GetObjectScale from RenderWorld's occlusion
+notification code, which uses unit scale for skeletal owners. scale_resolved
+counts original differences that disappear with that rule. An initial object
+registration can use owner scale. The probe never changes the object's scale.
+
+Each sampled rectangle also gets four corner rays at the original nearest
+depth. corners_blocked ranges from zero to four times rays. all_blocked counts
+rectangles with all five sightlines blocked. Subtract it from blocked to
+find center hits with a clear corner. Five samples cannot prove continuous
+coverage. Different triangles can block different rays.

@@ -34,6 +34,11 @@
 #include "dpvsModel.hpp"
 #include "../../../clientObject/src/shared/appearance/DetailAppearanceTemplate.h"
 
+namespace RenderWorld_OcclusionNotificationNamespace
+{
+	Vector const &GetObjectScale(Object const &);
+}
+
 namespace VisibilityProbe
 {
 	extern Frame *current;
@@ -56,23 +61,29 @@ namespace VisibilityProbe
 		// Derive a second affine transform from the engine's current world pose.
 		Object const &owner = *appearance.getOwner();
 		Transform const &world = owner.getTransform_o2w();
-		Vector const scale = owner.getScale();
-		Vector const columns[] = {
-			camera.rotate_p2l(world.rotate_l2p(Vector(scale.x, 0, 0))),
-			camera.rotate_p2l(world.rotate_l2p(Vector(0, scale.y, 0))),
-			camera.rotate_p2l(world.rotate_l2p(Vector(0, 0, scale.z))),
-			camera.rotateTranslate_p2l(world.getPosition_p())
+		auto cameraPose = [&](Vector const &scale) {
+			Vector const columns[] = {
+				camera.rotate_p2l(world.rotate_l2p(Vector(scale.x, 0, 0))),
+				camera.rotate_p2l(world.rotate_l2p(Vector(0, scale.y, 0))),
+				camera.rotate_p2l(world.rotate_l2p(Vector(0, 0, scale.z))),
+				camera.rotateTranslate_p2l(world.getPosition_p())
+			};
+			Matrix engine = {};
+			for (int col = 0; col < 4; ++col)
+			{
+				engine.m[0][col] = columns[col].x;
+				engine.m[1][col] = columns[col].y;
+				engine.m[2][col] = columns[col].z;
+			}
+			engine.m[3][3] = 1;
+			return engine;
 		};
-		Matrix engine = {};
-		for (int col = 0; col < 4; ++col)
-		{
-			engine.m[0][col] = columns[col].x;
-			engine.m[1][col] = columns[col].y;
-			engine.m[2][col] = columns[col].z;
-		}
-		engine.m[3][3] = 1;
+		Matrix const engine = cameraPose(owner.getScale());
+		// Movement and cell notifications deliberately use unit scale for skeletal owners.
+		Vector const &notifiedScale = RenderWorld_OcclusionNotificationNamespace::GetObjectScale(owner);
+		Matrix const notified = notifiedScale == owner.getScale() ? engine : cameraPose(notifiedScale);
 		reportObject(current, key, transform, Point{center.v[0],center.v[1],center.v[2]}, radius, unbounded, write != 0,
-			typeid(appearance).name(), &object, appearance.asSkeletalAppearance2() != 0, &engine);
+			typeid(appearance).name(), &object, appearance.asSkeletalAppearance2() != 0, &engine, &notified);
 		if (unbounded)
 			return;
 		if (!write)

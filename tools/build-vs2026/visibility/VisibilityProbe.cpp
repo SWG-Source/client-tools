@@ -55,6 +55,7 @@ namespace VisibilityProbe
 		unsigned tested = 0, missed = 0, contributor = 0, cleared = 0, unchecked = 0;
 		unsigned marginKept = 0, skeletalKept = 0, remaining = 0;
 		unsigned transforms = 0, different = 0, differentMiss = 0, rays = 0, blocked = 0;
+		unsigned adjustedDifferent = 0, scaleResolved = 0, cornersBlocked = 0, allBlocked = 0;
 	};
 
 	struct Target
@@ -160,7 +161,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v5.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v6.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -233,7 +234,7 @@ namespace VisibilityProbe
 	}
 
 	void reportObject(Frame *f, void const *cell, Matrix const &m, Point center, float radius, bool unbounded, bool hasWrite,
-		char const *appearanceClass, void const *instance, bool skeletal, Matrix const *engine)
+		char const *appearanceClass, void const *instance, bool skeletal, Matrix const *engine, Matrix const *notified)
 	{
 		if (!f->valid)
 			return;
@@ -285,6 +286,10 @@ namespace VisibilityProbe
 					++counts.transforms;
 				if (different)
 					++counts.different;
+				if (notified ? differentTransform(m, *notified) : different)
+					++counts.adjustedDifferent;
+				else if (different)
+					++counts.scaleResolved;
 				f->targets.push_back({&counts, skeletal, different, instance});
 			}
 		}
@@ -362,23 +367,34 @@ namespace VisibilityProbe
 	static void checkRay(Frame const &f, Target target, Rect r, float nearest, unsigned &budget)
 	{
 		Counts &counts = *target.counts;
-		if (counts.rays >= 4 || budget < f.triangles)
+		unsigned const cost = 5 * f.triangles;
+		if (counts.rays >= 4 || budget < cost)
 			return;
-		budget -= f.triangles;
+		budget -= cost;
 		++counts.rays;
-		double const x = (r.left + r.right)*.5, y = (r.bottom + r.top)*.5;
+		// Center, then the four corners of the original projected bounds.
+		double const x[] = {(r.left+r.right)*.5, r.left, r.right, r.left, r.right};
+		double const y[] = {(r.bottom+r.top)*.5, r.bottom, r.bottom, r.top, r.top};
+		bool hit[5] = {};
+		unsigned hits = 0;
 		for (Mesh const &mesh : f.meshes)
 		{
 			if (!mesh.terrain || (target.instance && mesh.instance == target.instance))
 				continue;
 			auto vertex = [&](size_t i) { return mesh.vertices.data() + 4*mesh.indices[i]; };
-			for (size_t i = 0; i < mesh.indices.size(); i += 3)
-				if (blocksRay(vertex(i), vertex(i+1), vertex(i+2), x, y, nearest))
-				{
-					++counts.blocked;
-					return;
-				}
+			for (size_t i = 0; i < mesh.indices.size() && hits < 5; i += 3)
+				for (unsigned j = 0; j < 5; ++j)
+					if (!hit[j] && blocksRay(vertex(i), vertex(i+1), vertex(i+2), x[j], y[j], nearest))
+					{
+						hit[j] = true;
+						++hits;
+					}
+			if (hits == 5)
+				break;
 		}
+		counts.blocked += hit[0];
+		counts.cornersBlocked += hits - unsigned(hit[0]);
+		counts.allBlocked += (hits == 5);
 	}
 
 	void finish(Frame *raw)
@@ -392,7 +408,7 @@ namespace VisibilityProbe
 		try
 		{
 			std::vector<Replay> replays;
-			unsigned rayBudget = 131072;
+			unsigned rayBudget = 327680;
 			// An unbounded sentinel records portal reachability independently of objects.
 			for (auto &cell : f->cells)
 				cell.objects.push_back({});
@@ -499,10 +515,11 @@ namespace VisibilityProbe
 			Counts const &n = entry.second;
 			if (n.tested || n.transforms)
 			{
-				fprintf(file, "%s%s=%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u", first ? "" : "|", entry.first.c_str(),
+				fprintf(file, "%s%s=%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u", first ? "" : "|", entry.first.c_str(),
 					n.tested, n.missed, n.contributor, n.cleared, n.unchecked,
 					n.marginKept, n.skeletalKept, n.remaining,
-					n.transforms, n.different, n.differentMiss, n.rays, n.blocked);
+					n.transforms, n.different, n.differentMiss, n.rays, n.blocked,
+					n.adjustedDifferent, n.scaleResolved, n.cornersBlocked, n.allBlocked);
 				first = false;
 			}
 		}
