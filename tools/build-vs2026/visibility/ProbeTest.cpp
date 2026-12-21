@@ -1,3 +1,4 @@
+#include "../../../src/engine/client/library/clientGraphics/src/shared/SceneBounds.h"
 #include "../../../src/engine/client/library/clientGraphics/src/shared/SceneVisibility.h"
 #include "DepthChecks.h"
 #include "VisibilityProbe.h"
@@ -8,6 +9,17 @@
 namespace
 {
 	using namespace VisibilityProbe;
+	static_assert(SceneVisibility::sphereRadius(-1.f) == 0.1f &&
+		SceneVisibility::sphereRadius(0.f) == 0.1f &&
+		SceneVisibility::sphereRadius(0.01f) == 0.01f, "only nonpositive radii use a fallback");
+	constexpr auto flatBox = SceneVisibility::boxBounds({{0.f, -1.f, 4.f}, {0.f, 2.f, 4.f}});
+	static_assert(flatBox.low.x == -0.05f && flatBox.high.x == 0.f &&
+		flatBox.low.y == -1.f && flatBox.high.y == 2.f &&
+		flatBox.low.z == 4.f - 0.05f && flatBox.high.z == 4.f, "expand only flat axes downward");
+	constexpr auto reversedBox = SceneVisibility::boxBounds({{-5.f, 2.f, 4.f}, {1.f, 1.f, 6.f}});
+	static_assert(reversedBox.low.x == -0.05f && reversedBox.low.y == -0.05f &&
+		reversedBox.low.z == -0.05f && reversedBox.high.x == 0.05f &&
+		reversedBox.high.y == 0.05f && reversedBox.high.z == 0.05f, "replace inverted bounds");
 	using SceneVisibility::PlacementChange;
 	static_assert(bindsCell(PlacementChange::Registration) && bindsCell(PlacementChange::Cell)
 		&& !bindsCell(PlacementChange::Transform), "movement preserves the current cell");

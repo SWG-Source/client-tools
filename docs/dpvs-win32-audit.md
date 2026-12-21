@@ -125,3 +125,19 @@ owner scale. Movement retains the current binding. Cell changes rebind before
 writing the matrix. Both notifications use unit scale for skeletal owners.
 The adapter converts once per update, then writes each handle and reports
 the original comparison path. Cell-owned contents still use their own path.
+
+## Win32 v37 visibility models
+
+The v36 playtest recorded 280 samples, including 97 room samples. No observed
+visible candidate was rejected. Interior furnishings remain unverified.
+
+SceneBounds normalizes sphere radii and box extents in engine code. A positive
+radius is preserved even below 0.1. Inverted boxes use a small box centered
+on the origin. For flat axes only the lower bound moves.
+
+DpvsSceneModels owns the shared default sphere from install to shutdown.
+The existing RenderWorld fetch and creation methods retain their reference
+rules. Object and region creation release temporary model references.
+Meshes retain the input winding and use the existing vertex and triangle
+arrays. The Win32 build checks both strides. Legacy callers still receive
+dPVS pointers, including appearance templates that cache models.

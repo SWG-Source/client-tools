@@ -1,0 +1,181 @@
+#include "clientGraphics/FirstClientGraphics.h"
+#include "clientGraphics/RenderWorld.h"
+#include "DpvsSceneModels.h"
+#include "SceneBounds.h"
+
+#include "sharedMath/AxialBox.h"
+#include "sharedMath/Sphere.h"
+#include "sharedMath/IndexedTriangleList.h"
+#include "sharedObject/Appearance.h"
+#include "sharedObject/Object.h"
+#include "dpvs.hpp"
+#include <vector>
+
+namespace
+{
+	DPVS::Model *ms_defaultModel;
+
+	DPVS::SphereModel *createSphere(DPVS::Vector3 const &center, float radius)
+	{
+		DEBUG_WARNING(radius < 0.f, ("fetching dpvs sphere with radius < 0"));
+		return NON_NULL(DPVS::SphereModel::create(center, SceneVisibility::sphereRadius(radius)));
+	}
+}
+
+void DpvsSceneModels::install()
+{
+	ms_defaultModel = createSphere({0.f, 0.f, 0.f}, 1.f);
+}
+
+void DpvsSceneModels::remove()
+{
+	ms_defaultModel->release();
+	ms_defaultModel = NULL;
+}
+
+// Keep the legacy API for callers that still own dPVS references.
+// Each fetch returns one reference. Object creation borrows its model inputs.
+DPVS::Model *RenderWorld::fetchDefaultModel()
+{
+	NOT_NULL(ms_defaultModel);
+	ms_defaultModel->addReference();
+	return ms_defaultModel;
+}
+
+// ----------------------------------------------------------------------
+
+DPVS::SphereModel *RenderWorld::fetchSphereModel(float radius)
+{
+	return createSphere({0.f, 0.f, 0.f}, radius);
+}
+
+DPVS::SphereModel *RenderWorld::fetchSphereModel(const Sphere &sphere)
+{
+	Vector const &center = sphere.getCenter();
+	return createSphere({center.x, center.y, center.z}, sphere.getRadius());
+}
+
+DPVS::OBBModel *RenderWorld::fetchBoxModel(const AxialBox &box)
+{
+	Vector const &low = box.getMin();
+	Vector const &high = box.getMax();
+	SceneVisibility::Bounds const input = {{low.x, low.y, low.z}, {high.x, high.y, high.z}};
+	DEBUG_WARNING(SceneVisibility::inverted(input), ("fetching dpvs inverted box"));
+	SceneVisibility::Bounds const bounds = SceneVisibility::boxBounds(input);
+	DPVS::Vector3 const lower = {bounds.low.x, bounds.low.y, bounds.low.z};
+	DPVS::Vector3 const upper = {bounds.high.x, bounds.high.y, bounds.high.z};
+	return NON_NULL(DPVS::OBBModel::create(lower, upper));
+}
+
+DPVS::MeshModel *RenderWorld::fetchMeshModel(const IndexedTriangleList &indexedTriangleList, bool const clockwiseWindingOrder)
+{
+	DEBUG_FATAL(indexedTriangleList.getIndices().size() % 3 != 0, ("not an indexed triangle list"));
+	static_assert(sizeof(Vector) == sizeof(DPVS::Vector3), "mesh vertex stride");
+	static_assert(3 * sizeof(int) == sizeof(DPVS::Vector3i), "mesh index stride");
+	DPVS::MeshModel *model = DPVS::MeshModel::create(
+		reinterpret_cast<const DPVS::Vector3 *>(&indexedTriangleList.getVertices()[0]),
+		reinterpret_cast<const DPVS::Vector3i *>(&indexedTriangleList.getIndices()[0]),
+		static_cast<int>(indexedTriangleList.getVertices().size()),
+		static_cast<int>(indexedTriangleList.getIndices().size()) / 3, clockwiseWindingOrder);
+	return NON_NULL(model);
+}
+
+// ----------------------------------------------------------------------
+
+DPVS::Object *RenderWorld::createObject(Appearance *appearance, DPVS::Model *testModel)
+{
+	NOT_NULL(appearance);
+	NOT_NULL(testModel);
+	DPVS::Object *dpvsObject = DPVS::Object::create(testModel);
+	NOT_NULL(dpvsObject);
+
+#if DO_OBJECT_TRACKING
+	DpvsSceneModels::track(dpvsObject);
+#endif
+
+	dpvsObject->setUserPointer(appearance);
+	return dpvsObject;
+}
+
+// ----------------------------------------------------------------------
+
+DPVS::Object *RenderWorld::createObject(Appearance *appearance, float testModelSphereRadius)
+{
+	DPVS::SphereModel *testModel = fetchSphereModel(testModelSphereRadius);
+	DPVS::Object *result = createObject(appearance, testModel);
+	testModel->release();
+	return result;
+}
+
+// ----------------------------------------------------------------------
+
+DPVS::Object *RenderWorld::createObject(Appearance *appearance, const AxialBox &box)
+{
+	DPVS::OBBModel *testModel = fetchBoxModel(box);
+	DPVS::Object *result = createObject(appearance, testModel);
+	testModel->release();
+	return result;
+}
+
+// ----------------------------------------------------------------------
+
+DPVS::Object *RenderWorld::createObject(Appearance *appearance, DPVS::Model *testModel, DPVS::Model *writeModel)
+{
+	NOT_NULL(appearance);
+	NOT_NULL(testModel);
+	DPVS::Object *dpvsObject = createObject(appearance, testModel);
+	if (writeModel)
+		dpvsObject->setWriteModel(writeModel);
+	return dpvsObject;
+}
+
+// ----------------------------------------------------------------------
+
+DPVS::Object *RenderWorld::createUnboundedObject(Appearance *appearance)
+{
+	NOT_NULL(appearance);
+	DPVS::Model *testModel = fetchDefaultModel();
+	DPVS::Object *dpvsObject = createObject(appearance, testModel);
+	dpvsObject->set(DPVS::Object::UNBOUNDED, true);
+	testModel->release();
+	return dpvsObject;
+}
+
+// ----------------------------------------------------------------------
+
+DPVS::RegionOfInfluence *RenderWorld::createRegionOfInfluence(Object *object, DPVS::Model *testModel)
+{
+	NOT_NULL(object);
+	NOT_NULL(testModel);
+	DPVS::RegionOfInfluence *dpvsRoi = DPVS::RegionOfInfluence::create(testModel);
+
+#if DO_OBJECT_TRACKING
+	DpvsSceneModels::track(dpvsRoi);
+#endif
+
+	NOT_NULL(dpvsRoi);
+	dpvsRoi->setUserPointer(object);
+	return dpvsRoi;
+}
+
+// ----------------------------------------------------------------------
+
+DPVS::RegionOfInfluence *RenderWorld::createRegionOfInfluence(Object *object, float testModelSphereRadius)
+{
+	DPVS::SphereModel *testModel = fetchSphereModel(testModelSphereRadius);
+	DPVS::RegionOfInfluence *result = createRegionOfInfluence(object, testModel);
+	testModel->release();
+	return result;
+}
+
+// ----------------------------------------------------------------------
+
+DPVS::RegionOfInfluence *RenderWorld::createUnboundedRegionOfInfluence(Object *object)
+{
+	NOT_NULL(object);
+	DPVS::Model *testModel = fetchDefaultModel();
+	DPVS::RegionOfInfluence *dpvsRoi = createRegionOfInfluence(object, testModel);
+	dpvsRoi->set(DPVS::Object::UNBOUNDED, true);
+	testModel->release();
+	return dpvsRoi;
+}

@@ -36,7 +36,7 @@
 #include "SceneVisibilityCallbacks.h"
 #include "DpvsSceneRegistration.h"
 #include "dpvsObject.hpp"
-#include "dpvsModel.hpp"
+#include "DpvsSceneModels.h"
 
 #include <vector>
 
@@ -116,15 +116,9 @@ namespace VisibilityProbe
 }
 #endif
 
-#define DO_OBJECT_TRACKING 0
-
 #if DO_OBJECT_TRACKING
 #include <map>
 #endif
-
-// ======================================================================
-
-#define VECTOR_TO_V3(a)  (reinterpret_cast<const DPVS::Vector3 *>(&a)[0])
 
 // ======================================================================
 
@@ -193,7 +187,6 @@ namespace RenderWorldNamespace
 	ObjectList                                   ms_worldEnvironmentLights;
 	std::vector<DPVS::Object *>                  ms_excludedDpvsObjects;
 
-	DPVS::Model                                 *ms_defaultModel;
 
 	RenderWorld::CellPropertyList                ms_visibleCellList;
 
@@ -236,6 +229,15 @@ namespace RenderWorldNamespace
 	}
 }
 using namespace RenderWorldNamespace;
+
+#if DO_OBJECT_TRACKING
+void DpvsSceneModels::track(DPVS::Object *handle)
+{
+	CallStack callStack;
+	DebugHelp::getCallStack(callStack.callers, CALL_STACK_SIZE);
+	ms_callStacks[handle] = callStack;
+}
+#endif
 
 #if defined(SWG_VISIBILITY_COMPARE)
 namespace VisibilityProbe
@@ -316,9 +318,7 @@ void RenderWorld::install()
 	DebugFlags::registerFlag(ms_checkConsistencyBeforeRender,     "ClientGraphics/Dpvs", "checkConsistencyBeforeRender");
 #endif
 
-	DPVS::Vector3 const center = { 0.0f, 0.0f, 0.0f };
-	ms_defaultModel = DPVS::SphereModel::create(center, 1.0f);
-	NOT_NULL(ms_defaultModel);
+	DpvsSceneModels::install();
 
 	Object::setDpvsObjectHookFunctions(&DpvsSceneRegistration::attach, &DpvsSceneRegistration::detach, &leakedObject);
 	CellProperty::setCreateAndDestroyDpvsCellHookFunctions(DpvsSceneRegistration::createCell, DpvsSceneRegistration::destroyCell);
@@ -338,8 +338,7 @@ void RenderWorld::remove()
 {
 	clearVisibleCells();
 
-	ms_defaultModel->release();
-	ms_defaultModel = NULL;
+	DpvsSceneModels::remove();
 
 	DpvsSceneRegistration::destroyCell(CellProperty::ms_worldCellProperty->m_dpvsCell);
 	CellProperty::ms_worldCellProperty->m_dpvsCell = NULL;
@@ -489,186 +488,6 @@ void RenderWorld::addCellNotifications(Object &object)
 
 // ----------------------------------------------------------------------
 
-DPVS::Model *RenderWorld::fetchDefaultModel()
-{
-	NOT_NULL(ms_defaultModel);
-	ms_defaultModel->addReference();
-	return ms_defaultModel;
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::SphereModel *RenderWorld::fetchSphereModel(float radius)
-{
-	if (radius <= 0.0f)
-	{
-		DEBUG_WARNING(radius < 0.0f, ("fetching dpvs sphere with radius < 0"));
-		radius = 0.1f;
-	}
-	
-	const DPVS::Vector3 dpvsCenter = { 0.0f, 0.0f, 0.0f };
-	return NON_NULL(DPVS::SphereModel::create(dpvsCenter, radius));
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::SphereModel *RenderWorld::fetchSphereModel(const Sphere &sphere)
-{
-	const Vector &center = sphere.getCenter();
-	const DPVS::Vector3 dpvsCenter = { center.x, center.y, center.z };
-	float radius = sphere.getRadius();
-	if (radius <= 0.0f)
-	{
-		DEBUG_WARNING(radius < 0.0f, ("fetching dpvs sphere with radius < 0"));
-		radius = 0.1f;
-	}
-
-	return NON_NULL(DPVS::SphereModel::create(dpvsCenter, radius));
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::OBBModel *RenderWorld::fetchBoxModel(const AxialBox &box)
-{
-	Vector min = box.getMin();
-	Vector max = box.getMax();
-	
-	if (max.x < min.x || max.y < min.y || max.z < min.z)
-	{
-		DEBUG_WARNING(true, ("fetching dpvs inverted box"));
-		min.set(-0.05f,-0.05f,-0.05f);
-		max.set(0.05f, 0.05f, 0.05f);
-	}
-	else
-	{
-		if (min.x == max.x)
-			min.x -= 0.05f;
-
-		if (min.y == max.y)
-			min.y -= 0.05f;
-
-		if (min.z == max.z)
-			min.z -= 0.05f;
-	}
-
-	return NON_NULL(DPVS::OBBModel::create(VECTOR_TO_V3(min), VECTOR_TO_V3(max))); //lint !e826 // suspicious pointer converstion
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::MeshModel *RenderWorld::fetchMeshModel(const IndexedTriangleList &indexedTriangleList, bool const clockwiseWindingOrder)
-{
-	DEBUG_FATAL(indexedTriangleList.getIndices().size() % 3 != 0, ("not an indexed triangle list"));
-	DPVS::MeshModel *returnValue = DPVS::MeshModel::create(reinterpret_cast<const DPVS::Vector3*>(&indexedTriangleList.getVertices()[0]), reinterpret_cast<const DPVS::Vector3i*>(&indexedTriangleList.getIndices()[0]), static_cast<int>(indexedTriangleList.getVertices().size()), static_cast<int>(indexedTriangleList.getIndices().size()) / 3, clockwiseWindingOrder);
-	return NON_NULL(returnValue);
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::Object *RenderWorld::createObject(Appearance *appearance, DPVS::Model *testModel)
-{
-	NOT_NULL(appearance);
-	NOT_NULL(testModel);
-	DPVS::Object *dpvsObject = DPVS::Object::create(testModel);
-	NOT_NULL(dpvsObject);
-
-#if DO_OBJECT_TRACKING
-	CallStack callStack;
-	DebugHelp::getCallStack(callStack.callers, CALL_STACK_SIZE);
-	ms_callStacks[dpvsObject] = callStack;
-#endif
-
-	dpvsObject->setUserPointer(appearance);
-	return dpvsObject;
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::Object *RenderWorld::createObject(Appearance *appearance, float testModelSphereRadius)
-{
-	DPVS::SphereModel *testModel = fetchSphereModel(testModelSphereRadius);
-	DPVS::Object *result = createObject(appearance, testModel);
-	testModel->release();
-	return result;
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::Object *RenderWorld::createObject(Appearance *appearance, const AxialBox &box)
-{
-	DPVS::OBBModel *testModel = fetchBoxModel(box);
-	DPVS::Object *result = createObject(appearance, testModel);
-	testModel->release();
-	return result;
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::Object *RenderWorld::createObject(Appearance *appearance, DPVS::Model *testModel, DPVS::Model *writeModel)
-{
-	NOT_NULL(appearance);
-	NOT_NULL(testModel);
-	DPVS::Object *dpvsObject = createObject(appearance, testModel);
-	if (writeModel)
-		dpvsObject->setWriteModel(writeModel);
-	return dpvsObject;
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::Object *RenderWorld::createUnboundedObject(Appearance *appearance)
-{
-	NOT_NULL(appearance);
-	DPVS::Model *testModel = fetchDefaultModel();
-	DPVS::Object *dpvsObject = createObject(appearance, testModel);
-	dpvsObject->set(DPVS::Object::UNBOUNDED, true);
-	testModel->release();
-	return dpvsObject;
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::RegionOfInfluence *RenderWorld::createRegionOfInfluence(Object *object, DPVS::Model *testModel)
-{
-	NOT_NULL(object);
-	NOT_NULL(testModel);
-	DPVS::RegionOfInfluence *dpvsRoi = DPVS::RegionOfInfluence::create(testModel);
-
-#if DO_OBJECT_TRACKING
-	CallStack callStack;
-	DebugHelp::getCallStack(callStack.callers, CALL_STACK_SIZE);
-	ms_callStacks[dpvsRoi] = callStack;
-#endif
-
-	NOT_NULL(dpvsRoi);
-	dpvsRoi->setUserPointer(object);
-	return dpvsRoi;
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::RegionOfInfluence *RenderWorld::createRegionOfInfluence(Object *object, float testModelSphereRadius)
-{
-	DPVS::SphereModel *testModel = fetchSphereModel(testModelSphereRadius);
-	DPVS::RegionOfInfluence *result = createRegionOfInfluence(object, testModel);
-	testModel->release();
-	return result;
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::RegionOfInfluence *RenderWorld::createUnboundedRegionOfInfluence(Object *object)
-{
-	NOT_NULL(object);
-	DPVS::Model *testModel = fetchDefaultModel();
-	DPVS::RegionOfInfluence *dpvsRoi = createRegionOfInfluence(object, testModel);
-	dpvsRoi->set(DPVS::Object::UNBOUNDED, true);
-	testModel->release();
-	return dpvsRoi;
-}
-
-// ----------------------------------------------------------------------
-
 void RenderWorld::addObjectToWorld(DPVS::Object *dpvsObject, Object *owner)
 {
 	DpvsSceneRegistration::attach(owner, dpvsObject);
@@ -695,9 +514,7 @@ DPVS::Object *RenderWorldNamespace::createDpvsPortal(Portal *portal)
 	DPVS::Object *dpvsPortal = DpvsSceneRegistration::createPortal(portal);
 
 #if DO_OBJECT_TRACKING
-	CallStack callStack;
-	DebugHelp::getCallStack(callStack.callers, CALL_STACK_SIZE);
-	ms_callStacks[dpvsPortal] = callStack;
+	DpvsSceneModels::track(dpvsPortal);
 #endif
 
 	// create an appearance for the portal here.  This appearance doesn't render anything, but it

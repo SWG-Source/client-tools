@@ -74,6 +74,22 @@ class VisibilityProjectTest(unittest.TestCase):
                           "setObjectToCellMatrix("):
                 self.assertNotIn(token, source)
 
+    def test_model_factory_is_shared_by_both_clients(self):
+        from xml.etree import ElementTree
+
+        graphics = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGraphics"
+        tree = ElementTree.parse(graphics / "build/win32/clientGraphics.vcxproj")
+        units = [unit for unit in tree.iterfind(".//{*}ClCompile[@Include]")
+                 if unit.get("Include").endswith("DpvsSceneModels.cpp")]
+        self.assertEqual(len(units), 1)
+        self.assertIsNone(units[0].get("Condition"))
+        self.assertIsNone(units[0].find("{*}ExcludedFromBuild"))
+        shared = graphics / "src/shared"
+        self.assertNotIn("DPVS::", (shared / "SceneBounds.h").read_text())
+        world = (shared / "RenderWorld.cpp").read_text(encoding="latin1")
+        for kind in ("SphereModel", "OBBModel", "MeshModel", "Object", "RegionOfInfluence"):
+            self.assertNotIn("DPVS::" + kind + "::create(", world)
+
     def test_detail_and_mesh_use_the_same_visibility_switch(self):
         from xml.etree import ElementTree
 
