@@ -2,6 +2,7 @@
 
 class Appearance;
 class AxialBox;
+class Sphere;
 namespace DPVS { class Object; }
 
 namespace SceneVisibility
@@ -21,6 +22,8 @@ namespace SceneVisibility
 		bool empty() const { return !m_handle; }
 		void create(Appearance &owner);
 		void create(Appearance &owner, Model const &initial);
+		void createSphere(Appearance &owner, Sphere const &sphere);
+		void createOriginSphere(Appearance &owner, float radius);
 		void reset();
 		void setTestBox(AxialBox const &box) const;
 		void createOrUpdateBox(Appearance &owner, AxialBox const &box);

@@ -9,12 +9,10 @@
 #include "clientObject/PortalBarrierAppearance.h"
 
 #include "clientGraphics/SimplePolyPrimitive.h"
-#include "clientGraphics/RenderWorld.h"
 
 #include "sharedCollision/BarrierObject.h"
 #include "sharedMath/AxialBox.h"
 
-#include "dpvsObject.hpp"
 
 // ======================================================================
 
@@ -24,21 +22,21 @@ PortalBarrierAppearance::PortalBarrierAppearance(VertexList const & verts, const
 
 	AxialBox box;
 	box.add(verts);
-	m_dpvsObject = RenderWorld::createObject(this, box);
+	m_visibility.createOrUpdateBox(*this, box);
 }
 
 // ----------------------------------------------------------------------
 
 PortalBarrierAppearance::~PortalBarrierAppearance()
 {
-	m_dpvsObject->release();
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
 
 DPVS::Object * PortalBarrierAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------

@@ -10,6 +10,7 @@
 #ifndef INCLUDED_ForceFieldAppearance_H
 #define INCLUDED_ForceFieldAppearance_H
 
+#include "clientGraphics/SceneInstance.h"
 #include "clientGraphics/SimpleAppearance.h"
 #include "sharedObject/Tweakable.h"
 #include "sharedMath/VectorArgb.h"
@@ -79,7 +80,7 @@ protected:
 	VectorArgb m_fadeColor;
 	VectorArgb m_blockColor;
 
-	DPVS::Object * m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 private:
 

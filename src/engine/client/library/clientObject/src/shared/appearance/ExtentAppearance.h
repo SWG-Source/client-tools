@@ -41,7 +41,6 @@ private:
 
 private:
 	LocalShaderPrimitive * m_shaderPrimitive;
-	DPVS::Object * m_dpvsObject;
 	Extent * m_extentToRender;
 	VectorArgb * m_color;
 	Sphere * m_sphere;

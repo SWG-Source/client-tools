@@ -10,6 +10,7 @@
 
 //======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedCollision/BoxExtent.h"
 #include "sharedMath/Sphere.h"
 #include "sharedObject/Appearance.h"
@@ -23,11 +24,6 @@ class ShaderPrimitiveSet;
 class Plane;
 class DynamicMeshAppearanceShaderSetEdge;
 class Hardpoint;
-
-namespace DPVS
-{
-	class Object;
-}
 
 //----------------------------------------------------------------------
 
@@ -54,7 +50,7 @@ public:
 
 	//----------------------------------------------------------------------
 	
-	void updateDpvsTestModel();
+	void initializeVisibilityBounds();
 	DPVS::Object * getDpvsObject() const;
 
 	//----------------------------------------------------------------------
@@ -95,7 +91,7 @@ private:
 private:
 	Sphere m_sphere;
 	BoxExtent m_boxExtent;
-	DPVS::Object * m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 	LocalShaderPrimitiveVector m_localShaderPrimitiveVector;
 
 	EdgeVector * m_splitEdgeVector;

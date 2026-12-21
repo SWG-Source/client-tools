@@ -12,7 +12,6 @@
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -23,8 +22,6 @@
 #include "sharedObject/AlterResult.h"
 #include "sharedObject/Object.h"
 
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 
 #include <cstdlib>
 
@@ -354,15 +351,11 @@ void MarkerAppearance::operator delete(void *pointer)
 MarkerAppearance::MarkerAppearance(const MarkerAppearanceTemplate &appearanceTemplate) :
 	Appearance(&appearanceTemplate),
 	m_localShaderPrimitive(NULL),
-	m_dpvsObject(NULL)
+	m_visibility()
 {
 	m_localShaderPrimitive = new LocalShaderPrimitive(*this, appearanceTemplate);
 
-	{
-		DPVS::Model *const sphereModel = RenderWorld::fetchSphereModel(MarkerAppearance::getSphere());
-		m_dpvsObject = RenderWorld::createObject(this, sphereModel);
-		IGNORE_RETURN(sphereModel->release());
-	}
+	m_visibility.createSphere(*this, MarkerAppearance::getSphere());
 }
 
 // ----------------------------------------------------------------------
@@ -371,8 +364,7 @@ MarkerAppearance::~MarkerAppearance()
 {
 	delete m_localShaderPrimitive;
 
-	IGNORE_RETURN(m_dpvsObject->release());
-	m_dpvsObject = 0;
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -421,7 +413,7 @@ void MarkerAppearance::remove()
 
 DPVS::Object *MarkerAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 } //lint !e1763 // (Info -- Member function 'MarkerAppearance::getDpvsObject(void) const' marked as const indirectly modifies class) // JG wants it this way.  I think it's a bit dangerous.
 
 // ======================================================================

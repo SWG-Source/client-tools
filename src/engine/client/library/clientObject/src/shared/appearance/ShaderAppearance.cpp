@@ -11,7 +11,6 @@
 
 #include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -23,7 +22,6 @@
 #include "sharedObject/AlterResult.h"
 #include "sharedObject/Object.h"
 
-#include "dpvsObject.hpp"
 
 #include <algorithm>
 
@@ -208,7 +206,7 @@ ShaderAppearance::ShaderAppearance (float const radiusX, float const radiusY, Sh
 	m_radiusY (radiusY),
 	m_uvScale (uvScale),
 	m_shaderPrimitive (0),
-	m_dpvsObject(0)
+	m_visibility()
 {
 	m_shaderPrimitive = new LocalShaderPrimitive (*this);
 
@@ -216,7 +214,7 @@ ShaderAppearance::ShaderAppearance (float const radiusX, float const radiusY, Sh
 	e->setSphere (Sphere (Vector::zero, std::max (m_radiusX, m_radiusY)));
 	Appearance::setExtent (ExtentList::fetch (e));
 
-	m_dpvsObject = RenderWorld::createObject(this, e->getSphere ().getRadius ());
+	m_visibility.createOriginSphere(*this, e->getSphere ().getRadius ());
 } //lint !e429 // (Warning -- Custodial pointer 'e' (line 177) has not been freed or returned) // Appearance will release
 
 // ----------------------------------------------------------------------
@@ -225,8 +223,7 @@ ShaderAppearance::~ShaderAppearance()
 {
 	delete m_shaderPrimitive;
 
-	m_dpvsObject->release();
-	m_dpvsObject = NULL;
+	m_visibility.reset();
 
 	if (m_shader)
 		m_shader->release();
@@ -247,7 +244,7 @@ const Sphere& ShaderAppearance::getSphere () const
 
 DPVS::Object* ShaderAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------

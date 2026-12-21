@@ -11,6 +11,7 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedMath/VectorArgb.h"
 #include "sharedObject/Appearance.h"
 
@@ -61,7 +62,7 @@ private:
 	float                 m_uvScale;
 
 	LocalShaderPrimitive* m_shaderPrimitive;
-	DPVS::Object*         m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 private:
 

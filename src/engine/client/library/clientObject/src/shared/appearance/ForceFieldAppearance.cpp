@@ -9,11 +9,9 @@
 #include "clientObject/ForceFieldAppearance.h"
 
 #include "clientGraphics/DynamicColorPolyPrimitive.h"
-#include "clientGraphics/RenderWorld.h"
 #include "sharedMath/AxialBox.h"
 #include "sharedObject/AlterResult.h"
 
-#include "dpvsObject.hpp"
 
 // ======================================================================
 
@@ -32,7 +30,7 @@ ForceFieldAppearance::ForceFieldAppearance(VertexList const & verts, const Vecto
   m_colorD(newColor),
   m_fadeColor(newColor),
   m_blockColor(newColor),
-	m_dpvsObject(0)
+	m_visibility()
 {
 	VectorArgb clearWhite(0.08f,1.0f,1.0f,1.0f);
 
@@ -55,14 +53,14 @@ ForceFieldAppearance::ForceFieldAppearance(VertexList const & verts, const Vecto
 
 	AxialBox box;
 	box.add(verts);
-	m_dpvsObject = RenderWorld::createObject(this, box);
+	m_visibility.createOrUpdateBox(*this, box);
 }
 
 // ----------------------------------------------------------------------
 
 ForceFieldAppearance::~ForceFieldAppearance()
 {
-	IGNORE_RETURN(m_dpvsObject->release());
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -76,8 +74,8 @@ float ForceFieldAppearance::alter ( float time )
 	float rateS = 3.0f;
 	float rateT = 0.2f;
 
-	m_lerpS = (cos(m_time * PI * 2.0f * rateS) + 1.0f) / 2.0f;
-	m_lerpT = (cos(m_time * PI * 2.0f * rateT) + 1.0f) / 2.0f;
+	m_lerpS = static_cast<float>((cos(m_time * PI * 2.0f * rateS) + 1.0f) / 2.0f);
+	m_lerpT = static_cast<float>((cos(m_time * PI * 2.0f * rateT) + 1.0f) / 2.0f);
 
 	// ----------
 
@@ -96,7 +94,7 @@ float ForceFieldAppearance::alter ( float time )
 
 DPVS::Object * ForceFieldAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 } //lint !e1763 // Function marked const indirectly modifies class // This is okay.
 
 // ----------------------------------------------------------------------

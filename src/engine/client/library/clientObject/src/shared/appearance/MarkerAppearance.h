@@ -11,6 +11,7 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 
 class MemoryBlockManager;
@@ -67,7 +68,7 @@ private:
 private:
 
 	LocalShaderPrimitive *m_localShaderPrimitive;
-	DPVS::Object         *m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 };
 

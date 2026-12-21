@@ -12,7 +12,6 @@
 
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
 #include "clientGraphics/ShaderTemplateList.h"
@@ -21,8 +20,6 @@
 #include "sharedMath/Vector.h"
 #include "sharedMath/VectorArgb.h"
 
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 
 // ======================================================================
 
@@ -158,7 +155,7 @@ GridAppearance::GridAppearance (GridPlane newGridPlane, real newSize, int newNum
 	m_sphere (new Sphere ()),
 	m_color (new VectorArgb (newColor)),
 	m_shaderPrimitive (0),
-	m_dpvsObject(0)
+	m_visibility()
 {
 	resize (newGridPlane, newSize);
 
@@ -173,7 +170,7 @@ GridAppearance::~GridAppearance ()
 	delete m_color;
 	delete m_sphere;
 	delete [] m_vList;
-	m_dpvsObject->release();
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -187,7 +184,7 @@ const Sphere& GridAppearance::getSphere() const
 
 DPVS::Object *GridAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------
@@ -243,14 +240,7 @@ void GridAppearance::resize (GridPlane newGridPlane, real newSize)
 	m_sphere->setCenter(Vector::zero);
 	m_sphere->setRadius(m_vList [UL].magnitude ());
 
-	if (m_dpvsObject)
-	{
-		DPVS::OBBModel *const testModel = RenderWorld::fetchBoxModel(box);
-		m_dpvsObject->setTestModel(testModel);
-		testModel->release();
-	}
-	else
-		m_dpvsObject = RenderWorld::createObject(this, box);
+	m_visibility.createOrUpdateBox(*this, box);
 }
 
 // ======================================================================

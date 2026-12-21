@@ -10,7 +10,6 @@
 
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
 #include "clientGraphics/ShaderTemplateList.h"
@@ -20,8 +19,6 @@
 #include "sharedMath/Vector.h"
 #include "sharedMath/VectorArgb.h"
 
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 
 // ======================================================================
 
@@ -115,7 +112,6 @@ void ExtentAppearance::LocalShaderPrimitive::draw() const
 ExtentAppearance::ExtentAppearance(Extent * const extent, VectorArgb const & color)
 : Appearance(0)
 , m_shaderPrimitive(0)
-, m_dpvsObject(0)
 , m_extentToRender(extent)
 , m_color(new VectorArgb(color))
 , m_sphere(new Sphere(m_extentToRender->getBoundingSphere()))
@@ -136,12 +132,6 @@ ExtentAppearance::~ExtentAppearance()
 	delete m_shaderPrimitive;
 	m_shaderPrimitive = 0;
 
-	if (m_dpvsObject != 0)
-	{
-		m_dpvsObject->release();
-		m_dpvsObject = 0;
-	}
-
 	delete m_extentToRender;
 	m_extentToRender = 0;
 }
@@ -157,7 +147,8 @@ Sphere const & ExtentAppearance::getSphere() const
 
 DPVS::Object * ExtentAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	// Diagnostic extents have no visibility object.
+	return 0;
 }
 
 // ----------------------------------------------------------------------

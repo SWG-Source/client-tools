@@ -14,7 +14,6 @@
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -29,8 +28,6 @@
 #include "sharedObject/AlterResult.h"
 #include "sharedObject/Object.h"
 
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 
 #include <cstdlib>
 #include <algorithm>
@@ -361,10 +358,10 @@ void SpriteAppearance::operator delete(void *pointer)
 SpriteAppearance::SpriteAppearance(const SpriteAppearanceTemplate* spriteAppearanceTemplate, const Vector& newCenter, float newRadius, Shader* newShader, const VectorArgb& newColor)
 : Appearance(spriteAppearanceTemplate),
 	m_localShaderPrimitive(NULL),
-	m_dpvsObject(NULL)
+	m_visibility()
 {
 	//-- make extent fit inside square rather than contain it
-	static const float sqrt_2 = sqrt (2.0f);
+	static const float sqrt_2 = static_cast<float>(sqrt(2.0f));
 	newRadius *= sqrt_2;
 
 	m_localShaderPrimitive = new LocalShaderPrimitive(*this, newCenter, newRadius, newShader, newColor);
@@ -376,11 +373,7 @@ SpriteAppearance::SpriteAppearance(const SpriteAppearanceTemplate* spriteAppeara
 		setExtent(ExtentList::fetch(e));
 	}
 
-	{
-		DPVS::Model *const sphereModel = RenderWorld::fetchSphereModel(getSphere());
-		m_dpvsObject = RenderWorld::createObject(this, sphereModel);
-		sphereModel->release();
-	}
+	m_visibility.createSphere(*this, getSphere());
 }
 
 // ----------------------------------------------------------------------
@@ -388,7 +381,7 @@ SpriteAppearance::SpriteAppearance(const SpriteAppearanceTemplate* spriteAppeara
 SpriteAppearance::~SpriteAppearance()
 {
 	delete m_localShaderPrimitive;
-	m_dpvsObject->release();
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -476,7 +469,7 @@ void SpriteAppearance::setRadius(float radius)
 
 DPVS::Object *SpriteAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 //-----------------------------------------------------------------

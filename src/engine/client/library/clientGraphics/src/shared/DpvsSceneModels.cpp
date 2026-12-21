@@ -112,6 +112,19 @@ void SceneVisibility::Instance::create(Appearance &owner, Model const &initial)
 	m_handle = RenderWorld::createObject(&owner, initial);
 }
 
+void SceneVisibility::Instance::createSphere(Appearance &owner, Sphere const &sphere)
+{
+	Model model;
+	model.setSphere(sphere);
+	create(owner, model);
+}
+
+void SceneVisibility::Instance::createOriginSphere(Appearance &owner, float radius)
+{
+	IS_NULL(m_handle);
+	m_handle = RenderWorld::createObject(&owner, radius);
+}
+
 void SceneVisibility::Instance::reset()
 {
 	if (m_handle)

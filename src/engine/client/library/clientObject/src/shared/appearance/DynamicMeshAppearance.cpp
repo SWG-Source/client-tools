@@ -24,8 +24,6 @@
 #include "clientObject/DynamicMeshAppearanceShaderSet.h"
 #include "clientObject/MeshAppearance.h"
 #include "clientObject/ObjectListCamera.h"
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 #include "sharedCollision/BoxExtent.h"
 #include "sharedCollision/CollideParameters.h"
 #include "sharedCollision/CollisionInfo.h"
@@ -334,7 +332,7 @@ DynamicMeshAppearance::DynamicMeshAppearance (ShaderSetVector & shaderSetVector)
 Appearance(NULL),
 m_sphere(),
 m_boxExtent(),
-m_dpvsObject(NULL),
+m_visibility(),
 m_localShaderPrimitiveVector(),
 m_splitEdgeVector(new EdgeVector),
 m_alphaFade(1.0f),
@@ -356,7 +354,7 @@ m_splitEdgeCenter()
 
 	createSphere();
 
-	updateDpvsTestModel();
+	initializeVisibilityBounds();
 }
 
 //----------------------------------------------------------------------
@@ -372,8 +370,7 @@ DynamicMeshAppearance::~DynamicMeshAppearance()
 	delete m_hardpointList;
 	m_hardpointList = NULL;
 
-	m_dpvsObject->release();
-	m_dpvsObject = NULL;
+	m_visibility.reset();
 }
 
 //----------------------------------------------------------------------
@@ -444,24 +441,20 @@ Sphere const & DynamicMeshAppearance::getSphere() const
 
 //----------------------------------------------------------------------
 
-void DynamicMeshAppearance::updateDpvsTestModel()
+void DynamicMeshAppearance::initializeVisibilityBounds()
 {			  
 	Extent * const e = new Extent();
 	e->setSphere(m_sphere);
 	setExtent(ExtentList::fetch(e));
 	
-	{
-		DPVS::Model * const sphereModel = RenderWorld::fetchSphereModel(getSphere());
-		m_dpvsObject = RenderWorld::createObject(this, sphereModel);
-		IGNORE_RETURN(sphereModel->release());
-	}
+	m_visibility.createSphere(*this, getSphere());
 } //lint !e429 //e ptr
 
 // ----------------------------------------------------------------------
 
 DPVS::Object * DynamicMeshAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 } //lint !e1763 //const func
 
 //----------------------------------------------------------------------

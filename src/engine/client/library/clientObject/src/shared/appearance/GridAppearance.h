@@ -12,6 +12,7 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 
 class Shader;
@@ -87,7 +88,7 @@ private:
 
 	LocalShaderPrimitive *m_shaderPrimitive;
 
-	DPVS::Object         *m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 private:
 

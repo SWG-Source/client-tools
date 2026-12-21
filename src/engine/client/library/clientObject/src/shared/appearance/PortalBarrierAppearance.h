@@ -10,6 +10,7 @@
 #ifndef INCLUDED_PortalBarrierAppearance_H
 #define INCLUDED_PortalBarrierAppearance_H
 
+#include "clientGraphics/SceneInstance.h"
 #include "clientGraphics/SimpleAppearance.h"
 
 class Vector;
@@ -34,7 +35,7 @@ protected:
 
 private:
 
-	DPVS::Object * m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 private:
 	// ----------

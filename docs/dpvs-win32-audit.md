@@ -200,3 +200,18 @@ bounds with or without attachments. The existing min/max correction still
 runs before the update. Beams, ribbons and both trail types create their
 instance with the first box. Later changes replace only the model so that
 the cell and visibility parent remain attached to the same instance.
+
+## Win32 v42 remaining clientObject appearance bounds
+
+V41 recorded 696 samples, including 23 room samples, with no observed
+visible candidate rejected. The log counted 25 skeletal observations and
+no worn-item checks.
+
+Sprites, markers and dynamic meshes pass their entire sphere to Instance.
+Shader and viewer light appearances keep the original origin-centered
+radius path. Grids, force fields and portal barriers use box bounds.
+Resizing a grid preserves its handle. Diagnostic extent appearances never
+created a visibility object and now return null directly.
+
+The clientObject appearance directory no longer stores raw owning dPVS
+object pointers. SharedObject and other client libraries still use dPVS.

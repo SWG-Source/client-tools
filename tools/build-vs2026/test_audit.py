@@ -137,6 +137,22 @@ class VisibilityProjectTest(unittest.TestCase):
                 else:
                     self.assertIn("m_visibility.createOrUpdateBox(*this, box);", source)
 
+    def test_client_object_appearance_bounds_keep_their_original_centers(self):
+        folder = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientObject/src/shared/appearance"
+        for method, names in (
+                ("createSphere", ("Sprite", "Marker", "DynamicMesh")),
+                ("createOriginSphere", ("Shader", "ViewerLight")),
+                ("createOrUpdateBox", ("Grid", "ForceField", "PortalBarrier"))):
+            for name in names:
+                with self.subTest(name=name):
+                    source = (folder / (name + "Appearance.cpp")).read_text(encoding="latin1")
+                    self.assertIn("m_visibility." + method + "(*this,", source)
+                    self.assertIn("m_visibility.reset();", source)
+                    self.assertNotIn("m_dpvsObject", source)
+        diagnostic = (folder / "ExtentAppearance.cpp").read_text(encoding="latin1")
+        self.assertNotIn("m_visibility.create", diagnostic)
+        self.assertNotIn("m_dpvsObject", diagnostic)
+
     def test_detail_write_model_stays_separate_from_test_bounds(self):
         folder = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientObject/src/shared/appearance"
         template = (folder / "DetailAppearanceTemplate.cpp").read_text(encoding="latin1")

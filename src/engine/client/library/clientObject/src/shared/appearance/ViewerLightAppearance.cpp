@@ -15,7 +15,6 @@
 #include "clientGraphics/DynamicIndexBuffer.h"
 #include "clientGraphics/Graphics.h"
 #include "clientGraphics/Light.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
 #include "clientGraphics/ShaderTemplateList.h"
@@ -24,7 +23,6 @@
 #include "sharedObject/Appearance.h"
 #include "sharedObject/Object.h"
 
-#include "dpvsObject.hpp"
 
 //===================================================================
 
@@ -412,7 +410,7 @@ const StaticShader& ViewerLightAppearance::LocalShaderPrimitiveSpot::prepareToVi
 void ViewerLightAppearance::LocalShaderPrimitiveSpot::prepareToDraw () const
 {
 	//--
-	const real x = tan (m_phi * 0.5f) * m_length;
+	const real x = static_cast<real>(tan(m_phi * 0.5f) * m_length);
 	const real y = x;
 	const real z = m_length;
 
@@ -470,7 +468,7 @@ ViewerLightAppearance::ViewerLightAppearance (const Light* light, real length) :
 	Appearance (0),
 	m_localShaderPrimitive (0),
 	m_sphere (Vector::zero, length * 2.0f),
-	m_dpvsObject(NULL)
+	m_visibility()
 {
 	switch (light->getType ())
 	{
@@ -491,7 +489,7 @@ ViewerLightAppearance::ViewerLightAppearance (const Light* light, real length) :
 		break;
 	}
 
-	m_dpvsObject = RenderWorld::createObject(this, m_sphere.getRadius());
+	m_visibility.createOriginSphere(*this, m_sphere.getRadius());
 }
 
 //-------------------------------------------------------------------
@@ -500,7 +498,7 @@ ViewerLightAppearance::~ViewerLightAppearance(void)
 {
 	delete m_localShaderPrimitive;
 	m_localShaderPrimitive = 0;
-	m_dpvsObject->release();
+	m_visibility.reset();
 }
 
 //-------------------------------------------------------------------
@@ -514,7 +512,7 @@ const Sphere& ViewerLightAppearance::getSphere (void) const
 
 DPVS::Object * ViewerLightAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 //-------------------------------------------------------------------
