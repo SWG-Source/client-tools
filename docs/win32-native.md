@@ -42,8 +42,11 @@ unicows.dll and comparison markers out of the copy. Launch SwgClient_r.exe
 directly. Return to the original folder for rollback.
 
 The native camera uses conservative bounds and an eight-level cell traversal.
-It does not implement depth-buffer occlusion, the old minimum pixel coverage
-filter or per-portal hardware scissoring. Large scenes may submit more geometry.
+Only the first reachable entrance to each room triggers its doorway callback.
+With scissoring enabled, each neighboring room draws once within a rectangle
+enclosing all its visible openings. Object tests still use individual windows.
+The native camera lacks depth-buffer occlusion and the old minimum pixel
+coverage filter. Large scenes may submit more geometry.
 Region activation uses bounding sphere intersections. Doorway edges, light
 selection, detail transitions, shadows and performance need in-game validation.
 The native path does not depend on comparison logging. V69's proposed

@@ -78,7 +78,7 @@ namespace SceneVisibility
 			}
 
 			void collect(size_t source, std::vector<CellToken> &cells, std::vector<Visibility::Cell> &graph,
-				std::map<DPVS::Cell *,size_t> &ids, std::vector<Token> &doors)
+				std::map<DPVS::Cell *,size_t> &ids, std::vector<std::vector<Token>> &doors)
 			{
 				auto const &cell = *static_cast<CellProperty const *>((*cells[source])->getUserPointer());
 				for (int i = 0; i < cell.getNumberOfPortalObjects(); ++i)
@@ -101,11 +101,12 @@ namespace SceneVisibility
 						{
 							cells.push_back(next->life);
 							graph.push_back(Visibility::Cell());
+							doors.push_back(std::vector<Token>());
 						}
 						graph[source].exits.push_back({added.first->second,b,true});
 						auto *handle = door->getDpvsObject();
-						if (handle && handle->test(Handle::REPORT_IMMEDIATELY) && added.second)
-							doors.push_back(handle->life);
+						doors[source].push_back(handle && handle->test(Handle::REPORT_IMMEDIATELY) ?
+							handle->life : Token());
 					}
 				}
 			}
@@ -156,7 +157,16 @@ namespace SceneVisibility
 						!candidate(*item,**cell,windows)) continue;
 					(item->kind == Handle::Region ? regions : draws).push_back(item->life);
 				}
-				if (nested) callbacks.enterPortal(*room);
+				if (nested)
+				{
+					// Pushing may flush the previous cell. Only clip after the push.
+					callbacks.enterPortal(*room);
+					if (callbacks.usesScissor())
+					{
+						auto const rect = Visibility::cellScissor(windows,view.viewport.width,view.viewport.height);
+						callbacks.setScissor(rect.left,rect.top,rect.right,rect.bottom);
+					}
+				}
 				std::vector<bool> active(regions.size(), false);
 				for (auto const &token : draws)
 				{
@@ -180,7 +190,12 @@ namespace SceneVisibility
 				for (size_t i = 0; i < regions.size(); ++i)
 					if (active[i] && *regions[i] && (*regions[i])->getUserPointer())
 						callbacks.region(*static_cast<Object const *>((*regions[i])->getUserPointer()),false);
-				if (nested) callbacks.leavePortal();
+				if (nested)
+				{
+					// The sorter draws queued primitives while popping this cell.
+					callbacks.leavePortal();
+					callbacks.setScissor(0,0,view.viewport.width,view.viewport.height);
+				}
 			}
 
 		public:
@@ -202,7 +217,7 @@ namespace SceneVisibility
 				std::vector<Visibility::Cell> graph(1);
 				std::map<DPVS::Cell *,size_t> ids;
 				ids[*origin] = 0;
-				std::vector<Token> doors;
+				std::vector<std::vector<Token>> doors(1);
 				Visibility::PortalWalk walk;
 				auto pad = [&](Rect r) { return VisibilityProbe::widenPortal(r,2,view.viewport.width,view.viewport.height); };
 				size_t source = 0;
@@ -212,9 +227,15 @@ namespace SceneVisibility
 					if (view.portalDepth) collect(source,cells,graph,ids,doors);
 				if (status == Result::Invalid)
 					walk.paths.assign(cells.size(),std::vector<Rect>(1,Rect{-1,-1,1,1}));
-				for (auto const &token : doors)
-					if (*token && (*token)->getUserPointer())
-						callbacks.immediate(*static_cast<Appearance const *>((*token)->getUserPointer()));
+				else
+				{
+					for (auto const &entry : walk.entrances)
+					{
+						auto const &token = doors[entry.source][entry.exitIndex];
+						if (*token && (*token)->getUserPointer())
+							callbacks.immediate(*static_cast<Appearance const *>((*token)->getUserPointer()));
+					}
+				}
 				for (size_t i = 0; i < cells.size(); ++i)
 					if (!walk.paths[i].empty()) prepare(cells[i],walk.paths[i]);
 				if (!property(origin)) return;

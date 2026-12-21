@@ -56,6 +56,15 @@ static void checkLayouts()
 				}
 			}
 			if (result != PortalWalk::Result::Done) throw std::runtime_error("Walk failed");
+			if (walk.entrances.size() + 1 != ids.size()) throw std::runtime_error("Missing entrance");
+			std::vector<bool> entered(ids.size(), false);
+			entered[0] = true;
+			for (auto const &entry : walk.entrances)
+			{
+				auto target = graph.at(entry.source).exits.at(entry.exitIndex).target;
+				if (!entered[entry.source] || entered[target]) throw std::runtime_error("Invalid entrance");
+				entered[target] = true;
+			}
 			for (unsigned i = 0; i < n; ++i)
 			{
 				bool const reached = lookup[i] >= 0 && !walk.paths[lookup[i]].empty();
@@ -116,4 +125,24 @@ int main(int argc, char **)
 	assert(walk.next(graph, 1, pad, cell) == PortalWalk::Result::NeedExits && cell == 0);
 	assert(walk.next(graph, 1, pad, cell) == PortalWalk::Result::NeedExits && cell == 1);
 	assert(walk.next(graph, 1, pad, cell) == PortalWalk::Result::Done && walk.paths[2].empty());
+	assert(walk.entrances.size() == 1);
+	graph[1].exits.push_back({2,{{-1,-1,-.5f,1},4},true});
+	graph[2].exits.push_back({0,{{-1,-1,1,1},4},true});
+	PortalWalk alternate;
+	while (alternate.next(graph, 1, pad, cell) == PortalWalk::Result::NeedExits) {}
+	assert(alternate.entrances.size() == 2);
+	assert(alternate.entrances[1].source == 1 && alternate.entrances[1].exitIndex == 1);
+
+	auto check = [](std::vector<Rect> const &windows, PixelBounds expected)
+	{
+		auto actual = cellScissor(windows, 101, 51);
+		assert(actual.left == expected.left && actual.right == expected.right &&
+			actual.top == expected.top && actual.bottom == expected.bottom);
+	};
+	check({}, {0,0,101,51});
+	check({{-1,-1,1,1}}, {0,0,101,51});
+	check({{-2,0,0,2}}, {0,0,51,26});
+	check({{0,-1,1,0}}, {50,25,101,51});
+	check({{-.5f,0,-.25f,.5f},{.25f,-.5f,.5f,0}}, {25,12,76,39});
+	check({{0,0,.5f,.5f},{1,0,0,1}}, {0,0,101,51});
 }

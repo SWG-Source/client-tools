@@ -63,6 +63,35 @@ namespace Visibility
 	using Candidates = std::vector<std::vector<bool>>;
 	using Windows = std::vector<std::vector<Rect>>;
 
+	// A cell submits once. Bound all separate views with a single hardware
+	// scissor, keeping the exact windows for the per-object intersection tests.
+	struct PixelBounds { int left, top, right, bottom; };
+
+	inline PixelBounds cellScissor(std::vector<Rect> const &windows, int width, int height)
+	{
+		PixelBounds const full = {0, 0, width, height};
+		if (windows.empty() || width <= 0 || height <= 0) return full;
+		Rect area = {1, 1, -1, -1};
+		for (Rect const &r : windows)
+		{
+			if (!finiteValue(r.left) || !finiteValue(r.bottom) || !finiteValue(r.right) || !finiteValue(r.top) ||
+				r.left >= r.right || r.bottom >= r.top) return full;
+			area.left = (std::min)(area.left, r.left);
+			area.bottom = (std::min)(area.bottom, r.bottom);
+			area.right = (std::max)(area.right, r.right);
+			area.top = (std::max)(area.top, r.top);
+		}
+		Rect clipped;
+		if (!intersect(area, {-1,-1,1,1}, clipped)) return full;
+		// NDC points up, viewport coordinates point down. Round outwards.
+		PixelBounds const pixels = {
+			static_cast<int>(std::floor((1.0 + clipped.left) * width * .5)),
+			static_cast<int>(std::floor((1.0 - clipped.top) * height * .5)),
+			static_cast<int>(std::ceil((1.0 + clipped.right) * width * .5)),
+			static_cast<int>(std::ceil((1.0 - clipped.bottom) * height * .5))};
+		return pixels.right > pixels.left && pixels.bottom > pixels.top ? pixels : full;
+	}
+
 	// Match the clear-depth query without merging disjoint paths to a room.
 	inline bool inWindows(std::vector<Rect> const &windows, Bounds const &bounds, float nearW)
 	{
@@ -134,8 +163,10 @@ namespace Visibility
 					return Result::NeedExits;
 				}
 				++head;
-				for (auto const &exit : cells[visit.cell].exits)
+				auto const &exits = cells[visit.cell].exits;
+				for (size_t i = 0; i < exits.size(); ++i)
 				{
+					auto const &exit = exits[i];
 					if (!exit.open)
 						continue;
 					if (exit.target >= cells.size())
@@ -148,6 +179,9 @@ namespace Visibility
 						continue;
 					if (queue.size() >= budget)
 						return Result::Invalid;
+					// Only the first actually traversed doorway suppresses its opposite.
+					if (seen.empty())
+						entrances.push_back({visit.cell, i});
 					seen.push_back(window);
 					queue.push_back({exit.target, window, visit.depth + 1});
 				}
@@ -155,6 +189,8 @@ namespace Visibility
 			return Result::Done;
 		}
 
+		struct Entrance { size_t source, exitIndex; };
+		std::vector<Entrance> entrances;
 		Windows paths;
 		unsigned expanded = 0;
 	private:
