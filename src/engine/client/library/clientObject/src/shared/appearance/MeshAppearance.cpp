@@ -309,9 +309,27 @@ void MeshAppearance::render() const
 					}
 				}
 				skip = VisibilityProbe::skipStaticDraw(VisibilityProbe::current, handle, kind);
-				if (!skip && candidate)
+				if (!skip && candidate && handle && VisibilityProbe::roomScanActive(VisibilityProbe::current))
+				{
+					using VisibilityProbe::RoomDetail;
+					Appearance const *const root = candidate->getAppearance();
+					RoomDetail state = RoomDetail::Other;
+					// Reading the current slot must not instantiate a new detail level.
+					if (root && root != this)
+					{
+						DetailAppearance const *const detail = root->asDetailAppearance();
+						if (detail)
+						{
+							if (!detail->isCurrentLoadedChild(this) || detail->hasPendingDetailChange())
+								state = RoomDetail::Changing;
+							else
+								state = SceneVisibility::inspectRoomParent(*handle, detail->visibilityRootForComparison(),
+									*this, *root, *candidate);
+						}
+					}
 					skip = VisibilityProbe::skipRoomDraw(VisibilityProbe::current, handle, candidate,
-						candidate->getParentCell(), candidate->getAppearance() == this, candidate->getNumberOfChildObjects() != 0);
+						candidate->getParentCell(), root == this, candidate->getNumberOfChildObjects() != 0, state);
+				}
 			}
 			if (!skip)
 #endif

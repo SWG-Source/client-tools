@@ -257,9 +257,9 @@ int main(int argc, char **)
 		{
 			auto const id = props+i;
 			reportObject(room, cells, pose, {i == 0 ? 0.f : 20.f,0,8}, .2f, false, false,
-				"Prop", id, false, &pose, &pose, nullptr, id);
+				"Prop", id, false, &pose, &pose, nullptr, id, i == 1);
 			if (skipRoomDraw(room, id, id, cells+1, true, false) ||
-				skipRoomDraw(room, id, id, cells, i != 1, false) != (i == 2) ||
+				skipRoomDraw(room, id, id, cells, i != 1, false, RoomDetail::Current) != (i == 2) ||
 				skipRoomDraw(room, id, id, cells, true, false))
 				return 14;
 		}

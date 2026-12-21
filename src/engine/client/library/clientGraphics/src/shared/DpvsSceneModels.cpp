@@ -457,6 +457,21 @@ bool SceneVisibility::acceptsParent(DPVS::Object const &child, Appearance const 
 	return false;
 }
 
+VisibilityProbe::RoomDetail SceneVisibility::inspectRoomParent(DPVS::Object const &child, DPVS::Object const *expected,
+	Appearance const &appearance, Appearance const &root, Object const &owner)
+{
+	using VisibilityProbe::RoomDetail;
+	if (!expected || expected == &child || child.getVisibilityParent() != expected)
+		return RoomDetail::Unlinked;
+	if (root.getOwner() != &owner || child.getUserPointer() != &appearance || !child.getCell() ||
+		!childEnabled(child) || !childEnabled(*expected))
+		return RoomDetail::Unsafe;
+	VisibilityProbe::ParentReason reason;
+	if (!acceptsParent(child, root, reason))
+		return reason == VisibilityProbe::ParentReason::Writer ? RoomDetail::Writer : RoomDetail::Unsafe;
+	return RoomDetail::Current;
+}
+
 void SceneVisibility::inspectMissingParent(VisibilityProbe::Frame *frame, DPVS::Object const *child, DPVS::Object const *expected,
 	Appearance const *appearance, Appearance const *root, Object const *owner, bool levelZero, bool stable)
 {

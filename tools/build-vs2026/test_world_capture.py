@@ -142,6 +142,29 @@ class WorldCaptureTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize([row])
 
+    def detail_row(self):
+        return dict(self.checks_row(), room_detail_other="0", room_detail_changing="0",
+                    room_detail_unlinked="0", room_detail_writer="0", room_detail_unsafe="0",
+                    room_detail_current="1", room_detail_eligible="1", room_detail_outside="1",
+                    room_trial_outside="0", room_trial_confirmed="0", room_trial_skipped="0")
+
+    def test_detail_observation_never_counts_as_a_skip(self):
+        counts = summarize([self.checks_row(), self.detail_row()])
+        self.assertEqual(counts["room_detail_outside"], 1)
+        self.assertEqual(counts["room_trial_skipped"], 1)
+        self.assertEqual(counts["room_block_secondary"], 2)
+
+    def test_detail_counts_must_balance(self):
+        row = self.detail_row()
+        for field in ("room_detail_current", "room_detail_other", "room_detail_eligible", "room_detail_outside"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                summarize([dict(row, **{field: "2"})])
+        with self.assertRaises(ValueError):
+            summarize([dict(row, room_trial_outside="1")])
+        del row["room_detail_changing"]
+        with self.assertRaises(ValueError):
+            summarize([row])
+
     def test_unavailable_room_scan(self):
         counts = summarize([dict(self.room_row(), room_valid="0")])
         self.assertEqual(counts["room_unavailable"], 1)

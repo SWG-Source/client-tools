@@ -5,7 +5,7 @@ class Object;
 namespace DPVS { class Object; }
 
 #if defined(SWG_VISIBILITY_COMPARE)
-namespace VisibilityProbe { enum class ParentReason; struct Matrix; struct Frame; }
+namespace VisibilityProbe { enum class ParentReason; enum class RoomDetail; struct Matrix; struct Frame; }
 #endif
 
 namespace SceneVisibility
@@ -18,6 +18,8 @@ namespace SceneVisibility
 	bool linkedTo(DPVS::Object const &child, DPVS::Object const *root);
 	void comparisonPose(Object const &owner, VisibilityProbe::Matrix &pose);
 	bool acceptsParent(DPVS::Object const &child, Appearance const &root, VisibilityProbe::ParentReason &reason);
+	VisibilityProbe::RoomDetail inspectRoomParent(DPVS::Object const &child, DPVS::Object const *expected,
+		Appearance const &appearance, Appearance const &root, Object const &owner);
 	void inspectMissingParent(VisibilityProbe::Frame *frame, DPVS::Object const *child, DPVS::Object const *expected,
 		Appearance const *appearance, Appearance const *root, Object const *owner, bool levelZero, bool stable);
 #endif

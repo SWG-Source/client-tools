@@ -71,6 +71,20 @@ def summarize_trial(row, counts, line):
                 or reported > min(local_rejected, seen) or examined > checked
                 or min(blocks.values()) < 0 or sum(blocks.values()) != checked - eligible):
             raise ValueError(f"unbalanced room checks at row {line}")
+        if any(k.startswith("room_detail_") for k in row):
+            kinds = ("other", "changing", "unlinked", "writer", "unsafe", "current")
+            try:
+                details = {"room_detail_" + k: int(row["room_detail_" + k]) for k in kinds}
+                stable = int(row["room_detail_eligible"])
+                offscreen = int(row["room_detail_outside"])
+            except KeyError as exc:
+                raise ValueError(f"incomplete detail evidence at row {line}") from exc
+            if (min(details.values()) < 0 or sum(details.values()) != blocks["room_block_secondary"]
+                    or not 0 <= offscreen <= stable <= details["room_detail_current"]
+                    or offscreen + outside > examined or (stable and row["room_truncated"] != "0")):
+                raise ValueError(f"unbalanced detail evidence at row {line}")
+            counts.update(details)
+            counts.update(room_detail_eligible=stable, room_detail_outside=offscreen)
         counts.update(blocks)
         counts.update(dict(zip(stages, (predicted, reported, examined))))
     counts["room_trial_enabled_samples"] += enabled

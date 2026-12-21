@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v56.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v57.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v56.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v57.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -650,3 +650,19 @@ Context covers stale or missing mesh reports. Parent indicates a visibility
 parent. Unbounded, write, skeletal, behind and pose describe the source
 callback. The totals must equal checked minus eligible. These diagnostics
 do not change the v55 draw decision.
+
+## Secondary mesh observations (v57)
+
+Secondary draws always continue. The six room_detail categories partition
+room_block_secondary. Other means the owner has no detail root. Changing
+covers a pending transition or a child outside the current slot. Unlinked
+means the expected root is missing or differs from the actual parent. Writer
+identifies an occlusion writer. Unsafe includes invalid ownership, cell,
+nesting, enablement or bounds flags. Current requires the active slot and
+a verified parent. This inspection never requests another detail level.
+
+room_detail_eligible counts Current observations that also pass the other
+room checks, with the verified parent allowed. room_detail_outside counts
+the eligible subset predicted outside before traversal. Neither counter
+authorizes a skip. Compare them with room_local_outside_reported to see
+whether any predicted rejection even reached the callback.
