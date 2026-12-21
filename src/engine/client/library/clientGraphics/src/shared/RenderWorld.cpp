@@ -488,27 +488,6 @@ void RenderWorld::addCellNotifications(Object &object)
 
 // ----------------------------------------------------------------------
 
-void RenderWorld::addObjectToWorld(DPVS::Object *dpvsObject, Object *owner)
-{
-	DpvsSceneRegistration::attach(owner, dpvsObject);
-}
-
-// ----------------------------------------------------------------------
-
-void RenderWorld::removeObjectFromWorld(DPVS::Object *dpvsObject)
-{
-	DpvsSceneRegistration::detach(dpvsObject);
-}
-
-// ----------------------------------------------------------------------
-
-bool RenderWorld::isObjectInWorld(DPVS::Object *dpvsObject)
-{
-	return DpvsSceneRegistration::attached(dpvsObject);
-}
-
-// ----------------------------------------------------------------------
-
 DPVS::Object *RenderWorldNamespace::createDpvsPortal(Portal *portal)
 {
 	DPVS::Object *dpvsPortal = DpvsSceneRegistration::createPortal(portal);

@@ -267,3 +267,20 @@ No texture assets, shaders or terrain geometry changed.
 
 Check the horizon and sky while moving and rotating the camera. Verify
 space skyboxes and planetary transitions separately when space is available.
+
+## Win32 v46 terrain chunk membership
+
+V45 closed after the city and Mos Eisley ride with 344 samples, no observed
+visible candidate rejected and no new crash dump. Space remains untested.
+
+Terrain chunks now use SceneVisibility::Instance for explicit attachment,
+detachment and membership checks. On first selection a chunk creates its
+box and binds the optional write mesh. Deselection detaches it without
+discarding the models. Destruction detaches before releasing the instance.
+Terrain geometry generation, level selection and comparison sampling are
+unchanged. The underlying adapter still registers with dPVS.
+
+The developer-prompt test compiles the actual selection methods with a
+recording stand-in. It checks repeated selection and deselection over three
+cycles with and without a write mesh. In game, cross a ridge, ride away
+and return. Check for missing ground, gaps and scenery visible through hills.

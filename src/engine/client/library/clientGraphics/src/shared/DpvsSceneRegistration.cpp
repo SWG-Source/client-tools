@@ -1,6 +1,7 @@
 #include "clientGraphics/FirstClientGraphics.h"
 #include "DpvsSceneRegistration.h"
 #include "ScenePlacement.h"
+#include "SceneInstance.h"
 
 #include "clientGraphics/RenderWorld.h"
 #include "sharedMath/IndexedTriangleList.h"
@@ -13,6 +14,21 @@
 #if defined(SWG_VISIBILITY_COMPARE)
 #include "VisibilityProbe.h"
 #endif
+
+void SceneVisibility::Instance::attach(Object *owner)
+{
+	DpvsSceneRegistration::attach(owner, m_handle);
+}
+
+void SceneVisibility::Instance::detach()
+{
+	DpvsSceneRegistration::detach(m_handle);
+}
+
+bool SceneVisibility::Instance::attached() const
+{
+	return DpvsSceneRegistration::attached(m_handle);
+}
 
 bool DpvsSceneRegistration::attached(DPVS::Object *handle)
 {

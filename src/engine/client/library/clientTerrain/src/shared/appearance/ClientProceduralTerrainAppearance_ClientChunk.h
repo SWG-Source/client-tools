@@ -10,15 +10,12 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "clientTerrain/ClientProceduralTerrainAppearance.h"
 
 #include <vector>
 
 class MemoryBlockManager;
-namespace DPVS
-{
-	class Object;
-}
 
 //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 //
@@ -70,7 +67,7 @@ private:
 	IndexedTriangleList*       m_writeIndexedTriangleList;
 
 	bool                       m_inWorld;
-	DPVS::Object*              m_dpvsObject;
+	SceneVisibility::Instance  m_visibility;
 	mutable const Shader*      m_lotShader;
 
 private:

@@ -2,6 +2,7 @@
 
 class Appearance;
 class AxialBox;
+class Object;
 class Sphere;
 namespace DPVS { class Object; }
 
@@ -26,6 +27,12 @@ namespace SceneVisibility
 		void createSphere(Appearance &owner, Sphere const &sphere);
 		void createOriginSphere(Appearance &owner, float radius);
 		void reset();
+
+		// Explicit world membership for instances managed outside Object's hooks.
+		void attach(Object *owner);
+		void detach();
+		bool attached() const;
+
 		void setEnabled(bool enabled) const;
 		void setUnbounded(bool unbounded) const;
 		void useDefaultTestModel() const;

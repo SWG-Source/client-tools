@@ -86,10 +86,6 @@ public:
 	static DPVS::RegionOfInfluence *createRegionOfInfluence(Object *object, float testModelSphereRadius);
 	static DPVS::RegionOfInfluence *createUnboundedRegionOfInfluence(Object *object);
 
-	static void                     addObjectToWorld(DPVS::Object *dpvsObject, Object *owner);
-	static void                     removeObjectFromWorld(DPVS::Object *dpvsObject);
-	static bool                     isObjectInWorld(DPVS::Object *dpvsObject);
-
 	static void                     convertToTransform(const DPVS::Matrix4x4 &source, Transform &destination);
 	static void                     convertToDpvsTransform(const Transform &source, const Vector &scale, DPVS::Matrix4x4 &destination, Object const & debugObject);
 

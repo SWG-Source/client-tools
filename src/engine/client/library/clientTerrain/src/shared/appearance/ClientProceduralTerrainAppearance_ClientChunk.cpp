@@ -9,8 +9,7 @@
 #include "clientTerrain/ClientProceduralTerrainAppearance_ClientChunk.h"
 
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
-#include "clientGraphics/RenderWorld.h"
+#include "clientGraphics/SceneModel.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
 #include "clientGraphics/ShaderTemplateList.h"
 #include "clientGraphics/StaticShader.h"
@@ -29,9 +28,6 @@
 #include "sharedObject/ObjectTemplate.h"
 #include "sharedTerrain/ConfigSharedTerrain.h"
 #include "sharedTerrain/FastKeyList.h"
-
-#include "dpvsObject.hpp"
-#include "dpvsModel.hpp"
 
 #include <algorithm>
 #include <map>
@@ -156,7 +152,7 @@ ClientProceduralTerrainAppearance::ClientChunk::ClientChunk (ProceduralTerrainAp
 	vertexNormalMap (0),
 	m_writeIndexedTriangleList (0),
 	m_inWorld(false),
-	m_dpvsObject (0),
+	m_visibility(),
 	m_lotShader (0)
 {
 }
@@ -175,11 +171,7 @@ ClientProceduralTerrainAppearance::ClientChunk::~ClientChunk ()
 	}
 
 	removeObjectFromWorld ();
-	if (m_dpvsObject)
-	{
-		m_dpvsObject->release();
-		m_dpvsObject = NULL;
-	}
+	m_visibility.reset();
 
 	setOwner(0);
 
@@ -1016,43 +1008,34 @@ bool ClientProceduralTerrainAppearance::ClientChunk::findEnvironment (const Vect
 
 void ClientProceduralTerrainAppearance::ClientChunk::addObjectToWorld ()
 {
-	if (!m_dpvsObject)
-	{
-		//-- create the DPVS object
-		DEBUG_FATAL (m_dpvsObject, ("dpvs object already exists"));
-		{
-			DPVS::OBBModel *const testModel = RenderWorld::fetchBoxModel(m_boxExtent.getBox());
-			m_dpvsObject = RenderWorld::createObject (this, testModel);
-			testModel->release ();
-		}
+	if (m_inWorld)
+		return;
 
+	// Selection changes can reattach the same chunk. Build its bounds and
+	// optional occluder once and keep both until the chunk is destroyed.
+	if (m_visibility.empty())
+	{
+		m_visibility.createOrUpdateBox(*this, m_boxExtent.getBox());
 		if (m_writeIndexedTriangleList)
 		{
-			DPVS::MeshModel *const writeModel = RenderWorld::fetchMeshModel (*m_writeIndexedTriangleList);
-			m_dpvsObject->setWriteModel(writeModel);
-			writeModel->release();
+			SceneVisibility::Model occluder;
+			occluder.setMesh(*m_writeIndexedTriangleList);
+			m_visibility.setWriteModel(occluder);
 		}
+	}
 
-		m_inWorld=false;
-	}
-	if (!m_inWorld)
-	{
-		RenderWorld::addObjectToWorld(m_dpvsObject, getOwner());
-		m_inWorld=true;
-	}
+	m_visibility.attach(getOwner());
+	m_inWorld = true;
 }
 
 //-------------------------------------------------------------------
 
 void ClientProceduralTerrainAppearance::ClientChunk::removeObjectFromWorld ()
 {
-	if (m_dpvsObject)
+	if (m_inWorld)
 	{
-		if (m_inWorld)
-		{
-			RenderWorld::removeObjectFromWorld(m_dpvsObject);
-			m_inWorld=false;
-		}
+		m_visibility.detach();
+		m_inWorld = false;
 	}
 }
 
@@ -1060,7 +1043,7 @@ void ClientProceduralTerrainAppearance::ClientChunk::removeObjectFromWorld ()
 
 bool ClientProceduralTerrainAppearance::ClientChunk::isObjectInWorld()
 {
-	DEBUG_FATAL(m_inWorld!=RenderWorld::isObjectInWorld(m_dpvsObject), ("In-world flag out of sync with DPVS object."));
+	DEBUG_FATAL(m_inWorld != m_visibility.attached(), ("In-world flag out of sync with terrain visibility instance."));
 	return m_inWorld;
 }
 
