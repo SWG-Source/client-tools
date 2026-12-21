@@ -165,6 +165,34 @@ class WorldCaptureTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize([row])
 
+    def prequery_row(self):
+        return dict(self.detail_row(), room_pre_enabled="1", room_pre_candidates="1",
+                    room_pre_control="1", room_pre_excluded="0", room_pre_restored="0", room_pre_seen="1")
+
+    def test_prequery_distinguishes_control_and_live_reports(self):
+        row = self.prequery_row()
+        live = dict(row, room_pre_control="0", room_pre_excluded="1", room_pre_restored="1")
+        counts = summarize([self.detail_row(), row, live])
+        self.assertEqual(counts["room_pre_control_seen"], 1)
+        self.assertEqual(counts["room_pre_excluded_seen"], 1)
+        self.assertEqual(counts["room_pre_restored"], 1)
+
+    def test_prequery_restoration_even_on_invalid_frames(self):
+        row = dict(self.prequery_row(), room_pre_control="0", room_pre_excluded="1", valid="0")
+        with self.assertRaisesRegex(ValueError, "restoration"):
+            summarize([self.detail_row(), row])
+
+    def test_prequery_refuses_invalid_counts(self):
+        row = self.prequery_row()
+        for key, value in (("room_pre_enabled", "0"), ("room_pre_candidates", "17"),
+                           ("room_pre_candidates", "0"), ("room_pre_seen", "2"),
+                           ("room_trial_skipped", "1"), ("room_pre_control", "0")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                summarize([dict(row, **{key: value})])
+        del row["room_pre_seen"]
+        with self.assertRaises(ValueError):
+            summarize([row])
+
     def test_unavailable_room_scan(self):
         counts = summarize([dict(self.room_row(), room_valid="0")])
         self.assertEqual(counts["room_unavailable"], 1)

@@ -36,6 +36,12 @@ public:
 	virtual ~MeshAppearance();
 
 	virtual bool                isLoaded() const;
+#if defined(SWG_VISIBILITY_COMPARE)
+	DPVS::Object *roomMeshHandle() const
+	{
+		return isLoaded() && !m_obeyOpaqueAlpha && !m_obeyAlphaAlpha ? m_visibility.borrow() : 0;
+	}
+#endif
 
 	virtual void                addToWorld();
 	virtual void                removeFromWorld();

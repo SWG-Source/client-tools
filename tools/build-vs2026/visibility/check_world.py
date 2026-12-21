@@ -123,11 +123,38 @@ def summarize_rooms(row, counts, line):
         counts[key] += int(row[key])
 
 
+def summarize_prequery(row, counts, line):
+    if not any(k.startswith("room_pre_") for k in row):
+        return
+    try:
+        enabled, candidates, control, excluded, restored, seen = (
+            int(row["room_pre_" + k]) for k in ("enabled", "candidates", "control", "excluded", "restored", "seen"))
+        local = int(row["room_local_outside"])
+    except KeyError as exc:
+        raise ValueError(f"incomplete pre-query counters at row {line}") from exc
+    if excluded != restored:
+        raise ValueError(f"unconfirmed indoor mesh restoration at row {line}")
+    selected = control + excluded
+    if (any(n not in (0, 1) for n in (enabled, control, excluded, seen))
+            or not seen <= selected <= min(1, candidates) or not 0 <= candidates <= min(16, local)
+            or (enabled and row["room_trial_enabled"] != "1")
+            or (candidates and (not enabled or row["interior"] != "1" or row["room_truncated"] != "0"))
+            or (selected and (row["room_valid"] != "1" or row["room_trial_skipped"] != "0"))):
+        raise ValueError(f"inconsistent pre-query counts at row {line}")
+    if enabled and row["room_valid"] == "1":
+        counts["room_pre_enabled_samples"] += 1
+    counts.update(room_pre_candidates=candidates, room_pre_control=control,
+                  room_pre_excluded=excluded, room_pre_restored=restored,
+                  room_pre_control_seen=control * seen, room_pre_excluded_seen=excluded * seen)
+
+
 def summarize(rows):
     counts = Counter()
     for line, row in enumerate(rows, 2):
         if None in row or None in row.values():
             raise ValueError(f"row {line} has inconsistent column count")
+        # Restoration matters even when another diagnostic invalidated the sample.
+        summarize_prequery(row, counts, line)
         if row["valid"] != "1" or row["world_valid"] != "1":
             counts["excluded_samples"] += 1
             continue

@@ -8,6 +8,7 @@
 #include "SceneChild.h"
 #if defined(SWG_VISIBILITY_COMPARE)
 #include "VisibilityProbe.h"
+#include "sharedObject/CellProperty.h"
 #include <cstring>
 #endif
 
@@ -470,6 +471,38 @@ VisibilityProbe::RoomDetail SceneVisibility::inspectRoomParent(DPVS::Object cons
 	if (!acceptsParent(child, root, reason))
 		return reason == VisibilityProbe::ParentReason::Writer ? RoomDetail::Writer : RoomDetail::Unsafe;
 	return RoomDetail::Current;
+}
+
+bool SceneVisibility::canExcludeRoomMesh(DPVS::Object const &child, DPVS::Object const *root,
+	Appearance const &mesh, Appearance const &detail, Object const &owner)
+{
+	if (inspectRoomParent(child, root, mesh, detail, owner) != VisibilityProbe::RoomDetail::Current ||
+		child.getCell() != owner.getParentCell()->getDpvsCell() || child.getWriteModel() ||
+		child.test(DPVS::Object::UNBOUNDED) || child.test(DPVS::Object::REPORT_IMMEDIATELY))
+		return false;
+	DPVS::Matrix4x4 actual, expected;
+	child.getObjectToCellMatrix(actual);
+	RenderWorld::convertToDpvsTransform(owner.getTransform_o2c(), owner.getScale(), expected, owner);
+	for (int i = 0; i < 3; ++i)
+		for (int j = 0; j < 4; ++j)
+			if (actual.m[i][j] != expected.m[i][j])
+				return false;
+	return true;
+}
+
+void SceneVisibility::excludeRoomMesh(DPVS::Object &child)
+{
+	// Keep the handle alive until this synchronous query has returned.
+	child.addReference();
+	child.set(DPVS::Object::ENABLED, false);
+}
+
+bool SceneVisibility::restoreRoomMesh(DPVS::Object &child)
+{
+	child.set(DPVS::Object::ENABLED, true);
+	bool const restored = childEnabled(child);
+	child.release();
+	return restored;
 }
 
 void SceneVisibility::inspectMissingParent(VisibilityProbe::Frame *frame, DPVS::Object const *child, DPVS::Object const *expected,

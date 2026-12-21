@@ -138,6 +138,16 @@ namespace
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, true, true), "one per sample");
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, false, false), "cooldown");
 
+	constexpr bool testRoomSchedule()
+	{
+		RoomSchedule schedule;
+		if (schedule.select(0) || !schedule.select(500) || schedule.select(1000) ||
+			schedule.select(1499) || !schedule.select(1500) || schedule.select(5000))
+			return false;
+		schedule.failed = true;
+		return !schedule.select(6000) && !schedule.select(8000);
+	}
+	static_assert(testRoomSchedule(), "control first, cooldown and failed restoration");
 	constexpr bool testRoomChecks()
 	{
 		for (unsigned flags = 0; flags < 64; ++flags)

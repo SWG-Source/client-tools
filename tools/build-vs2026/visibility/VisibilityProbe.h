@@ -30,6 +30,10 @@ namespace VisibilityProbe
 	bool hasRoom(Frame const *, void const *cell);
 	void roomOwner(Frame *, void const *cell, void const *owner, Point center, float radius, float farZ, bool shell);
 	void finishRooms(Frame *, bool truncated);
+	enum class RoomAction { Ignore, Control, Exclude };
+	void const *roomCandidate(Frame const *, unsigned index);
+	RoomAction roomQueryAction(Frame *, void const *owner, Point center, float radius);
+	void roomQueryRestored(Frame *, bool restored);
 	void const *nextCell(Frame *);
 	void portal(Frame *, void const *target, Point const *points, unsigned count, bool closed);
 	void reportCell(Frame *, void const *cell);

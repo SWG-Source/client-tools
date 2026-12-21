@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v58.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v59.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v58.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v59.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -666,3 +666,28 @@ room checks, with the verified parent allowed. room_detail_outside counts
 the eligible subset predicted outside before traversal. Neither counter
 authorizes a skip. Compare them with room_local_outside_reported to see
 whether any predicted rejection even reached the callback.
+
+## Before-query indoor trial (v59)
+
+In a separate comparison client, add visibility-room-prequery.enabled
+beside visibility-compare.enabled and visibility-room.enabled. Remove the
+new marker and restart to return to the previous trial. All three markers
+are required. The standard client has no trial.
+
+Each sampled interior query inspects at most 16 local offscreen prop
+candidates. The root and loaded mesh must clear the same screen edge by
+more than eight pixels. Only a stable, enabled child with a verified parent,
+matching cell and transform, unit scale and no write model can qualify.
+The root stays active. No lazy loads or new detail levels are requested.
+
+Eligible samples start with a control. Live samples temporarily disable
+one child during traversal, at most once per second. The sample holds
+a reference through restoration. If restoration cannot be confirmed,
+future exclusions stop for this process. The older room draw trial does
+not skip any draw in a selected control or live sample.
+
+Check room_pre_control, room_pre_excluded and room_pre_restored. Each
+exclusion requires a restoration. Investigate any room_pre_control_seen
+or room_pre_excluded_seen. Only controls provide unmodified visibility
+evidence. An excluded object's missing callback cannot validate the
+prediction. Controls and exclusions may sample different objects.

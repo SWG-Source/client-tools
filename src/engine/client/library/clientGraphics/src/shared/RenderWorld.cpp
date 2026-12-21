@@ -46,6 +46,7 @@ namespace SceneVisibility
 
 #if defined(SWG_VISIBILITY_COMPARE)
 #include "VisibilityProbe.h"
+#include "SceneChild.h"
 #include "sharedObject/PortalProperty.h"
 #include "sharedObject/Object.h"
 
@@ -54,13 +55,14 @@ namespace VisibilityProbe
 	Frame *current = 0;
 	void collectStaticOwners(Frame *, CellProperty const *, Transform const &, float farZ);
 	void collectRoomOwners(Frame *, Transform const &, float farZ);
+	DPVS::Object *selectRoomMesh(Frame *, CellProperty const *, Transform const &);
 
 	// No engine pointers survive resolveVisibility. Never call from a worker.
 	class Sample
 	{
 	public:
 		Sample(CellProperty const *origin, Transform const &camera, SceneVisibility::View const &view)
-		: previous(current)
+		: previous(current), excluded(0)
 		{
 			Projection projection = {view.left, view.bottom, view.right, view.top,
 				view.nearZ, view.viewport.width, view.viewport.height};
@@ -99,18 +101,29 @@ namespace VisibilityProbe
 				}
 			}
 			if (!origin->isWorldCell())
+			{
 				collectRoomOwners(current, camera, view.farZ);
+				if (view.viewport.frustum)
+					excluded = selectRoomMesh(current, origin, camera);
+				if (excluded)
+					SceneVisibility::excludeRoomMesh(*excluded);
+			}
 		}
 
 		~Sample()
 		{
+			if (excluded)
+				roomQueryRestored(current, SceneVisibility::restoreRoomMesh(*excluded));
 			Frame *sample = current;
 			current = previous;
 			finish(sample);
 		}
 
 	private:
+		Sample(Sample const &) = delete;
+		Sample &operator=(Sample const &) = delete;
 		Frame *previous;
+		DPVS::Object *excluded;
 	};
 }
 #endif

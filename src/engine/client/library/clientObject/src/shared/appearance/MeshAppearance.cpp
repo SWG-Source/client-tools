@@ -13,6 +13,8 @@
 #include "clientGraphics/SceneChild.h"
 #include "DetailAppearance.h"
 #include "sharedObject/Object.h"
+#include "sharedMath/Sphere.h"
+#include "sharedMath/Transform.h"
 namespace VisibilityProbe
 {
 	extern Frame *current;
@@ -597,3 +599,38 @@ void MeshAppearance::debugDump(std::string &result, const int indentLevel) const
 
 // ======================================================================
 
+
+#if defined(SWG_VISIBILITY_COMPARE)
+namespace VisibilityProbe
+{
+	DPVS::Object *selectRoomMesh(Frame *frame, CellProperty const *cell, Transform const &camera)
+	{
+		for (unsigned index = 0; ; ++index)
+		{
+			auto const *owner = static_cast<Object const *>(roomCandidate(frame, index));
+			if (!owner)
+				return 0;
+			if (!owner->isInWorld() || !owner->isActive() || owner->getParentCell() != cell ||
+				owner->getNumberOfChildObjects() || owner->getScale() != Vector::xyz111)
+				continue;
+			Appearance const *root = owner->getAppearance();
+			auto const *detail = root ? root->asDetailAppearance() : 0;
+			if (!detail || detail->getUserControlled())
+				continue;
+			auto const *mesh = dynamic_cast<MeshAppearance const *>(detail->stableChildForComparison());
+			if (!mesh || mesh->getOwner() != owner)
+				continue;
+			DPVS::Object *child = mesh->roomMeshHandle();
+			if (!child || !SceneVisibility::canExcludeRoomMesh(*child, detail->visibilityRootForComparison(), *mesh, *root, *owner))
+				continue;
+			Sphere const &sphere = mesh->getSphere();
+			Vector const center = camera.rotateTranslate_p2l(owner->rotateTranslate_o2w(sphere.getCenter()));
+			auto const action = roomQueryAction(frame, owner, {center.x, center.y, center.z}, sphere.getRadius());
+			if (action == RoomAction::Control)
+				return 0;
+			if (action == RoomAction::Exclude)
+				return child;
+		}
+	}
+}
+#endif

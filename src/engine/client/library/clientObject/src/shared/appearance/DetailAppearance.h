@@ -84,6 +84,11 @@ public:
 
 #if defined(SWG_VISIBILITY_COMPARE)
 	DPVS::Object const *visibilityRootForComparison() const { return m_visibility.borrow(); }
+	Appearance const *stableChildForComparison() const
+	{
+		return m_nextDetailLevel < 0 && m_currentDetailLevel >= 0 && m_currentDetailLevel < m_appearanceListSize
+			? m_appearanceList[m_currentDetailLevel] : 0;
+	}
 	bool hasPendingDetailChange() const { return m_nextDetailLevel >= 0; }
 	// Observe an existing slot without calling the lazy-loading getAppearance().
 	bool isCurrentLoadedChild(Appearance const *child) const

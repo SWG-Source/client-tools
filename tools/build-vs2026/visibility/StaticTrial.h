@@ -34,6 +34,25 @@ namespace VisibilityProbe
 	static_assert(skipReady(true, 1000), "one second");
 	static_assert(!skipReady(true, 400u - 4294966796u), "tick wrap");
 
+	// Only eligible samples advance the schedule. The first is always a control.
+	struct RoomSchedule
+	{
+		bool armed = false, previous = false, failed = false;
+		unsigned last = 0;
+
+		constexpr bool select(unsigned now)
+		{
+			bool const live = armed && !failed && skipReady(previous, now - last);
+			armed = !live;
+			if (live)
+			{
+				last = now;
+				previous = true;
+			}
+			return live;
+		}
+	};
+
 	constexpr MeshKind historyGate(bool sameInstanceAndOwner, unsigned ageMs, bool changed)
 	{
 		return !sameInstanceAndOwner ? MeshKind::MissingHistory :
