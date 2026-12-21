@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v26.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v27.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -480,3 +480,20 @@ identity and pose guards. missing_terrain requires terrain-only depth.
 missing_tested counts distant targets within the expanded viewport
 margin. missing_hidden counts occluded rectangles before any ray tests.
 No parent is assigned. These reports cannot suppress a submission.
+
+## Parent-first construction trial (v27)
+
+With comparison enabled, place `visibility-parent-first.enabled` beside
+the executable before launch to create the default dPVS root before level
+zero and any preloaded children. The final shape is still resolved after
+level zero loads. This affects all DetailAppearance instances in the trial,
+including non-static scenery. The marker disables experimental mesh
+omissions even with the static marker present. Sampling returns to 1 Hz.
+
+lod_parent_first records the switch. lod_zero_linked and lod_zero_missing
+are cumulative counts of level-zero children with dPVS objects whose
+initial parent matched or failed to match the root. Compare parent_missing
+separately at draw time. Watch for disappearing buildings, props and
+characters while changing distance or crossing doorways. Remove the
+parent-first marker and restart to restore the previous construction order
+and static marker settings. No game assets are changed.

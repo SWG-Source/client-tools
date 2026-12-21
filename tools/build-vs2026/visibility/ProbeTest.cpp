@@ -65,6 +65,13 @@ int main(int argc, char **)
 	Frame *f = begin(cells, false, projection);
 	if (argc == 1)
 		return f || useAuxiliaryWearables() ? 1 : 0;
+	if (parentFirstEnabled() != (argc == 5) || staticTrialEnabled() != (argc == 4))
+		return 11;
+	if (parentFirstEnabled())
+	{
+		recordInitialLink(true);
+		recordInitialLink(false);
+	}
 	if (useAuxiliaryWearables() != (argc >= 3))
 		return 5;
 	if (useAuxiliaryWearables())

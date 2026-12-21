@@ -9,6 +9,9 @@
 
 #include "clientObject/FirstClientObject.h"
 #include "clientObject/DetailAppearance.h"
+#if defined(SWG_VISIBILITY_COMPARE)
+#include "VisibilityProbe.h"
+#endif
 
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/Graphics.h"
@@ -246,6 +249,19 @@ DetailAppearance::DetailAppearance(const DetailAppearanceTemplate *detailAppeara
 		}
 	}
 
+	// Child creation assigns the visibility parent immediately. The final
+	// test shape still needs level zero, so start with the default model.
+	auto createVisibilityRoot = [this]()
+	{
+		DPVS::Model *const testModel = RenderWorld::fetchDefaultModel();
+		m_dpvsObject = RenderWorld::createObject(this, testModel);
+		IGNORE_RETURN(testModel->release());
+	};
+#if defined(SWG_VISIBILITY_COMPARE)
+	if (VisibilityProbe::parentFirstEnabled())
+		createVisibilityRoot();
+#endif
+
 	IGNORE_RETURN (getAppearance (0));
 	if (DataLint::isEnabled () || ConfigClientObject::getPreloadDetailLevels ())
 	{
@@ -253,13 +269,8 @@ DetailAppearance::DetailAppearance(const DetailAppearanceTemplate *detailAppeara
 			IGNORE_RETURN (getAppearance (i));
 	}
 
-	// we need the DPVS object created here so it can be a visibility parent to the child appearance's dpvs objects
-	// due to old art assets, we may not have the proper test shape at this point so just use the default one now
-	{
-		DPVS::Model *const testModel = RenderWorld::fetchDefaultModel();
-		m_dpvsObject = RenderWorld::createObject (this, testModel);
-		IGNORE_RETURN(testModel->release());
-	}
+	if (!m_dpvsObject)
+		createVisibilityRoot();
 
 	// now that we've loaded appearance 0, we will have an appropriate test shape, even for old art.
 	{
@@ -351,6 +362,10 @@ Appearance* DetailAppearance::_getAppearance(int detailLevel)
 		if (dpvsObject)
 		{
 			dpvsObject->setVisibilityParent(m_dpvsObject);
+#if defined(SWG_VISIBILITY_COMPARE)
+			if (detailLevel == 0 && VisibilityProbe::parentFirstEnabled())
+				VisibilityProbe::recordInitialLink(m_dpvsObject && dpvsObject->getVisibilityParent() == m_dpvsObject);
+#endif
 			dpvsObject->set(DPVS::Object::ENABLED, false);
 		}
 

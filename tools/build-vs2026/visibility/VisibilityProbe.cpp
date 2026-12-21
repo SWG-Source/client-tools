@@ -228,7 +228,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v26.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v27.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -263,9 +263,23 @@ namespace VisibilityProbe
 		return active;
 	}
 
+	static LONG zeroLinked = 0, zeroMissing = 0;
+
+	bool parentFirstEnabled()
+	{
+		static bool const active = hasMarker(L"visibility-parent-first.enabled");
+		return active;
+	}
+
+	void recordInitialLink(bool linked)
+	{
+		InterlockedIncrement(linked ? &zeroLinked : &zeroMissing);
+	}
+
 	bool staticTrialEnabled()
 	{
-		static bool const active = hasMarker(L"visibility-static.enabled");
+		// Isolate parent ordering from experimental mesh omissions.
+		static bool const active = !parentFirstEnabled() && hasMarker(L"visibility-static.enabled");
 		return active;
 	}
 
@@ -1102,7 +1116,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,grid_tests,grid_kept,cooldown_kept,sample_interval_ms,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,parent_missing,parent_no_root,parent_other_root,parent_cell,parent_nested,parent_writer,parent_unbounded,current_parent_missing,current_parent_no_root,current_parent_other_root,current_parent_cell,current_parent_nested,current_parent_writer,current_parent_unbounded,missing_level_zero,missing_stable,missing_owned,missing_same_cell,missing_safe_root,missing_context,missing_terrain,missing_tested,missing_hidden,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,bounds_uncertain,bounds_margin,bounds_under32,bounds_32_to_64,hidden_under32,hidden_32_to_64,static_raw_hidden,static_late_terrain,static_late_mixed,edge_near_plane,edge_offscreen,edge_close,edge_partial,edge_padding,edge_hidden,edge_grids,edge_covered,cell_not_captured,pad2_valid,pad2_cells_kept,pad2_objects_kept,pad8_valid,pad8_cells,pad8_objects,neighbor_classes,screen_classes,terrain_timing,diagnostic_grid,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,lod_parent_first,lod_zero_linked,lod_zero_missing,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,grid_tests,grid_kept,cooldown_kept,sample_interval_ms,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,parent_missing,parent_no_root,parent_other_root,parent_cell,parent_nested,parent_writer,parent_unbounded,current_parent_missing,current_parent_no_root,current_parent_other_root,current_parent_cell,current_parent_nested,current_parent_writer,current_parent_unbounded,missing_level_zero,missing_stable,missing_owned,missing_same_cell,missing_safe_root,missing_context,missing_terrain,missing_tested,missing_hidden,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,bounds_uncertain,bounds_margin,bounds_under32,bounds_32_to_64,hidden_under32,hidden_32_to_64,static_raw_hidden,static_late_terrain,static_late_mixed,edge_near_plane,edge_offscreen,edge_close,edge_partial,edge_padding,edge_hidden,edge_grids,edge_covered,cell_not_captured,pad2_valid,pad2_cells_kept,pad2_objects_kept,pad8_valid,pad8_cells,pad8_objects,neighbor_classes,screen_classes,terrain_timing,diagnostic_grid,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -1127,6 +1141,8 @@ namespace VisibilityProbe
 		fprintf(file, "%d,%d,%u,%u,%u,%u,%u,%u,%u,", f->projection.viewportWidth, f->projection.viewportHeight,
 			f->otherCellMiss, f->nearMiss, f->edgeKept, f->beyondEdge, f->parentMiss, f->engineInside,
 			portalMiss - f->edgeKept);
+		fprintf(file, "%d,%ld,%ld,", int(parentFirstEnabled()),
+			InterlockedCompareExchange(&zeroLinked,0,0), InterlockedCompareExchange(&zeroMissing,0,0));
 		fprintf(file, "%d,%u,%u,%u,%u,", int(staticTrialEnabled()), f->staticCandidates,
 			f->staticTested,f->staticRechecks,f->staticSkipped);
 		fprintf(file, "%u,%u,%u,%u,", f->gridTests, f->gridKept, f->cooldownKept, sampleIntervalMs(staticTrialEnabled()));

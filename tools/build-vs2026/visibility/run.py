@@ -44,7 +44,7 @@ def check_probe(flags, library):
     with tempfile.TemporaryDirectory(dir=WORK, ignore_cleanup_errors=True) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare-v26.csv"
+        log = directory / "visibility-compare-v27.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -56,6 +56,8 @@ def check_probe(flags, library):
         subprocess.run([exe, "--enabled", "--wearables"], cwd=WORK, check=True)
         (directory / "visibility-static.enabled").touch()
         subprocess.run([exe, "--enabled", "--wearables", "--static"], cwd=WORK, check=True)
+        (directory / "visibility-parent-first.enabled").touch()
+        subprocess.run([exe, "--enabled", "--wearables", "--static", "--parent-first"], cwd=WORK, check=True)
         with log.open(newline="") as stream:
             rows = list(csv.DictReader(stream))
         expected = dict(valid=1, interior=0, cells=2, open=1, closed=1, cell_reports=3,
@@ -74,6 +76,7 @@ def check_probe(flags, library):
                         worn=1, worn_no_updates=1, worn_mismatch=1, worn_mismatch_no_updates=1,
                         other_mismatch_no_updates=0, worn_tested=1, worn_hidden=1,
                         aux_enabled=0, aux_created=0, aux_unworn=0, aux_in_world=0,
+                        lod_parent_first=0, lod_zero_linked=0, lod_zero_missing=0,
                         static_enabled=0, static_candidates=3, static_tested=1, static_rechecks=1, static_skipped=0, grid_tests=1, grid_kept=0,
                         cooldown_kept=0, sample_interval_ms=1000,
                         cached_stable=0, uncached_seen=0, uncached_stable=0, mesh_direct=5, mesh_detail=0, mesh_context=1, mesh_guard=1,
@@ -96,7 +99,8 @@ def check_probe(flags, library):
                                   "TestChunk=1:1:1:1:0:0:0:1:1:0:0:1:0:0:0:0:0|"
                                   "Unknown=2:1:0:0:0:0:0:1:1:0:0:1:1:0:0:4:1"))
         aux = dict(expected, aux_enabled=1, aux_created=1)
-        variants = [expected, expected, aux, dict(aux, static_enabled=1, static_skipped=1, sample_interval_ms=500)]
+        variants = [expected, expected, aux, dict(aux, static_enabled=1, static_skipped=1, sample_interval_ms=500),
+                    dict(aux, lod_parent_first=1, lod_zero_linked=1, lod_zero_missing=1)]
         if len(rows) != len(variants) or any(row[k] != str(value) for row, variant in zip(rows, variants)
                                              for k, value in variant.items()):
             raise RuntimeError(f"Unexpected probe results {rows}")

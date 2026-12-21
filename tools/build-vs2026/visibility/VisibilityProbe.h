@@ -27,6 +27,8 @@ namespace VisibilityProbe
 	bool requestTerrain(Frame *, void const *cell);
 	void occluder(Frame *, void const *cell, Matrix const &toCamera,
 		void const *vertices, unsigned vertexCount, int const *indices, unsigned indexCount, bool terrain = false);
+	bool parentFirstEnabled();
+	void recordInitialLink(bool linked);
 	bool staticTrialEnabled();
 	enum class MeshKind { Direct, CurrentDetail, Fade, NonStatic, Attached, Portal, Moving, Children, Template, OtherDetail,
 		Controller, Uninitialized, MissingHistory, RecentWrite, PoseChanged, NonClient,
