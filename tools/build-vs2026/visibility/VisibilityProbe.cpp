@@ -124,7 +124,7 @@ namespace VisibilityProbe
 		std::unordered_map<size_t, std::vector<Neighbor>> neighbors;
 		unsigned otherCellMiss = 0, nearMiss = 0, beyondEdge = 0, edgeKept = 0;
 		unsigned parentMiss = 0, engineInside = 0;
-		unsigned gridTests = 0, gridKept = 0;
+		unsigned gridTests = 0, gridKept = 0, cooldownKept = 0;
 		unsigned staticCandidates = 0, staticTested = 0, staticRechecks = 0, staticSkipped = 0;
 		bool staticEligible = false;
 		unsigned cachedStable = 0, uncachedSeen = 0, uncachedStable = 0;
@@ -218,7 +218,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v21.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v22.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -380,7 +380,7 @@ namespace VisibilityProbe
 	{
 		static DWORD last = GetTickCount()-1000;
 		DWORD const now = GetTickCount();
-		if (!samplingEnabled() || !origin || now-last < 1000 || !(projection.nearZ > 0) ||
+		if (!samplingEnabled() || !origin || now-last < sampleIntervalMs(staticTrialEnabled()) || !(projection.nearZ > 0) ||
 			!(projection.right > projection.left && projection.top > projection.bottom))
 			return nullptr;
 		last = now;
@@ -779,6 +779,18 @@ namespace VisibilityProbe
 			++f->gridKept;
 		if (!allowStaticSkip(staticTrialEnabled(), hits, extra, b.nearestW))
 			return false;
+		// The existing per-sample gate still limits rechecks. Also rate-limit
+		// successful omissions across samples, regardless of mesh identity.
+		static bool previous = false;
+		static DWORD lastSkip = 0;
+		DWORD const now = GetTickCount();
+		if (!skipReady(previous, now - lastSkip))
+		{
+			++f->cooldownKept;
+			return false;
+		}
+		previous = true;
+		lastSkip = now;
 		++f->staticSkipped;
 		return true;
 	}
@@ -978,11 +990,11 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,grid_tests,grid_kept,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,cell_not_captured,pad2_valid,pad2_cells_kept,pad2_objects_kept,pad8_valid,pad8_cells,pad8_objects,neighbor_classes,screen_classes,terrain_timing,diagnostic_grid,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,grid_tests,grid_kept,cooldown_kept,sample_interval_ms,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,cell_not_captured,pad2_valid,pad2_cells_kept,pad2_objects_kept,pad8_valid,pad8_cells,pad8_objects,neighbor_classes,screen_classes,terrain_timing,diagnostic_grid,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
-		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
-			t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond,int(f->valid),int(f->interior),
+		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
+			t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond,t.wMilliseconds,int(f->valid),int(f->interior),
 			f->cells.size(),f->open,f->closed,f->reportedCells.size(),cellMiss,
 			f->reported,f->unknown,f->uncertainObjects,portalMiss,f->submitted,f->skipped,
 			f->triangles,tested,depthMiss,snapshot,compare,
@@ -1005,7 +1017,7 @@ namespace VisibilityProbe
 			portalMiss - f->edgeKept);
 		fprintf(file, "%d,%u,%u,%u,%u,", int(staticTrialEnabled()), f->staticCandidates,
 			f->staticTested,f->staticRechecks,f->staticSkipped);
-		fprintf(file, "%u,%u,", f->gridTests, f->gridKept);
+		fprintf(file, "%u,%u,%u,%u,", f->gridTests, f->gridKept, f->cooldownKept, sampleIntervalMs(staticTrialEnabled()));
 		static_assert(static_cast<unsigned>(MeshKind::Count) == 20, "Update CSV header for new kinds");
 		for (unsigned value : f->meshKinds)
 			fprintf(file, "%u,", value);

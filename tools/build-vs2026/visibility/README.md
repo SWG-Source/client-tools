@@ -67,8 +67,10 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v21.csv` in that
-directory at most once per second. Move the CSV between runs for separate logs.
+appends class counts and UTC timestamps to `visibility-compare-v22.csv` in that
+directory. With the static trial enabled v22 samples at most twice per
+second. Otherwise it samples at most once per second. UTC includes
+milliseconds. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
 pause on both sides of its doorway, visit furnished rooms and turn back toward
@@ -402,3 +404,14 @@ of four grids per class or 655360 additional ray-triangle checks per sample.
 The four counts sum to earlier plus later in terrain_timing for that class.
 This runs after traversal and cannot affect draw decisions. Only grid_tests,
 grid_kept and static_skipped describe the live static trial.
+
+## Live trial cadence (v22)
+
+sample_interval_ms is the minimum interval between sample starts. The
+500 ms static trial keeps the existing one-second history requirements
+and 25-ray gate. A separate 1000 ms cooldown runs from the last successful
+omission across all samples and meshes. cooldown_kept counts otherwise
+eligible submissions retained during that cooldown. Timestamps record
+the end of a comparison, so their spacing can vary. Compare counters per
+elapsed second across builds. Removing the static marker and restarting
+disables live omissions and restores the 1000 ms diagnostic interval.

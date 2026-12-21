@@ -3,6 +3,23 @@
 
 namespace VisibilityProbe
 {
+	constexpr unsigned sampleIntervalMs(bool live)
+	{
+		return live ? 500u : 1000u;
+	}
+
+	// Independent of sampling frequency. Same render thread as begin().
+	constexpr bool skipReady(bool previous, unsigned elapsed)
+	{
+		return !previous || elapsed >= 1000u;
+	}
+
+	static_assert(sampleIntervalMs(false) == 1000 && sampleIntervalMs(true) == 500, "trial cadence");
+	static_assert(skipReady(false, 0), "first eligible draw");
+	static_assert(!skipReady(true, 500) && !skipReady(true, 999), "cooldown");
+	static_assert(skipReady(true, 1000), "one second");
+	static_assert(!skipReady(true, 400u - 4294966796u), "tick wrap");
+
 	constexpr MeshKind historyGate(bool sameInstanceAndOwner, unsigned ageMs, bool changed)
 	{
 		return !sameInstanceAndOwner ? MeshKind::MissingHistory :
