@@ -138,6 +138,24 @@ namespace
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, true, true), "one per sample");
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, false, false), "cooldown");
 
+	constexpr bool testRoomChecks()
+	{
+		for (unsigned flags = 0; flags < 64; ++flags)
+		{
+			for (unsigned source = 0; source <= static_cast<unsigned>(RoomBlock::Ready); ++source)
+			{
+				RoomBlock const result = roomCheck(flags & 1, flags & 2, flags & 4, flags & 8,
+					flags & 16, flags & 32, static_cast<RoomBlock>(source));
+				if ((result == RoomBlock::Ready) != (flags == 29 && source == static_cast<unsigned>(RoomBlock::Ready)))
+					return false;
+			}
+		}
+		return true;
+	}
+	static_assert(testRoomChecks(), "diagnostic reasons must preserve eligibility");
+	static_assert(roomCheck(false, true, true, true, true, true, RoomBlock::Ready) == RoomBlock::Secondary, "first failure");
+	static_assert(roomCheck(true, false, true, true, false, false, RoomBlock::Pose) == RoomBlock::Pose, "pose failure");
+
 	constexpr bool testRoomReports()
 	{
 		RoomCounts counts;
@@ -240,9 +258,9 @@ int main(int argc, char **)
 			auto const id = props+i;
 			reportObject(room, cells, pose, {i == 0 ? 0.f : 20.f,0,8}, .2f, false, false,
 				"Prop", id, false, &pose, &pose, nullptr, id);
-			if (skipRoomDraw(room, id, id, cells+1, true) ||
-				skipRoomDraw(room, id, id, cells, i != 1) != (i == 2) ||
-				skipRoomDraw(room, id, id, cells, true))
+			if (skipRoomDraw(room, id, id, cells+1, true, false) ||
+				skipRoomDraw(room, id, id, cells, i != 1, false) != (i == 2) ||
+				skipRoomDraw(room, id, id, cells, true, false))
 				return 14;
 		}
 		finish(room);

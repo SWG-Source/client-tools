@@ -52,6 +52,18 @@ namespace VisibilityProbe
 		return enabled && decision == PropDecision::Outside && eligible && commonEdge && !previousSkip && cooldownReady;
 	}
 
+	// First failed check per owner. Keep the order aligned with the CSV header.
+	enum class RoomBlock { Secondary, Children, Scan, Bounds, Context, Parent, Unbounded, Write, Skeletal, Behind, Pose, Ready };
+
+	constexpr RoomBlock roomCheck(bool primary, bool children, bool complete, bool bounds,
+		bool context, bool parent, RoomBlock source)
+	{
+		return !primary ? RoomBlock::Secondary : children ? RoomBlock::Children :
+			!complete ? RoomBlock::Scan : !bounds ? RoomBlock::Bounds :
+			source != RoomBlock::Ready ? source : !context ? RoomBlock::Context :
+			parent ? RoomBlock::Parent : RoomBlock::Ready;
+	}
+
 	struct RoomCounts
 	{
 		unsigned owners = 0, candidates = 0, matched = 0, rejectedSeen = 0;

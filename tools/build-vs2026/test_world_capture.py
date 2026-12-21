@@ -118,6 +118,30 @@ class WorldCaptureTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize([row])
 
+    def checks_row(self):
+        from visibility.check_world import ROOM_BLOCKS
+        row = self.trial_row()
+        row.update({"room_block_" + k: "0" for k in ROOM_BLOCKS})
+        return dict(row, room_local_outside="1", room_local_outside_reported="1",
+                    room_local_outside_checked="1", room_block_secondary="1")
+
+    def test_room_checks_balance(self):
+        row = self.checks_row()
+        counts = summarize([row, self.trial_row()])
+        self.assertEqual(counts["room_block_secondary"], 1)
+        self.assertEqual(counts["room_local_outside_reported"], 1)
+        self.assertEqual(counts["room_trial_checked"], 6)
+
+    def test_room_checks_reject_missing_or_double_counts(self):
+        row = self.checks_row()
+        for key in ("room_local_outside", "room_local_outside_checked", "room_local_outside_reported",
+                    "room_block_secondary", "room_block_context"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                summarize([dict(row, **{key: "2"})])
+        del row["room_block_parent"]
+        with self.assertRaises(ValueError):
+            summarize([row])
+
     def test_unavailable_room_scan(self):
         counts = summarize([dict(self.room_row(), room_valid="0")])
         self.assertEqual(counts["room_unavailable"], 1)

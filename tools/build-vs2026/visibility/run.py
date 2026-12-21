@@ -44,7 +44,7 @@ def check_probe(flags, library):
     with tempfile.TemporaryDirectory(dir=WORK, ignore_cleanup_errors=True) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare-v55.csv"
+        log = directory / "visibility-compare-v56.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -86,6 +86,11 @@ def check_probe(flags, library):
                         room_valid=1, room_truncated=0, room_uncertain=1, room_cell_mismatch=0,
                         room_shell_owners=1, room_shell_candidates=1, room_shell_matched=0, room_shell_rejected_seen=0,
                         room_local_owners=3, room_local_candidates=2, room_local_matched=1, room_local_rejected_seen=0,
+                        room_local_outside=1, room_local_outside_reported=0, room_local_outside_checked=0,
+                        room_block_secondary=0, room_block_children=0, room_block_scan=0,
+                        room_block_bounds=0, room_block_context=0, room_block_parent=0,
+                        room_block_unbounded=0, room_block_write=0, room_block_skeletal=0,
+                        room_block_behind=0, room_block_pose=0,
                         room_trial_enabled=0, room_trial_checked=0, room_trial_eligible=0,
                         room_trial_outside=0, room_trial_confirmed=0, room_trial_skipped=0,
                         room_prop_keep=2, room_prop_keep_seen=2, room_prop_fallback=1, room_prop_fallback_seen=0,
@@ -128,7 +133,9 @@ def check_probe(flags, library):
         with log.open(newline="", encoding="utf-8-sig") as stream:
             trial = list(csv.DictReader(stream))
         evidence = dict(room_trial_enabled=1, room_trial_checked=4, room_trial_eligible=3,
-                        room_trial_outside=3, room_trial_confirmed=2, room_trial_skipped=1)
+                        room_trial_outside=3, room_trial_confirmed=2, room_trial_skipped=1,
+                        room_local_outside=4, room_local_outside_reported=4, room_local_outside_checked=4,
+                        room_block_secondary=1)
         if len(trial) != len(variants) + 1 or any(trial[-1][k] != str(n) for k, n in evidence.items()):
             raise RuntimeError("Unexpected indoor trial counts")
         print("Passed probe opt-in, append, portal, room and depth checks")

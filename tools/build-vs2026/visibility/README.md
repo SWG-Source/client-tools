@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v55.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v56.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v55.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v56.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -634,3 +634,19 @@ boxes to clear the same screen edge by more than eight pixels.
 room_trial_skipped counts actual omissions, limited to one per sample and
 one per second. A zero skip count does not validate the omission path.
 The trial does not save any work on props already culled by dPVS.
+
+## Local prop eligibility (v56)
+
+Compare room_local_outside (pre-query predictions) with the _reported and
+_checked columns (matching dPVS callbacks and live mesh checks). If dPVS
+already culled a prop, the draw hook cannot skip it a second time. Zero
+reported outside props means this run cannot exercise a live omission.
+
+Each checked but ineligible owner contributes to one room_block_* counter
+for the first failed condition. Secondary means the mesh is not the owner's
+primary appearance. Children counts owners with child objects. Scan includes
+truncation or a cell mismatch. Bounds covers fallback and depth limits.
+Context covers stale or missing mesh reports. Parent indicates a visibility
+parent. Unbounded, write, skeletal, behind and pose describe the source
+callback. The totals must equal checked minus eligible. These diagnostics
+do not change the v55 draw decision.

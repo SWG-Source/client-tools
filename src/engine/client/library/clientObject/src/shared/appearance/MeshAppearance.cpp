@@ -311,7 +311,7 @@ void MeshAppearance::render() const
 				skip = VisibilityProbe::skipStaticDraw(VisibilityProbe::current, handle, kind);
 				if (!skip && candidate)
 					skip = VisibilityProbe::skipRoomDraw(VisibilityProbe::current, handle, candidate,
-						candidate->getParentCell(), candidate->getAppearance() == this && !candidate->getNumberOfChildObjects());
+						candidate->getParentCell(), candidate->getAppearance() == this, candidate->getNumberOfChildObjects() != 0);
 			}
 			if (!skip)
 #endif

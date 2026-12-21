@@ -57,7 +57,7 @@ namespace VisibilityProbe
 		bool owned, bool sameCell, bool safeRoot);
 	MeshKind rejectParent(Frame *, ParentReason reason, bool currentChild);
 	MeshKind checkStaticHistory(Frame *, void const *instance, void const *owner, Matrix const &pose, bool cached);
-	bool skipRoomDraw(Frame *, void const *instance, void const *owner, void const *cell, bool standalone);
+	bool skipRoomDraw(Frame *, void const *instance, void const *owner, void const *cell, bool primary, bool children);
 	bool skipStaticDraw(Frame *, void const *instance, MeshKind kind = MeshKind::Direct);
 	void finish(Frame *);
 }

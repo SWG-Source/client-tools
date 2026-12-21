@@ -39,6 +39,10 @@ def summarize_decisions(row, counts, line, props):
         raise ValueError(f"unbalanced prop decisions at row {line}")
 
 
+ROOM_BLOCKS = ("secondary", "children", "scan", "bounds", "context", "parent",
+               "unbounded", "write", "skeletal", "behind", "pose")
+
+
 def summarize_trial(row, counts, line):
     if not any(key.startswith("room_trial_") for key in row):
         return
@@ -55,6 +59,20 @@ def summarize_trial(row, counts, line):
             or outside > min(local_rejected, seen) or skipped > enabled
             or (checked and row["interior"] != "1") or (eligible and row["room_truncated"] != "0")):
         raise ValueError(f"inconsistent room trial at row {line}")
+    if any(k.startswith(("room_block_", "room_local_outside")) for k in row):
+        stages = ("room_local_outside", "room_local_outside_reported", "room_local_outside_checked")
+        try:
+            predicted, reported, examined = (int(row[k]) for k in stages)
+            blocks = {"room_block_" + k: int(row["room_block_" + k]) for k in ROOM_BLOCKS}
+        except KeyError as exc:
+            raise ValueError(f"incomplete room checks at row {line}") from exc
+        if (not outside <= examined <= reported <= predicted <= int(row["room_prop_outside"])
+                or predicted > int(row["room_local_owners"]) - int(row["room_local_candidates"])
+                or reported > min(local_rejected, seen) or examined > checked
+                or min(blocks.values()) < 0 or sum(blocks.values()) != checked - eligible):
+            raise ValueError(f"unbalanced room checks at row {line}")
+        counts.update(blocks)
+        counts.update(dict(zip(stages, (predicted, reported, examined))))
     counts["room_trial_enabled_samples"] += enabled
     for key, value in zip(fields[1:], values[1:]):
         counts["room_trial_" + key] += value
