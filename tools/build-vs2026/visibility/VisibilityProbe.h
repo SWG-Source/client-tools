@@ -37,6 +37,8 @@ namespace VisibilityProbe
 		return reason == ParentReason::Writer || reason == ParentReason::Unbounded
 			? MeshKind::DetailWrite : MeshKind::DetailParent;
 	}
+	void inspectMissingParent(Frame *, void const *instance, bool levelZero, bool stableLevel,
+		bool owned, bool sameCell, bool safeRoot);
 	MeshKind rejectParent(Frame *, ParentReason reason, bool currentChild);
 	MeshKind checkStaticHistory(Frame *, void const *instance, void const *owner, Matrix const &pose, bool cached);
 	bool skipStaticDraw(Frame *, void const *instance, MeshKind kind = MeshKind::Direct);

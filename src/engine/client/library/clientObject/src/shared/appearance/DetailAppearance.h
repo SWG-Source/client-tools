@@ -87,6 +87,8 @@ public:
 	int  getCurrentDetailLevel() const;
 
 #if defined(SWG_VISIBILITY_COMPARE)
+	DPVS::Object const *visibilityRootForComparison() const { return m_dpvsObject; }
+	bool hasPendingDetailChange() const { return m_nextDetailLevel >= 0; }
 	// Observe an existing slot without calling the lazy-loading getAppearance().
 	bool isCurrentLoadedChild(Appearance const *child) const
 	{

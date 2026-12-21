@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v25.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v26.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -462,3 +462,21 @@ mesh_detail_write. The write-model check takes precedence if both apply.
 Each current_parent_* count is the subset where the mesh already occupies
 the root's current detail slot. Reading the slot never loads a new level.
 All seven reasons retain the draw. No asset names or object IDs are stored.
+
+## Missing detail parents (v26)
+
+DetailAppearance creates level zero and optionally preloads other levels
+before creating its dPVS object. The child creation path sets its visibility
+parent at that point. missing_level_zero counts active level-zero reports
+among parent_missing. It overlaps the following independent sequence.
+
+Starting with all missing-parent reports, each count requires all earlier
+checks in this list. missing_stable means current child with no pending
+level change. missing_owned checks both dPVS appearance links and the
+shared owner. missing_same_cell requires the same non-null cell.
+missing_safe_root requires an enabled, bounded root with no parent or
+write model. missing_context checks the outdoor camera sample, child
+identity and pose guards. missing_terrain requires terrain-only depth.
+missing_tested counts distant targets within the expanded viewport
+margin. missing_hidden counts occluded rectangles before any ray tests.
+No parent is assigned. These reports cannot suppress a submission.

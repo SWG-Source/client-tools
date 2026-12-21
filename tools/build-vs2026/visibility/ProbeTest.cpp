@@ -100,6 +100,10 @@ int main(int argc, char **)
 	if (skipStaticDraw(f, cells+2))
 		return 7;
 	reportObject(f, cells, m, {0,0,80}, .2f, false, false, "Unknown", cells+2, false, &m, &m);
+	// A covered, independently verified child still draws without a parent.
+	inspectMissingParent(f, cells+2, true, true, true, true, true);
+	if (skipStaticDraw(f, cells+2, rejectParent(f, ParentReason::Missing, true)))
+		return 10;
 	if (skipStaticDraw(f, cells+1) || skipStaticDraw(f, cells+2) != (argc == 4) || skipStaticDraw(f, cells+2))
 		return 6;
 	Matrix owner = m;

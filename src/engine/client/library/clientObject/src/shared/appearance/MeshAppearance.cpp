@@ -303,7 +303,21 @@ void MeshAppearance::render() const
 					DetailAppearance const *detail = root ? root->asDetailAppearance() : 0;
 					DPVS::Object const *parent = m_dpvsObject->getVisibilityParent();
 					if (detail && !parent)
-						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Missing, detail->isCurrentLoadedChild(this));
+					{
+						bool const active = detail->isCurrentLoadedChild(this);
+						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Missing, active);
+						// Level zero is created before the root dPVS object exists.
+						// Inspect the engine's root independently. Never relink or omit this child.
+						DPVS::Object const *const expected = detail->visibilityRootForComparison();
+						bool const owned = expected && expected != m_dpvsObject && expected->getUserPointer() == root &&
+							root->getOwner() == candidate && m_dpvsObject->getUserPointer() == this;
+						bool const sameCell = owned && expected->getCell() && expected->getCell() == m_dpvsObject->getCell();
+						bool const safeRoot = sameCell && !expected->getVisibilityParent() && !expected->getWriteModel() &&
+							!expected->test(DPVS::Object::UNBOUNDED) && expected->test(DPVS::Object::ENABLED);
+						VisibilityProbe::inspectMissingParent(VisibilityProbe::current, m_dpvsObject,
+							active && detail->getCurrentDetailLevel() == 0, active && !detail->hasPendingDetailChange(),
+							owned, sameCell, safeRoot);
+					}
 					else if (detail && parent->getUserPointer() != root)
 						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, parent->getUserPointer() ? ParentReason::OtherRoot : ParentReason::NoRoot,
 							detail->isCurrentLoadedChild(this));
