@@ -90,6 +90,15 @@ class VisibilityProjectTest(unittest.TestCase):
         for kind in ("SphereModel", "OBBModel", "MeshModel", "Object", "RegionOfInfluence"):
             self.assertNotIn("DPVS::" + kind + "::create(", world)
 
+    def test_static_mesh_template_uses_client_model_cache(self):
+        folder = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientObject/src/shared/appearance"
+        for suffix in (".cpp", ".h"):
+            source = (folder / ("MeshAppearanceTemplate" + suffix)).read_text(encoding="latin1")
+            self.assertNotIn("dpvs", source.lower())
+        instance = (folder / "MeshAppearance.cpp").read_text(encoding="latin1")
+        for token in ("DPVS::Model", "->setTestModel(", "fetchDefaultModel("):
+            self.assertNotIn(token, instance)
+
     def test_detail_and_mesh_use_the_same_visibility_switch(self):
         from xml.etree import ElementTree
 

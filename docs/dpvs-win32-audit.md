@@ -141,3 +141,18 @@ rules. Object and region creation release temporary model references.
 Meshes retain the input winding and use the existing vertex and triangle
 arrays. The Win32 build checks both strides. Legacy callers still receive
 dPVS pointers, including appearance templates that cache models.
+
+## Win32 v38 static mesh model cache
+
+V37 recorded 141 samples, including 86 room samples. No visible candidate
+was rejected. Room checks covered shells only.
+
+MeshAppearanceTemplate now owns one noncopyable SceneVisibility::Model.
+It loads a box when available and falls back to the mesh sphere. Last-instance
+unload and template destruction both reset the cache. Reset clears the pointer
+so subsequent cleanup is harmless. A new mesh starts with the shared default
+model until its template loads. Binding the cached model borrows the reference.
+
+The adapter still uses dPVS internally. Mesh instances still have dPVS object
+handles. Component and detail templates have separate reference rules and
+continue to manage their own models.

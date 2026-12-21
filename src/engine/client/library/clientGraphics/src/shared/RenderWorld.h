@@ -26,6 +26,8 @@ class ProfilerBlock;
 class Transform;
 class Vector;
 
+namespace SceneVisibility { class Model; }
+
 namespace DPVS
 {
 	class Camera;
@@ -68,6 +70,8 @@ public:
 	static DPVS::OBBModel          *fetchBoxModel(const AxialBox &box);
 	static DPVS::MeshModel         *fetchMeshModel(const IndexedTriangleList &indexedTriangleList, bool clockwiseWindingOrder = true);
 
+	static DPVS::Object            *createObjectWithDefaultModel(Appearance *owner);
+	static void                     setTestModel(DPVS::Object &object, SceneVisibility::Model const &model);
 	static DPVS::Object            *createObject(Appearance *owner, DPVS::Model *testModel);
 	static DPVS::Object            *createObject(Appearance *owner, float testModelSphereRadius);
 	static DPVS::Object            *createObject(Appearance *owner, const AxialBox &box);

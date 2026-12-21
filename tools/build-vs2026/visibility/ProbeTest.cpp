@@ -1,3 +1,5 @@
+#include "../../../src/engine/client/library/clientGraphics/src/shared/SceneModel.h"
+#include <type_traits>
 #include "../../../src/engine/client/library/clientGraphics/src/shared/SceneBounds.h"
 #include "../../../src/engine/client/library/clientGraphics/src/shared/SceneVisibility.h"
 #include "DepthChecks.h"
@@ -8,6 +10,11 @@
 
 namespace
 {
+	static_assert(sizeof(SceneVisibility::Model) == sizeof(void *), "one pointer per cached model");
+	static_assert(!std::is_copy_constructible<SceneVisibility::Model>::value &&
+		!std::is_copy_assignable<SceneVisibility::Model>::value, "a cache cannot duplicate ownership");
+	static_assert(!std::is_trivially_destructible<SceneVisibility::Model>::value,
+		"template destruction must release the cached reference");
 	using namespace VisibilityProbe;
 	static_assert(SceneVisibility::sphereRadius(-1.f) == 0.1f &&
 		SceneVisibility::sphereRadius(0.f) == 0.1f &&

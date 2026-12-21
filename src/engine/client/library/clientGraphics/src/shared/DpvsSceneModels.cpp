@@ -2,6 +2,7 @@
 #include "clientGraphics/RenderWorld.h"
 #include "DpvsSceneModels.h"
 #include "SceneBounds.h"
+#include "SceneModel.h"
 
 #include "sharedMath/AxialBox.h"
 #include "sharedMath/Sphere.h"
@@ -31,6 +32,45 @@ void DpvsSceneModels::remove()
 {
 	ms_defaultModel->release();
 	ms_defaultModel = NULL;
+}
+
+void SceneVisibility::Model::reset()
+{
+	if (m_model)
+	{
+		m_model->release();
+		m_model = 0;
+	}
+}
+
+void SceneVisibility::Model::adopt(DPVS::Model *model)
+{
+	// A fetch owns a new reference even if it returned the same address.
+	reset();
+	m_model = model;
+}
+
+void SceneVisibility::Model::setBox(AxialBox const &box)
+{
+	adopt(RenderWorld::fetchBoxModel(box));
+}
+
+void SceneVisibility::Model::setSphere(Sphere const &sphere)
+{
+	adopt(RenderWorld::fetchSphereModel(sphere));
+}
+
+DPVS::Object *RenderWorld::createObjectWithDefaultModel(Appearance *owner)
+{
+	DPVS::Model *model = fetchDefaultModel();
+	DPVS::Object *object = createObject(owner, model);
+	model->release();
+	return object;
+}
+
+void RenderWorld::setTestModel(DPVS::Object &object, SceneVisibility::Model const &model)
+{
+	object.setTestModel(model.m_model);
 }
 
 // Keep the legacy API for callers that still own dPVS references.

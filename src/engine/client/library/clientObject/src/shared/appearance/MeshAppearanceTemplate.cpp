@@ -13,7 +13,6 @@
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/GraphicsDebugFlags.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderPrimitiveSet.h"
 #include "clientGraphics/ShaderPrimitiveSetTemplate.h"
@@ -39,7 +38,6 @@
 #include "sharedObject/AppearanceTemplateList.h"
 #include "sharedObject/ContainedByProperty.h"
 
-#include "dpvsModel.hpp"
 
 #include <vector>
 
@@ -122,7 +120,7 @@ MeshAppearanceTemplate::MeshAppearanceTemplate(const char *fileName, Iff *iff)
 	m_requestedAsynchronousLoad(false),
 	m_sphere(),
 	m_shaderPrimitiveSetTemplate(NULL),
-	m_dpvsTestShape(NULL),
+	m_visibilityModel(),
 	m_shadowVolume(NULL),
 	m_uninitializedMeshAppearances(NULL)
 {
@@ -145,11 +143,7 @@ MeshAppearanceTemplate::~MeshAppearanceTemplate()
 	else
 		AsynchronousLoader::remove(asynchronousLoadCallback, this);
 
-	if (m_dpvsTestShape)
-	{
-		m_dpvsTestShape->release();
-		m_dpvsTestShape = NULL;
-	}
+	m_visibilityModel.reset();
 
 	delete m_shadowVolume;
 	m_shadowVolume = NULL;
@@ -290,14 +284,14 @@ void MeshAppearanceTemplate::load(Iff &iff)
 //	DEBUG_WARNING (m_shaderPrimitiveSetTemplate->getNumberOfShaderPrimitiveTemplates () > ms_maximumNumberOfShaders, ("MeshAppearanceTemplate [%s] has more than %i [%i] shaders", getCrcName ().getString (), ms_maximumNumberOfShaders, m_shaderPrimitiveSetTemplate->getNumberOfShaderPrimitiveTemplates()));
 #endif
 
-	// create the dpvs test shape
+	// Cache one visibility shape for all instances of this mesh.
 	const Extent *extent = getExtent();
 	if (extent)
 	{
 		const BoxExtent *boxExtent = dynamic_cast<const BoxExtent*>(extent);
 		if (boxExtent)
 		{
-			m_dpvsTestShape = RenderWorld::fetchBoxModel(boxExtent->getBox());
+			m_visibilityModel.setBox(boxExtent->getBox());
 
 #ifdef _DEBUG
 			if (DataLint::isEnabled())
@@ -309,8 +303,8 @@ void MeshAppearanceTemplate::load(Iff &iff)
 #endif	
 		}
 	}
-	if (!m_dpvsTestShape)
-		m_dpvsTestShape = RenderWorld::fetchSphereModel(m_sphere);
+	if (m_visibilityModel.empty())
+		m_visibilityModel.setSphere(m_sphere);
 
 #ifdef _DEBUG
 	//-- detect shadow streamers
@@ -653,11 +647,7 @@ void MeshAppearanceTemplate::meshAppearanceDestroyed()
 		else
 			AsynchronousLoader::remove(asynchronousLoadCallback, this);
 
-		if (m_dpvsTestShape)
-		{
-			m_dpvsTestShape->release();
-			m_dpvsTestShape = NULL;
-		}
+		m_visibilityModel.reset();
 
 		delete m_shadowVolume;
 		m_shadowVolume = NULL;

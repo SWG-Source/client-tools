@@ -12,6 +12,7 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneModel.h"
 #include "sharedObject/AppearanceTemplate.h"
 #include "sharedMath/Sphere.h"
 
@@ -21,11 +22,6 @@ class MeshAppearance;
 class ShaderPrimitiveSet;
 class ShaderPrimitiveSetTemplate;
 class ShadowVolume;
-
-namespace DPVS
-{
-	class Model;
-};
 
 // ======================================================================
 
@@ -63,7 +59,7 @@ public:
 	void renderReticle(Vector const & position_o, float const radius) const;
 	void clearUpwardIndices() const;
 
-	DPVS::Model        *getDpvsTestShape() const;
+	SceneVisibility::Model const &getVisibilityModel() const;
 
 	virtual void garbageCollect () const;
 
@@ -111,7 +107,7 @@ private:
 	// shaders and primitives for this mesh appearance
 	ShaderPrimitiveSetTemplate *m_shaderPrimitiveSetTemplate;
 
-	DPVS::Model                *m_dpvsTestShape;
+	SceneVisibility::Model      m_visibilityModel;
 
 	// shadow volume is shared among all MeshAppearances using this template
 	mutable ShadowVolume       *m_shadowVolume;
@@ -127,9 +123,9 @@ inline bool MeshAppearanceTemplate::isLoaded() const
 
 // ----------------------------------------------------------------------
 
-inline DPVS::Model  *MeshAppearanceTemplate::getDpvsTestShape() const
+inline SceneVisibility::Model const &MeshAppearanceTemplate::getVisibilityModel() const
 {
-	return m_dpvsTestShape;
+	return m_visibilityModel;
 }
 
 // ======================================================================

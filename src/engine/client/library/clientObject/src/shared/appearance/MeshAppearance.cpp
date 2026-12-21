@@ -48,7 +48,6 @@ namespace VisibilityProbe
 #include "sharedObject/CustomizationData.h"
 
 #include "dpvsObject.hpp"
-#include "dpvsModel.hpp"
 
 #include <stdio.h>
 #include <string>
@@ -107,11 +106,7 @@ MeshAppearance::MeshAppearance(const MeshAppearanceTemplate *meshAppearanceTempl
 	m_lastCouldRenderShadow(false),
 	m_lastCouldRenderReticles(false)
 {
-	{
-		DPVS::Model *const testModel = RenderWorld::fetchDefaultModel();
-		m_dpvsObject = RenderWorld::createObject(this, testModel);
-		testModel->release();
-	}
+	m_dpvsObject = RenderWorld::createObjectWithDefaultModel(this);
 	create();
 
 	meshAppearanceTemplate->meshAppearanceCreated();
@@ -162,7 +157,7 @@ void MeshAppearance::create()
 	if (meshAppearanceTemplate->isLoaded())
 	{
 		m_shaderPrimitiveSet = meshAppearanceTemplate->getShaderPrimitiveSetTemplate()->createShaderPrimitiveSet(*this);
-		m_dpvsObject->setTestModel(meshAppearanceTemplate->getDpvsTestShape());
+		RenderWorld::setTestModel(*m_dpvsObject, meshAppearanceTemplate->getVisibilityModel());
 		setExtent(ExtentList::fetch(meshAppearanceTemplate->getExtent()));
 
 		m_shaderPrimitiveSet->setCustomizationData(m_customizationData);
