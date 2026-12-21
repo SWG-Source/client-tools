@@ -283,6 +283,7 @@ void MeshAppearance::render() const
 			if (VisibilityProbe::current)
 			{
 				using VisibilityProbe::MeshKind;
+				using VisibilityProbe::ParentReason;
 				Object const *const candidate = getOwner();
 				bool cached = false;
 				MeshKind kind = candidate ? VisibilityProbe::classifyScenery(*candidate, cached) : MeshKind::NonClient;
@@ -301,11 +302,19 @@ void MeshAppearance::render() const
 					Appearance const *root = candidate->getAppearance();
 					DetailAppearance const *detail = root ? root->asDetailAppearance() : 0;
 					DPVS::Object const *parent = m_dpvsObject->getVisibilityParent();
-					if (detail && (!parent || parent->getUserPointer() != root ||
-						parent->getCell() != m_dpvsObject->getCell() || parent->getVisibilityParent()))
-						kind = MeshKind::DetailParent;
-					else if (detail && (parent->getWriteModel() || parent->test(DPVS::Object::UNBOUNDED)))
-						kind = MeshKind::DetailWrite;
+					if (detail && !parent)
+						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Missing, detail->isCurrentLoadedChild(this));
+					else if (detail && parent->getUserPointer() != root)
+						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, parent->getUserPointer() ? ParentReason::OtherRoot : ParentReason::NoRoot,
+							detail->isCurrentLoadedChild(this));
+					else if (detail && parent->getCell() != m_dpvsObject->getCell())
+						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Cell, detail->isCurrentLoadedChild(this));
+					else if (detail && parent->getVisibilityParent())
+						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Nested, detail->isCurrentLoadedChild(this));
+					else if (detail && parent->getWriteModel())
+						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Writer, detail->isCurrentLoadedChild(this));
+					else if (detail && parent->test(DPVS::Object::UNBOUNDED))
+						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Unbounded, detail->isCurrentLoadedChild(this));
 					else if (detail)
 					{
 						kind = MeshKind::DetailLevel;

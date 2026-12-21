@@ -14,6 +14,13 @@ namespace
 	static_assert(!blocksRay(a0,a1,a2,.25,.25,5), "gap");
 	static_assert(!blocksRay(a0,a1,a2,-.25,-.25,4), "equal depth");
 	static_assert(!blocksRay(a0,a0,a0,0,0,5), "degenerate");
+	static_assert(parentKind(ParentReason::Missing) == MeshKind::DetailParent, "reject Missing");
+	static_assert(parentKind(ParentReason::NoRoot) == MeshKind::DetailParent, "reject NoRoot");
+	static_assert(parentKind(ParentReason::OtherRoot) == MeshKind::DetailParent, "reject OtherRoot");
+	static_assert(parentKind(ParentReason::Cell) == MeshKind::DetailParent, "reject Cell");
+	static_assert(parentKind(ParentReason::Nested) == MeshKind::DetailParent, "reject Nested");
+	static_assert(parentKind(ParentReason::Writer) == MeshKind::DetailWrite, "reject Writer");
+	static_assert(parentKind(ParentReason::Unbounded) == MeshKind::DetailWrite, "reject Unbounded");
 	static_assert(classifyEdge({2,2,3,3},true,2,1.5f,1) == EdgeCase::NearPlane, "near sentinel");
 	static_assert(classifyEdge({0,0,1,1},false,1.5f,1,1) == EdgeCase::NearPlane, "biased depth");
 	static_assert(classifyEdge({1,0,2,1},false,80,78,1) == EdgeCase::Outside, "touch only");
@@ -81,6 +88,9 @@ int main(int argc, char **)
 	occluder(f, cells, m, wall, 4, indices, 6, true);
 	reportObject(f, cells, m, {20,0,2}, .2f, true);
 	reportObject(f, cells, m, {0,0,8}, .2f, true, true);
+	if (skipStaticDraw(f, cells+2, rejectParent(f, ParentReason::Nested, true)) ||
+		skipStaticDraw(f, cells+2, rejectParent(f, ParentReason::Writer, false)))
+		return 9;
 	// Straddles the right edge beyond the wall. Always retained.
 	reportObject(f, cells, m, {80,0,80}, .2f, false, false, "Border", cells+2, false, &m, &m);
 	if (skipStaticDraw(f, cells+2))

@@ -86,6 +86,15 @@ public:
 	int  getDetailLevelCount() const;
 	int  getCurrentDetailLevel() const;
 
+#if defined(SWG_VISIBILITY_COMPARE)
+	// Observe an existing slot without calling the lazy-loading getAppearance().
+	bool isCurrentLoadedChild(Appearance const *child) const
+	{
+		return child && m_currentDetailLevel >= 0 && m_currentDetailLevel < m_appearanceListSize &&
+			m_appearanceList[m_currentDetailLevel] == child;
+	}
+#endif
+
 	bool getCrossFadeEnabled()                const { return m_crossFadeEnabled; }
 	void setCrossFadeEnabled(bool enabled)          { m_crossFadeEnabled=enabled; }
 

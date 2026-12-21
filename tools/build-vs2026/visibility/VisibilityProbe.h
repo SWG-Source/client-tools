@@ -31,6 +31,13 @@ namespace VisibilityProbe
 	enum class MeshKind { Direct, CurrentDetail, Fade, NonStatic, Attached, Portal, Moving, Children, Template, OtherDetail,
 		Controller, Uninitialized, MissingHistory, RecentWrite, PoseChanged, NonClient,
 		AwaitingRepeat, DetailParent, DetailWrite, DetailLevel, Count };
+	enum class ParentReason { Missing, NoRoot, OtherRoot, Cell, Nested, Writer, Unbounded, Count };
+	constexpr MeshKind parentKind(ParentReason reason)
+	{
+		return reason == ParentReason::Writer || reason == ParentReason::Unbounded
+			? MeshKind::DetailWrite : MeshKind::DetailParent;
+	}
+	MeshKind rejectParent(Frame *, ParentReason reason, bool currentChild);
 	MeshKind checkStaticHistory(Frame *, void const *instance, void const *owner, Matrix const &pose, bool cached);
 	bool skipStaticDraw(Frame *, void const *instance, MeshKind kind = MeshKind::Direct);
 	void finish(Frame *);

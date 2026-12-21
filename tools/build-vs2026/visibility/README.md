@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v24.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v25.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -448,3 +448,17 @@ viewport and tests it against terrain already submitted. edge_hidden counts
 occluded rectangles. Only the first such rectangle per sample gets a grid
 check (edge_grids). edge_covered requires all 25 rays to hit before the
 biased depth. This is a diagnostic only. Every edge case still draws.
+
+## Visibility parent diagnostics (v25)
+
+Each rejected detail mesh records the first failing check. parent_missing
+means the mesh has no dPVS visibility parent. parent_no_root means the
+parent has no appearance pointer. parent_other_root means a different
+appearance. parent_cell means the mesh and parent cells differ.
+parent_nested means the parent itself has a parent. These five counts sum
+to mesh_detail_parent. parent_writer and parent_unbounded sum to
+mesh_detail_write. The write-model check takes precedence if both apply.
+
+Each current_parent_* count is the subset where the mesh already occupies
+the root's current detail slot. Reading the slot never loads a new level.
+All seven reasons retain the draw. No asset names or object IDs are stored.
