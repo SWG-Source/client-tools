@@ -69,6 +69,31 @@ namespace
 	static_assert(singleLayer(false, true, Coverage::Geometry), "geometry only");
 	static_assert(singleLayer(false, false, Coverage::Clear), "empty buffer");
 
+	constexpr bool testRoomReports()
+	{
+		RoomCounts counts;
+		unsigned mismatch = 0;
+		bool seen = false, outsideSeen = false;
+		counts.report(false, true, seen, mismatch);
+		if (seen || mismatch != 1)
+			return false;
+		counts.report(true, true, seen, mismatch);
+		counts.report(true, true, seen, mismatch);
+		counts.report(true, false, outsideSeen, mismatch);
+		return seen && outsideSeen && counts.matched == 1 && counts.rejectedSeen == 1;
+	}
+	static_assert(testRoomReports(), "cell mismatch, duplicate child and rejected owner");
+	constexpr bool testDoorway()
+	{
+		Visibility::Rect first = widenPortal({-.9f,-.5f,-.1f,.5f},2,1024,512);
+		Visibility::Rect second{}, clipped{};
+		return Visibility::intersect(first, {-.5f,-.25f,.5f,.25f}, second) &&
+			Visibility::intersect(second, {-.4f,-.1f,-.2f,.1f}, clipped) &&
+			!Visibility::intersect(second, {.2f,-.1f,.4f,.1f}, clipped) &&
+			!Visibility::intersect(second, {-.8f,-.1f,-.6f,.1f}, clipped) &&
+			Visibility::intersect(second, {-.098f,0,.2f,.1f}, clipped);
+	}
+	static_assert(testDoorway(), "two successive room openings with margin");
 	constexpr Projection view = {-1,-1,1,1,1,1024,512};
 	static_assert(worldCandidate({0,0,5}, 1, view, 20), "inside");
 	static_assert(worldCandidate({0,0,21}, 1, view, 20), "far tangent");
@@ -147,6 +172,15 @@ int main(int argc, char **)
 	portal(f, cells+2, door, 4, true);
 	if (nextCell(f) != cells+1 || nextCell(f))
 		return 3;
+	if (!beginRooms(f) || roomKey(f, 1) != cells+1 || roomKey(f, 2) || hasRoom(f, cells+2))
+		return 12;
+	int roomOwners[3] = {};
+	roomOwner(f, cells, cells, {0,0,8}, .2f, 100, false);
+	roomOwner(f, cells, cells, {0,0,8}, .2f, 100, false);
+	roomOwner(f, cells+1, roomOwners, {}, 0, 100, true);
+	roomOwner(f, cells+1, roomOwners+1, {-4,0,8}, .2f, 100, false);
+	roomOwner(f, cells+1, roomOwners+2, {4,0,8}, .2f, 100, false);
+	finishRooms(f, false);
 	for (int &cell : cells)
 		reportCell(f, &cell);
 	Matrix const m = {{{1,0,0,0},{0,1,0,0},{0,0,1,0},{0,0,0,1}}};
@@ -192,11 +226,11 @@ int main(int argc, char **)
 	reportObject(f, cells, m, {0,0,2}, .2f, false, false, "Moving", nullptr, true, &farther, &farther, &localMatch);
 	reportObject(f, cells, m, {0,0,2}, .2f);
 	reportObject(f, cells, m, {0,0,.9f}, .2f);
-	reportObject(f, cells+1, m, {-4,0,8}, .2f);
+	reportObject(f, cells+1, m, {-4,0,8}, .2f, false, false, "Unknown", nullptr, false, nullptr, nullptr, nullptr, roomOwners+1);
 	// Left edge falls just over one pixel to the right of the opening.
 	static_assert(-.76f / 7.8f > -.1f && -.76f / 7.8f < -.1f + 4.f / 1024, "portal margin fixture");
 	reportObject(f, cells+1, m, {-.56f,0,8}, .2f);
-	reportObject(f, cells+1, m, {4,0,8}, .2f);
+	reportObject(f, cells+1, m, {4,0,8}, .2f, false, false, "Unknown", nullptr, false, nullptr, nullptr, nullptr, roomOwners+2);
 	reportObject(f, cells+2, m, {0,0,8}, .2f);
 	reportObject(f, cells, m, {8.21f,0,8}, .1f);
 	reportObject(f, cells, m, {12,0,8}, .1f);

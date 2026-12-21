@@ -48,6 +48,7 @@ namespace VisibilityProbe
 {
 	Frame *current = 0;
 	void collectStaticOwners(Frame *, CellProperty const *, Transform const &, float farZ);
+	void collectRoomOwners(Frame *, Transform const &, float farZ);
 
 	// No engine pointers survive resolveVisibility. Never call from a worker.
 	class Sample
@@ -91,6 +92,8 @@ namespace VisibilityProbe
 					}
 				}
 			}
+			if (!origin->isWorldCell())
+				collectRoomOwners(current, camera, farZ);
 		}
 
 		~Sample()

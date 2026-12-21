@@ -18,6 +18,11 @@ namespace VisibilityProbe
 	Frame *begin(void const *origin, bool interior, Projection projection);
 	void beginWorldScan(Frame *, int total, int scanned);
 	void worldOwner(Frame *, void const *owner, Point center, float radius, float farZ);
+	bool beginRooms(Frame *);
+	void const *roomKey(Frame const *, unsigned index);
+	bool hasRoom(Frame const *, void const *cell);
+	void roomOwner(Frame *, void const *cell, void const *owner, Point center, float radius, float farZ, bool shell);
+	void finishRooms(Frame *, bool truncated);
 	void const *nextCell(Frame *);
 	void portal(Frame *, void const *target, Point const *points, unsigned count, bool closed);
 	void reportCell(Frame *, void const *cell);

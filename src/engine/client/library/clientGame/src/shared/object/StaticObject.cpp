@@ -12,6 +12,7 @@
 #include "clientGame/ClientController.h"
 #include "VisibilityProbe.h"
 #include "clientGame/ClientWorld.h"
+#include "sharedObject/CellProperty.h"
 #include "sharedMath/Transform.h"
 #include "sharedMath/Sphere.h"
 #include "sharedObject/Appearance.h"
@@ -115,6 +116,27 @@ namespace VisibilityProbe
 			? MeshKind::Direct : MeshKind::Template;
 	}
 
+	static void collectBounds(Frame *frame, Object const *object, Appearance const *appearance,
+		Transform const &camera, float farZ, CellProperty const *room)
+	{
+		Sphere const &sphere = appearance->getSphere();
+		Vector const &scale = object->getScale();
+		Vector const &c = sphere.getCenter();
+		Vector const local(c.x * scale.x, c.y * scale.y, c.z * scale.z);
+		Vector const center = camera.rotateTranslate_p2l(object->rotateTranslate_o2w(local));
+		float largest = std::fabs(scale.x);
+		if (std::fabs(scale.y) > largest)
+			largest = std::fabs(scale.y);
+		if (std::fabs(scale.z) > largest)
+			largest = std::fabs(scale.z);
+		Point const point = {center.x, center.y, center.z};
+		float const radius = sphere.getRadius() * largest;
+		if (room)
+			roomOwner(frame, room, object, point, radius, farZ, false);
+		else
+			worldOwner(frame, object, point, radius, farZ);
+	}
+
 	// Read the engine's static object list before resolveVisibility. This
 	// pass never requests an LOD, queries dPVS or changes object membership.
 	void collectStaticOwners(Frame *frame, CellProperty const *cell, Transform const &camera, float farZ)
@@ -135,18 +157,53 @@ namespace VisibilityProbe
 			Appearance const *appearance = object->getAppearance();
 			if (!appearance)
 				continue;
-			Sphere const &sphere = appearance->getSphere();
-			Vector const &scale = object->getScale();
-			Vector const &c = sphere.getCenter();
-			Vector const local(c.x * scale.x, c.y * scale.y, c.z * scale.z);
-			Vector const center = camera.rotateTranslate_p2l(object->rotateTranslate_o2w(local));
-			float largest = std::fabs(scale.x);
-			if (std::fabs(scale.y) > largest)
-				largest = std::fabs(scale.y);
-			if (std::fabs(scale.z) > largest)
-				largest = std::fabs(scale.z);
-			worldOwner(frame, object, Point{center.x, center.y, center.z}, sphere.getRadius() * largest, farZ);
+			collectBounds(frame, object, appearance, camera, farZ, 0);
 		}
+	}
+
+	// The camera is indoors. Enumerate the same two lists as getObjectsInCell
+	// once per sample, rather than walking both lists for every room.
+	void collectRoomOwners(Frame *frame, Transform const &camera, float farZ)
+	{
+		if (!ClientWorld::isInstalled() || !beginRooms(frame))
+			return;
+		for (unsigned i = 0; ; ++i)
+		{
+			auto const *room = static_cast<CellProperty const *>(roomKey(frame, i));
+			if (!room)
+				break;
+			if (!room->isWorldCell())
+			{
+				Object const *shell = room->getAppearanceObject();
+				if (shell && shell->getAppearance())
+					roomOwner(frame, room, shell, Point{}, 0, farZ, true);
+			}
+		}
+		bool truncated = false;
+		int const lists[] = {WOL_TangibleNotTargetable, WOL_Tangible};
+		for (int list : lists)
+		{
+			int const count = ClientWorld::getNumberOfObjects(list);
+			truncated = truncated || count > 8192;
+			for (int i = 0; i < count && i < 8192; ++i)
+			{
+				Object const *object = ClientWorld::getConstObject(list, i);
+				if (!object || !object->isInWorld())
+					continue;
+				auto const *room = object->getParentCell();
+				if (!room || room->isWorldCell() || !hasRoom(frame, room))
+					continue;
+				ClientObject const *client = object->asClientObject();
+				if (!client || !client->isInitialized() || client->asCreatureObject() ||
+					(!client->asStaticObject() && !client->asTangibleObject()) ||
+					object->getAttachedTo() || object->getDynamics() || object->getPortalProperty())
+					continue;
+				Appearance const *appearance = object->getAppearance();
+				if (appearance)
+					collectBounds(frame, object, appearance, camera, farZ, room);
+			}
+		}
+		finishRooms(frame, truncated);
 	}
 }
 #endif

@@ -35,3 +35,30 @@ class WorldCaptureTest(unittest.TestCase):
         for key in ("world_matched", "world_rejected_seen", "world_uncertain_seen", "world_scanned"):
             with self.assertRaises(ValueError):
                 summarize([dict(self.row, **{key: "13"})])
+
+    def room_row(self):
+        row = dict(self.row, interior="1", room_valid="1", room_truncated="0",
+                   room_uncertain="1", room_cell_mismatch="0")
+        for kind in ("shell", "local", "neighbor"):
+            row.update({f"room_{kind}_{field}": value for field, value in
+                        zip(("owners", "candidates", "matched", "rejected_seen"), ("4", "3", "2", "1"))})
+        return row
+
+    def test_room_groups(self):
+        row = self.room_row()
+        counts = summarize([row, dict(row, room_truncated="1"), self.row])
+        self.assertEqual(counts["room_samples"], 2)
+        self.assertEqual(counts["room_truncated"], 1)
+        self.assertEqual(counts["room_local_matched"], 4)
+        self.assertEqual(counts["room_neighbor_rejected_seen"], 2)
+
+    def test_unavailable_room_scan(self):
+        counts = summarize([dict(self.room_row(), room_valid="0")])
+        self.assertEqual(counts["room_unavailable"], 1)
+        self.assertEqual(counts["room_samples"], 0)
+
+    def test_bad_room_counts(self):
+        for field in ("room_local_matched", "room_neighbor_rejected_seen",
+                      "room_shell_candidates", "room_uncertain", "room_truncated"):
+            with self.assertRaises(ValueError):
+                summarize([dict(self.room_row(), **{field: "10"})])

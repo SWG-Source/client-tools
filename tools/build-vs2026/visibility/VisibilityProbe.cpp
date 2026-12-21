@@ -129,6 +129,22 @@ namespace VisibilityProbe
 		float radius;
 	};
 
+	struct RoomEntry
+	{
+		size_t cell, slot;
+		unsigned group;
+		bool candidate = false, seen = false;
+	};
+
+	struct RoomScan
+	{
+		std::vector<Cell> graph;
+		std::unordered_map<void const *, RoomEntry> entries;
+		RoomCounts groups[3]; // room shell, camera-room props, other-room props
+		bool ready = false, valid = false, truncated = false;
+		unsigned uncertain = 0, mismatchedCell = 0;
+	};
+
 	struct Frame
 	{
 		std::map<std::string, NeighborCounts> neighborClasses;
@@ -146,6 +162,7 @@ namespace VisibilityProbe
 		unsigned meshKinds[static_cast<unsigned>(MeshKind::Count)] = {};
 		unsigned edgeCases[static_cast<unsigned>(EdgeCase::Count)] = {};
 		unsigned edgeHidden = 0, edgeGrids = 0, edgeCovered = 0;
+		RoomScan rooms;
 		std::unordered_map<void const *, WorldEntry> world;
 		unsigned worldGuarded = 0, worldNoDepth = 0;
 		unsigned coverage[5] = {};
@@ -244,7 +261,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v31.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v32.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -463,6 +480,109 @@ namespace VisibilityProbe
 		catch (...) { f->worldValid = false; }
 	}
 
+	static void padOpenings(std::vector<Cell> &cells, Projection const &v, int pixels)
+	{
+		for (Cell &cell : cells)
+			for (Portal &exit : cell.exits)
+				if (!uncertain(exit.opening, v.nearZ))
+					exit.opening.rect = widenPortal(exit.opening.rect, pixels, v.viewportWidth, v.viewportHeight);
+	}
+
+	bool beginRooms(Frame *f)
+	{
+		if (!f->valid || f->projection.viewportWidth <= 0 || f->projection.viewportHeight <= 0)
+			return false;
+		try
+		{
+			// Separate from the callback object arrays and their sentinel indices.
+			f->rooms.graph.resize(f->cells.size());
+			for (size_t i = 0; i < f->cells.size(); ++i)
+				f->rooms.graph[i].exits = f->cells[i].exits;
+			padOpenings(f->rooms.graph, f->projection, 2);
+			f->rooms.ready = true;
+		}
+		catch (...) { return false; }
+		return true;
+	}
+
+	void const *roomKey(Frame const *f, unsigned index)
+	{
+		return index < f->keys.size() ? f->keys[index] : nullptr;
+	}
+
+	bool hasRoom(Frame const *f, void const *cell)
+	{
+		return f->rooms.ready && f->ids.find(cell) != f->ids.end();
+	}
+
+	void roomOwner(Frame *f, void const *cell, void const *owner, Point c, float radius, float farZ, bool shell)
+	{
+		RoomScan &scan = f->rooms;
+		auto const pos = f->ids.find(cell);
+		if (!scan.ready || !owner || pos == f->ids.end())
+			return;
+		size_t const id = pos->second;
+		auto &objects = scan.graph[id].objects;
+		try
+		{
+			unsigned const group = shell ? 0u : (id == 0 ? 1u : 2u);
+			if (!scan.entries.emplace(owner, RoomEntry{id, objects.size(), group}).second)
+				return;
+			// Shells and unreliable bounds follow cell reachability alone.
+			Bounds bounds = {};
+			if (!shell && radius > 0 && std::isfinite(radius) && std::isfinite(c.x) &&
+				std::isfinite(c.y) && std::isfinite(c.z) && std::isfinite(farZ) && farZ > f->projection.nearZ)
+			{
+				Point corners[8];
+				for (unsigned i = 0; i < 8; ++i)
+					corners[i] = {c.x + (i&1 ? radius : -radius), c.y + (i&2 ? radius : -radius),
+						c.z + (i&4 ? radius : -radius)};
+				bounds = f->project(corners, 8);
+				if (c.z - radius > farZ)
+					bounds = {{2,2,3,3}, farZ};
+				else if (!uncertain(bounds, f->projection.nearZ))
+					bounds.rect = widenPortal(bounds.rect, 2, f->projection.viewportWidth, f->projection.viewportHeight);
+			}
+			scan.uncertain += !shell && uncertain(bounds, f->projection.nearZ);
+			objects.push_back(bounds);
+		}
+		catch (...) { scan.ready = false; }
+	}
+
+	void finishRooms(Frame *f, bool truncated)
+	{
+		RoomScan &scan = f->rooms;
+		scan.truncated = truncated;
+		try
+		{
+			Candidates reached;
+			if (scan.ready && query(scan.graph, 0, f->projection.nearZ,
+				[](size_t, Rect, float) { return false; }, reached))
+			{
+				for (auto &pair : scan.entries)
+				{
+					auto &e = pair.second;
+					e.candidate = reached[e.cell][e.slot];
+					++scan.groups[e.group].owners;
+					scan.groups[e.group].candidates += e.candidate;
+				}
+				scan.valid = true;
+			}
+		}
+		catch (...) { scan.valid = false; }
+		f->snapshotEnd = tick();
+	}
+
+	static void matchRoom(Frame &f, void const *cell, void const *owner)
+	{
+		auto &scan = f.rooms;
+		auto it = scan.entries.find(owner);
+		if (it == scan.entries.end())
+			return;
+		auto &e = it->second;
+		scan.groups[e.group].report(f.keys[e.cell] == cell, e.candidate, e.seen, scan.mismatchedCell);
+	}
+
 	void const *nextCell(Frame *f)
 	{
 		while (f->valid && f->cursor < f->keys.size())
@@ -513,6 +633,8 @@ namespace VisibilityProbe
 	{
 		if (!f->valid)
 			return;
+		if (f->rooms.valid && owner)
+			matchRoom(*f, cell, owner);
 		// Count each owner once, even when multiple detail children report it.
 		if (f->worldValid && owner && cell == f->keys.front())
 		{
@@ -979,10 +1101,7 @@ namespace VisibilityProbe
 		if (v.viewportWidth <= 0 || v.viewportHeight <= 0)
 			return result;
 		auto cells = f.cells;
-		for (Cell &cell : cells)
-			for (Portal &exit : cell.exits)
-				if (!uncertain(exit.opening, v.nearZ))
-					exit.opening.rect = widenPortal(exit.opening.rect, pixels, v.viewportWidth, v.viewportHeight);
+		padOpenings(cells, v, pixels);
 		if (!query(cells, 0, v.nearZ, [](size_t, Rect, float) { return false; }, retry))
 			return result;
 		result.valid = true;
@@ -1224,7 +1343,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,world_valid,world_total,world_scanned,world_owners,world_inside,world_uncertain,world_matched,world_rejected_seen,world_uncertain_seen,extra_guarded,extra_no_depth,extra_clear,extra_terrain,extra_geometry,extra_either,extra_combined,lod_parent_first,lod_zero_linked,lod_zero_missing,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,grid_tests,grid_kept,cooldown_kept,sample_interval_ms,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,parent_missing,parent_no_root,parent_other_root,parent_cell,parent_nested,parent_writer,parent_unbounded,current_parent_missing,current_parent_no_root,current_parent_other_root,current_parent_cell,current_parent_nested,current_parent_writer,current_parent_unbounded,missing_level_zero,missing_stable,missing_owned,missing_same_cell,missing_safe_root,missing_context,missing_terrain,missing_tested,missing_hidden,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,bounds_uncertain,bounds_margin,bounds_under32,bounds_32_to_64,hidden_under32,hidden_32_to_64,static_raw_hidden,static_late_terrain,static_late_mixed,edge_near_plane,edge_offscreen,edge_close,edge_partial,edge_padding,edge_hidden,edge_grids,edge_covered,cell_not_captured,pad2_valid,pad2_cells_kept,pad2_objects_kept,pad8_valid,pad8_cells,pad8_objects,neighbor_classes,screen_classes,terrain_timing,diagnostic_grid,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,world_valid,world_total,world_scanned,world_owners,world_inside,world_uncertain,world_matched,world_rejected_seen,world_uncertain_seen,extra_guarded,extra_no_depth,extra_clear,extra_terrain,extra_geometry,extra_either,extra_combined,room_valid,room_truncated,room_uncertain,room_cell_mismatch,room_shell_owners,room_shell_candidates,room_shell_matched,room_shell_rejected_seen,room_local_owners,room_local_candidates,room_local_matched,room_local_rejected_seen,room_neighbor_owners,room_neighbor_candidates,room_neighbor_matched,room_neighbor_rejected_seen,lod_parent_first,lod_zero_linked,lod_zero_missing,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,grid_tests,grid_kept,cooldown_kept,sample_interval_ms,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,parent_missing,parent_no_root,parent_other_root,parent_cell,parent_nested,parent_writer,parent_unbounded,current_parent_missing,current_parent_no_root,current_parent_other_root,current_parent_cell,current_parent_nested,current_parent_writer,current_parent_unbounded,missing_level_zero,missing_stable,missing_owned,missing_same_cell,missing_safe_root,missing_context,missing_terrain,missing_tested,missing_hidden,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,bounds_uncertain,bounds_margin,bounds_under32,bounds_32_to_64,hidden_under32,hidden_32_to_64,static_raw_hidden,static_late_terrain,static_late_mixed,edge_near_plane,edge_offscreen,edge_close,edge_partial,edge_padding,edge_hidden,edge_grids,edge_covered,cell_not_captured,pad2_valid,pad2_cells_kept,pad2_objects_kept,pad8_valid,pad8_cells,pad8_objects,neighbor_classes,screen_classes,terrain_timing,diagnostic_grid,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -1254,6 +1373,10 @@ namespace VisibilityProbe
 		fprintf(file, "%u,%u,", f->worldGuarded, f->worldNoDepth);
 		for (unsigned value : f->coverage)
 			fprintf(file, "%u,", value);
+		fprintf(file, "%d,%d,%u,%u,", int(f->rooms.valid), int(f->rooms.truncated),
+			f->rooms.uncertain, f->rooms.mismatchedCell);
+		for (auto const &group : f->rooms.groups)
+			fprintf(file, "%u,%u,%u,%u,", group.owners, group.candidates, group.matched, group.rejectedSeen);
 		fprintf(file, "%d,%ld,%ld,", int(parentFirstEnabled()),
 			InterlockedCompareExchange(&zeroLinked,0,0), InterlockedCompareExchange(&zeroMissing,0,0));
 		fprintf(file, "%d,%u,%u,%u,%u,", int(staticTrialEnabled()), f->staticCandidates,

@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v31.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v32.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -528,12 +528,12 @@ the independent view). world_uncertain counts unusable bounds separately,
 and world_uncertain_seen counts those reported. No identity survives the
 sample. snapshot_ms includes collection. These results never filter draws.
 
-## Unmatched candidate depth (v31)
+## Unmatched candidate depth (v31 onward)
 
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v31.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v32.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -553,3 +553,28 @@ Depth comes from the sampled camera cell and depends on the callbacks
 received. These categories measure coverage and cannot establish why dPVS
 omitted a report. At most two additional buffer rebuilds run per sample
 after draw decisions. No additional draw can be skipped by this pass.
+
+## Interior discovery (v32)
+
+When the camera is indoors, the client snapshots room shells and eligible
+props in the camera cell and connected interior cells before the dPVS query.
+It scans up to 8192 entries each in the tangible and non-targetable tangible
+lists. Initialized tangible or static objects with appearances qualify.
+Creatures, portal owners, attached objects and objects with dynamics are
+excluded. These lists can include objects outside the v30 static subset.
+
+The scan uses a separate copy of the portal graph with the same two-pixel
+opening margin. Shells follow cell reachability. Prop bounds are projected
+in camera space with a two-pixel margin. Unknown bounds and near-plane
+crossings stay candidates in reachable rooms. No terrain depth is applied
+to rooms. The scan cannot veto a draw.
+
+Read rows with valid=1 and room_valid=1. room_truncated flags a list cap.
+room_uncertain counts props with unreliable bounds. room_cell_mismatch
+counts callbacks with a different cell before a matching report. Shell,
+local and neighbor counts use distinct owners within each sample.
+Candidates passed traversal. Matched candidates also received a dPVS
+callback. Investigate rejected_seen for reports outside the predicted
+set. Unmatched candidates can reflect occlusion, missing callbacks, or
+a child reported under a different owner. The old indoor_owners metric
+still covers only the v30 camera-cell static subset.

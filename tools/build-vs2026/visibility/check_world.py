@@ -1,4 +1,4 @@
-"""Validate and summarize a completed v30 or v31 world visibility CSV."""
+"""Validate and summarize a completed v30 or later world visibility CSV."""
 import argparse
 import csv
 from collections import Counter
@@ -6,6 +6,37 @@ from pathlib import Path
 
 EXTRA = ("extra_guarded", "extra_no_depth", "extra_clear", "extra_terrain",
          "extra_geometry", "extra_either", "extra_combined")
+
+
+ROOMS = ("shell", "local", "neighbor")
+ROOM_FIELDS = ("owners", "candidates", "matched", "rejected_seen")
+
+
+def summarize_rooms(row, counts, line):
+    if not any(key.startswith("room_") for key in row):
+        return
+    if row["room_valid"] == "0":
+        if row["interior"] == "1":
+            counts["room_unavailable"] += 1
+        return
+    if row["room_valid"] != "1" or row["room_truncated"] not in ("0", "1"):
+        raise ValueError(f"invalid room flags at row {line}")
+    props = 0
+    counts["room_samples"] += 1
+    for group in ROOMS:
+        prefix = f"room_{group}_"
+        values = [int(row[prefix + key]) for key in ROOM_FIELDS]
+        owners, candidates, matched, rejected = values
+        if min(values) < 0 or matched > candidates or candidates + rejected > owners:
+            raise ValueError(f"inconsistent {group} counts at row {line}")
+        if group != "shell":
+            props += owners
+        for key, value in zip(ROOM_FIELDS, values):
+            counts[prefix + key] += value
+    if not 0 <= int(row["room_uncertain"]) <= props or int(row["room_cell_mismatch"]) < 0:
+        raise ValueError(f"inconsistent room diagnostics at row {line}")
+    for key in ("room_truncated", "room_uncertain", "room_cell_mismatch"):
+        counts[key] += int(row[key])
 
 
 def summarize(rows):
@@ -16,6 +47,7 @@ def summarize(rows):
         if row["valid"] != "1" or row["world_valid"] != "1":
             counts["excluded_samples"] += 1
             continue
+        summarize_rooms(row, counts, line)
         fields = {k: int(v) for k, v in row.items() if k.startswith(("world_", "extra_"))}
         if min(fields.values()) < 0:
             raise ValueError(f"negative count at row {line}")

@@ -41,7 +41,7 @@ namespace Visibility
 			r.left >= r.right || r.bottom >= r.top;
 	}
 
-	inline bool intersect(Rect const &a, Rect const &b, Rect &out)
+	constexpr bool intersect(Rect const &a, Rect const &b, Rect &out)
 	{
 		out = {std::max(a.left, b.left), std::max(a.bottom, b.bottom),
 			std::min(a.right, b.right), std::min(a.top, b.top)};

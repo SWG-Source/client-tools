@@ -23,6 +23,27 @@ namespace VisibilityProbe
 			!outsidePlane(n*c.y - b*z, n, b, radius) && !outsidePlane(t*z - n*c.y, n, t, radius);
 	}
 
+	struct RoomCounts
+	{
+		unsigned owners = 0, candidates = 0, matched = 0, rejectedSeen = 0;
+
+		constexpr void report(bool sameCell, bool candidate, bool &seen, unsigned &mismatch)
+		{
+			if (seen)
+				return;
+			if (!sameCell)
+			{
+				++mismatch;
+				return;
+			}
+			seen = true;
+			if (candidate)
+				++matched;
+			else
+				++rejectedSeen;
+		}
+	};
+
 	// Only retry a finite camera-cell rejection. The near-plane sentinel
 	// never represents a screen edge. A corner must pass on both axes.
 	enum class ScreenResult { BehindNear, Margin, Outside };
