@@ -44,7 +44,7 @@ def check_probe(flags, library):
     with tempfile.TemporaryDirectory(dir=WORK, ignore_cleanup_errors=True) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare-v30.csv"
+        log = directory / "visibility-compare-v31.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -79,9 +79,11 @@ def check_probe(flags, library):
                         worn=1, worn_no_updates=1, worn_mismatch=1, worn_mismatch_no_updates=1,
                         other_mismatch_no_updates=0, worn_tested=1, worn_hidden=1,
                         aux_enabled=0, aux_created=0, aux_unworn=0, aux_in_world=0,
-                        world_valid=1, world_total=3, world_scanned=3, world_owners=3,
-                        world_inside=1, world_uncertain=1, world_matched=1, world_rejected_seen=0,
-                        world_uncertain_seen=0, lod_parent_first=0, lod_zero_linked=0, lod_zero_missing=0,
+                        world_valid=1, world_total=6, world_scanned=6, world_owners=6,
+                        world_inside=4, world_uncertain=1, world_matched=1, world_rejected_seen=0,
+                        world_uncertain_seen=0, extra_guarded=1, extra_no_depth=0, extra_clear=1,
+                        extra_terrain=1, extra_geometry=0, extra_either=0, extra_combined=0,
+                        lod_parent_first=0, lod_zero_linked=0, lod_zero_missing=0,
                         static_enabled=0, static_candidates=3, static_tested=1, static_rechecks=1, static_skipped=0, grid_tests=1, grid_kept=0,
                         cooldown_kept=0, sample_interval_ms=1000,
                         cached_stable=0, uncached_seen=0, uncached_stable=0, mesh_direct=5, mesh_detail=0, mesh_context=1, mesh_guard=1,

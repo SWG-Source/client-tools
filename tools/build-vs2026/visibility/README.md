@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v30.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v31.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -527,3 +527,29 @@ callback stream. Investigate world_rejected_seen (reported owners outside
 the independent view). world_uncertain counts unusable bounds separately,
 and world_uncertain_seen counts those reported. No identity survives the
 sample. snapshot_ms includes collection. These results never filter draws.
+
+## Unmatched candidate depth (v31)
+
+Run the following from the repository root on a completed capture.
+
+```cmd
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v31.csv
+```
+
+For each valid world sample, world_inside minus world_matched equals the
+sum of the seven extra_* columns. v30 lacks per-owner bounds and depth
+history, so the checker leaves those older results unclassified.
+
+* guarded covers near-plane crossings, unreliable projections and the
+  viewport margin. no_depth means no usable depth input was submitted.
+* clear means the completed CPU depth buffer did not fully cover the
+  expanded camera-space bounding box at the biased nearest depth.
+* terrain and geometry mean that only that layer sufficed on replay.
+  Geometry is limited to submitted write meshes, not all buildings.
+* either means both layers independently covered the target. combined
+  means the complete buffer covered it but neither separate replay did.
+
+Depth comes from the sampled camera cell and depends on the callbacks
+received. These categories measure coverage and cannot establish why dPVS
+omitted a report. At most two additional buffer rebuilds run per sample
+after draw decisions. No additional draw can be skipped by this pass.

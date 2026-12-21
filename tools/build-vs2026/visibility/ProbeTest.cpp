@@ -1,6 +1,7 @@
 #include "DepthChecks.h"
 #include "VisibilityProbe.h"
 #include "FrustumChecks.h"
+#include "WorldDepth.h"
 #include "StaticTrial.h"
 
 namespace
@@ -21,6 +22,53 @@ namespace
 	static_assert(parentKind(ParentReason::Nested) == MeshKind::DetailParent, "reject Nested");
 	static_assert(parentKind(ParentReason::Writer) == MeshKind::DetailWrite, "reject Writer");
 	static_assert(parentKind(ParentReason::Unbounded) == MeshKind::DetailWrite, "reject Unbounded");
+	// Synthetic depth layers: item 1 is behind terrain, 2 behind a wall,
+	// 3 behind both, 4 only behind their union, 5 remains visible.
+	constexpr float a3[] = {2,2,0,4};
+	struct Layers
+	{
+		int pass = 0;
+		constexpr bool hidden(Visibility::Bounds const &b) const
+		{
+			for (unsigned i = 0; i < 25; ++i)
+			{
+				double const x = gridPosition(b.rect.left, b.rect.right, i % 5);
+				double const y = gridPosition(b.rect.bottom, b.rect.top, i / 5);
+				if (!(pass != 2 && blocksRay(a0,a1,a2,x,y,b.nearestW)) &&
+					!(pass != 1 && blocksRay(a3,a1,a2,x,y,b.nearestW)))
+					return false;
+			}
+			return true;
+		}
+		constexpr void rebuild(bool terrain) { pass = terrain ? 1 : 2; }
+	};
+
+	constexpr bool checkLayers()
+	{
+		DepthCandidate items[5] = {};
+		items[0].bounds = {{-.4f,-.4f,-.2f,-.2f},8};
+		items[1].bounds = {{.2f,.2f,.4f,.4f},8};
+		items[2].bounds = {{0,0,0,0},8}; // shared diagonal
+		items[3].bounds = {{-.25f,-.25f,.25f,.25f},8};
+		items[4].bounds = {{-.25f,-.25f,.25f,.25f},3}; // in front
+		Layers layers;
+		classifyDepth(items, 5, true, true, layers);
+		return items[0].coverage == Coverage::Terrain && items[1].coverage == Coverage::Geometry &&
+			items[2].coverage == Coverage::Either && items[3].coverage == Coverage::Combined &&
+			items[4].coverage == Coverage::Clear;
+	}
+	static_assert(checkLayers(), "separate depth layers");
+	constexpr bool singleLayer(bool terrain, bool geometry, Coverage expected)
+	{
+		DepthCandidate item = {{{-.2f,-.2f,.2f,.2f},8}, Coverage::Clear};
+		Layers layers;
+		classifyDepth(&item, 1, terrain, geometry, layers);
+		return item.coverage == expected && layers.pass == 0;
+	}
+	static_assert(singleLayer(true, false, Coverage::Terrain), "terrain only");
+	static_assert(singleLayer(false, true, Coverage::Geometry), "geometry only");
+	static_assert(singleLayer(false, false, Coverage::Clear), "empty buffer");
+
 	constexpr Projection view = {-1,-1,1,1,1,1024,512};
 	static_assert(worldCandidate({0,0,5}, 1, view, 20), "inside");
 	static_assert(worldCandidate({0,0,21}, 1, view, 20), "far tangent");
@@ -86,7 +134,11 @@ int main(int argc, char **)
 		recordAuxiliaryWearable(true, false);
 	if (!f || nextCell(f) != cells || begin(cells, false, projection))
 		return 2;
-	beginWorldScan(f, 3, 3);
+	beginWorldScan(f, 6, 6);
+	int extraOwners[3] = {};
+	worldOwner(f, extraOwners, {0,0,8}, .2f, 100);
+	worldOwner(f, extraOwners+1, {0,0,2}, .2f, 100);
+	worldOwner(f, extraOwners+2, {0,0,1}, .2f, 100);
 	worldOwner(f, cells, {0,0,8}, 1, 100);
 	worldOwner(f, cells+1, {20,0,2}, 1, 100);
 	worldOwner(f, cells+2, {0,0,0}, 0, 100);
