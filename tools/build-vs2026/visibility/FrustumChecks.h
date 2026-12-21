@@ -1,9 +1,28 @@
 #pragma once
 
 #include "PortalVisibility.h"
+#include "VisibilityProbe.h"
 
 namespace VisibilityProbe
 {
+	// The inputs describe a camera-space sphere and an off-axis frustum.
+	// Touching a plane is visible. Compare signed distances without normalizing.
+	constexpr bool outsidePlane(double signedDistance, double a, double b, double radius)
+	{
+		return signedDistance < 0 && signedDistance * signedDistance > radius * radius * (a*a + b*b);
+	}
+
+	constexpr bool worldCandidate(Point c, double radius, Projection v, double farZ)
+	{
+		double const n = v.nearZ, z = c.z;
+		double const dx = 2.0 * (v.right - v.left) / v.viewportWidth;
+		double const dy = 2.0 * (v.top - v.bottom) / v.viewportHeight;
+		double const l = v.left - dx, r = v.right + dx, b = v.bottom - dy, t = v.top + dy;
+		return z + radius >= n && z - radius <= farZ &&
+			!outsidePlane(n*c.x - l*z, n, l, radius) && !outsidePlane(r*z - n*c.x, n, r, radius) &&
+			!outsidePlane(n*c.y - b*z, n, b, radius) && !outsidePlane(t*z - n*c.y, n, t, radius);
+	}
+
 	// Only retry a finite camera-cell rejection. The near-plane sentinel
 	// never represents a screen edge. A corner must pass on both axes.
 	enum class ScreenResult { BehindNear, Margin, Outside };

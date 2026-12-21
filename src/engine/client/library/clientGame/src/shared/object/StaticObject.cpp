@@ -11,6 +11,11 @@
 #include <typeinfo>
 #include "clientGame/ClientController.h"
 #include "VisibilityProbe.h"
+#include "clientGame/ClientWorld.h"
+#include "sharedMath/Transform.h"
+#include "sharedMath/Sphere.h"
+#include "sharedObject/Appearance.h"
+#include <cmath>
 #endif
 #include "clientGame/StaticObject.h"
 
@@ -108,6 +113,40 @@ namespace VisibilityProbe
 		return name && strncmp(name, "object/static/", 14) == 0
 			&& !strstr(name, "door") && !strstr(name, "gate") && !strstr(name, "portal")
 			? MeshKind::Direct : MeshKind::Template;
+	}
+
+	// Read the engine's static object list before resolveVisibility. This
+	// pass never requests an LOD, queries dPVS or changes object membership.
+	void collectStaticOwners(Frame *frame, CellProperty const *cell, Transform const &camera, float farZ)
+	{
+		if (!ClientWorld::isInstalled())
+			return;
+		int const count = ClientWorld::getNumberOfObjects(WOL_TangibleNotTargetable);
+		int const limit = count < 8192 ? count : 8192;
+		beginWorldScan(frame, count, limit);
+		for (int i = 0; i < limit; ++i)
+		{
+			Object const *object = ClientWorld::getConstObject(WOL_TangibleNotTargetable, i);
+			if (!object || !object->isInWorld() || object->getParentCell() != cell)
+				continue;
+			bool cached = false;
+			if (classifyScenery(*object, cached) != MeshKind::Direct)
+				continue;
+			Appearance const *appearance = object->getAppearance();
+			if (!appearance)
+				continue;
+			Sphere const &sphere = appearance->getSphere();
+			Vector const &scale = object->getScale();
+			Vector const &c = sphere.getCenter();
+			Vector const local(c.x * scale.x, c.y * scale.y, c.z * scale.z);
+			Vector const center = camera.rotateTranslate_p2l(object->rotateTranslate_o2w(local));
+			float largest = std::fabs(scale.x);
+			if (std::fabs(scale.y) > largest)
+				largest = std::fabs(scale.y);
+			if (std::fabs(scale.z) > largest)
+				largest = std::fabs(scale.z);
+			worldOwner(frame, object, Point{center.x, center.y, center.z}, sphere.getRadius() * largest, farZ);
+		}
 	}
 }
 #endif

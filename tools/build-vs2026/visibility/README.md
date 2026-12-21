@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v29.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v30.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -509,3 +509,21 @@ post-query diagnostic grids. Monitor lod_zero_missing and parent_missing
 during outdoor travel and doorway transitions. To restore the v28 trial,
 remove only the combined marker and restart. The combined marker alone
 cannot enable draw suppression.
+
+## Independent camera-cell scenery scan (v30)
+
+Before dPVS runs, scan up to 8192 entries in the client's non-targetable
+tangible list. world_total and world_scanned expose truncation. Use rows
+with valid=1 and world_valid=1. world_owners counts unique, in-world
+static scenery owners in the camera cell passing classifyScenery with
+an appearance. The scan uses engine bounds, the largest absolute scale
+component, near and far planes, and a two-pixel side margin. It does not
+test occlusion or select levels of detail.
+
+world_inside counts potential candidates. world_matched counts those
+reported by dPVS through the comparison callback at least once on the
+same owner and cell. Extra candidates can be obscured or absent from the
+callback stream. Investigate world_rejected_seen (reported owners outside
+the independent view). world_uncertain counts unusable bounds separately,
+and world_uncertain_seen counts those reported. No identity survives the
+sample. snapshot_ms includes collection. These results never filter draws.

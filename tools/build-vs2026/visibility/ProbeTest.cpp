@@ -21,6 +21,14 @@ namespace
 	static_assert(parentKind(ParentReason::Nested) == MeshKind::DetailParent, "reject Nested");
 	static_assert(parentKind(ParentReason::Writer) == MeshKind::DetailWrite, "reject Writer");
 	static_assert(parentKind(ParentReason::Unbounded) == MeshKind::DetailWrite, "reject Unbounded");
+	constexpr Projection view = {-1,-1,1,1,1,1024,512};
+	static_assert(worldCandidate({0,0,5}, 1, view, 20), "inside");
+	static_assert(worldCandidate({0,0,21}, 1, view, 20), "far tangent");
+	static_assert(!worldCandidate({0,0,22}, 1, view, 20), "past far plane");
+	static_assert(!worldCandidate({0,0,-1}, 1, view, 20), "behind");
+	static_assert(worldCandidate({6,0,5}, 1, view, 20), "partial sphere");
+	static_assert(!worldCandidate({0,-9,5}, 1, view, 20), "below view");
+	static_assert(!worldCandidate({-4,0,5}, 1, {0,-1,2,1,1,1024,512}, 20), "off-axis");
 	static_assert(classifyEdge({2,2,3,3},true,2,1.5f,1) == EdgeCase::NearPlane, "near sentinel");
 	static_assert(classifyEdge({0,0,1,1},false,1.5f,1,1) == EdgeCase::NearPlane, "biased depth");
 	static_assert(classifyEdge({1,0,2,1},false,80,78,1) == EdgeCase::Outside, "touch only");
@@ -78,6 +86,10 @@ int main(int argc, char **)
 		recordAuxiliaryWearable(true, false);
 	if (!f || nextCell(f) != cells || begin(cells, false, projection))
 		return 2;
+	beginWorldScan(f, 3, 3);
+	worldOwner(f, cells, {0,0,8}, 1, 100);
+	worldOwner(f, cells+1, {20,0,2}, 1, 100);
+	worldOwner(f, cells+2, {0,0,0}, 0, 100);
 	Point const door[] = {{-1.8f,-1,2},{-.2f,-1,2},{-.2f,1,2},{-1.8f,1,2}};
 	portal(f, cells+1, door, 4, false);
 	portal(f, cells+2, door, 4, true);
