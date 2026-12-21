@@ -13,6 +13,12 @@ namespace Visibility
 		float left, bottom, right, top;
 	};
 
+	// Both walks use the same input, order and clipping math.
+	constexpr bool operator==(Rect const &a, Rect const &b)
+	{
+		return a.left == b.left && a.bottom == b.bottom && a.right == b.right && a.top == b.top;
+	}
+
 	struct Bounds
 	{
 		Rect rect;

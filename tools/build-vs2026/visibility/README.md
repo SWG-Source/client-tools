@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v67.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v68.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v67.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v68.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -667,7 +667,7 @@ the eligible subset predicted outside before traversal. Neither counter
 authorizes a skip. Compare them with room_local_outside_reported to see
 whether any predicted rejection even reached the callback.
 
-## Before-query indoor trial (v67)
+## Before-query indoor trial (v68)
 
 In a separate comparison client, add visibility-room-prequery.enabled
 beside visibility-compare.enabled and visibility-room.enabled. Remove the
@@ -794,3 +794,18 @@ The captured graph may be smaller on live updates. A clipped cell count
 does not measure avoided draws. Unmapped object callbacks, disagreements
 with the padded traversal or invalid scans disable the walk and the path
 filter until restart. Removing the walk marker restores the v66 path filter.
+
+## Reusing portal windows
+
+With walk mode enabled, add visibility-room-reuse.enabled to use the live
+walk's clipped windows directly for room and prop filtering. This skips
+the copy of every exit and the second pre-query traversal on mode 2 samples.
+Controls still collect the full graph. Both traversals visit exits in the
+same order, so every rectangle and its position in the list must match.
+
+room_walk_reused counts samples that consumed live windows. room_walk_verified
+counts exact matches against the padded replay of the captured graph after
+dPVS traversal. A mismatch stops path filtering for the process. A replay
+cannot check exits that were never captured, so full controls and checks
+against dPVS callbacks remain active. Remove the reuse marker and restart
+to return to separate pre-query traversals.

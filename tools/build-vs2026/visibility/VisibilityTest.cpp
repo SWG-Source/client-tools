@@ -97,6 +97,11 @@ static void run(MOC::Implementation requested)
 		CHECK(multiple.next(graph, 1, pad, source) == Result::NeedExits && source == expected);
 	CHECK(multiple.next(graph, 1, pad, source) == Result::Done && multiple.expanded == 4);
 	CHECK(multiple.paths[1].size() == 2 && !multiple.paths[2].empty());
+	CHECK(query(graph, 0, 1, allClear, empty, 4096, &paths) && multiple.paths == paths);
+	paths[1][1].right -= 0.01f;
+	CHECK(multiple.paths != paths);
+	static_assert(Rect{0,0,1,1} == Rect{0,0,1,1}, "matching doorway");
+	static_assert(!(Rect{0,0,1,1} == Rect{0,0,0.9f,1}), "same cell, different doorway");
 	PortalWalk limited;
 	CHECK(limited.next(graph, 1, pad, source, 1) == Result::NeedExits);
 	CHECK(limited.next(graph, 1, pad, source, 1) == Result::Invalid);

@@ -136,6 +136,12 @@ def summarize_paths(row, counts, line):
                 or (mode and (row["interior"] != "1" or expanded > int(row["cells"])))
                 or (mode and not halted and not 1 <= expanded <= cells - clipped)):
             raise ValueError(f"inconsistent portal walk at row {line}")
+        reused = int(row.get("room_walk_reused", 0))
+        verified = int(row.get("room_walk_verified", 0))
+        if (("room_walk_reused" in row) != ("room_walk_verified" in row)
+                or not 0 <= verified <= reused <= 1 or (reused and (mode != 2 or not cells))
+                or (reused != verified and not halted)):
+            raise ValueError(f"inconsistent portal reuse at row {line}")
         if (min(cells, clipped, bypassed, conflicts) < 0 or halted not in (0, 1)
                 or (cells and (cells != int(row["cells"]) or row["interior"] != "1" or clipped >= cells))
                 or (not cells and (clipped or (conflicts and not mode))) or (bypassed and not clipped)
@@ -144,7 +150,8 @@ def summarize_paths(row, counts, line):
     except KeyError as exc:
         raise ValueError(f"incomplete room traversal at row {line}") from exc
     if mode:
-        counts.update(room_walk_controls=int(mode == 1), room_walk_live=int(mode == 2),
+        counts.update(room_walk_reused=reused, room_walk_verified=verified,
+                      room_walk_controls=int(mode == 1), room_walk_live=int(mode == 2),
                       room_walk_expanded=expanded if mode == 2 else 0,
                       room_walk_clipped=clipped if mode == 2 else 0)
     counts.update(room_path_samples=int(cells > 0), room_path_cells=cells, room_path_clipped=clipped,

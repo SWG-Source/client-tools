@@ -177,6 +177,22 @@ class WorldCaptureTest(unittest.TestCase):
         self.assertEqual(counts["room_pre_excluded_seen"], 1)
         self.assertEqual(counts["room_pre_restored"], 1)
 
+    def test_portal_reuse_requires_replay_or_halt(self):
+        row = dict(self.room_row(), cells="4", room_path_cells="4", room_path_clipped="2",
+                   room_path_bypassed="7", room_path_conflicts="0", room_path_halted="0",
+                   room_walk_mode="2", room_walk_expanded="2", room_walk_reused="1", room_walk_verified="1")
+        halted = dict(row, valid="0", room_walk_verified="0", room_path_conflicts="1", room_path_halted="1")
+        counts = summarize([row, halted])
+        self.assertEqual(counts["room_walk_reused"], 2)
+        self.assertEqual(counts["room_walk_verified"], 1)
+        for change in (dict(room_walk_mode="1"), dict(room_walk_verified="0"),
+                       dict(room_walk_reused="0"), dict(room_walk_verified="2")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "portal reuse"):
+                summarize([dict(row, **change)])
+        del row["room_walk_verified"]
+        with self.assertRaisesRegex(ValueError, "portal reuse"):
+            summarize([row])
+
     def test_portal_walk_counts(self):
         row = dict(self.room_row(), cells="4", room_path_cells="4", room_path_clipped="2",
                    room_path_bypassed="7", room_path_conflicts="0", room_path_halted="0",
