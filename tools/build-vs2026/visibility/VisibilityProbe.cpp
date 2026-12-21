@@ -90,9 +90,17 @@ namespace VisibilityProbe
 		float nearest;
 	};
 
+	struct WriteStats
+	{
+		unsigned missing = 0, registration = 0, cell = 0, transform = 0, otherOwner = 0;
+		unsigned attached = 0, secondary = 0, during = 0, stored = 0, expected = 0;
+	};
+
 	struct Frame
 	{
 		SkeletalStats poses;
+		WriteStats writesAtMismatch;
+		unsigned long long startSequence = 0;
 		std::map<std::string, Counts> classes;
 		std::vector<Target> targets;
 		std::vector<Mesh> meshes;
@@ -171,25 +179,100 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v7.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v8.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
 		return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
 	}
 
-	Frame *begin(void const *origin, bool interior, Projection projection)
+	static bool samplingEnabled()
 	{
 		static bool const active = enabled();
+		return active;
+	}
+
+	// Fixed-size diagnostic cache. Numeric identity tokens are never dereferenced
+	// or logged. A slot collision discards history rather than attributing it.
+	struct LastWrite
+	{
+		UINT_PTR instance, owner;
+		unsigned long long sequence;
+		Matrix matrix;
+		WritePath path;
+	};
+	static LastWrite history[8192];
+	static SRWLOCK historyLock = SRWLOCK_INIT;
+	static unsigned long long sequence = 0;
+
+	static LastWrite &slot(UINT_PTR id)
+	{
+		return history[((id >> 3) * 2654435761u >> 19) & 8191];
+	}
+
+	void recordWrite(void const *instance, void const *owner, void const *matrix, WritePath path)
+	{
+		if (!samplingEnabled() || !instance)
+			return;
+		UINT_PTR const id = reinterpret_cast<UINT_PTR>(instance);
+		AcquireSRWLockExclusive(&historyLock);
+		LastWrite &w = slot(id);
+		w.instance = id;
+		w.owner = reinterpret_cast<UINT_PTR>(owner);
+		w.sequence = ++sequence;
+		w.path = path;
+		memcpy(w.matrix.m, matrix, sizeof(w.matrix.m));
+		ReleaseSRWLockExclusive(&historyLock);
+	}
+
+	void forgetWrite(void const *instance)
+	{
+		if (!samplingEnabled() || !instance)
+			return;
+		UINT_PTR const id = reinterpret_cast<UINT_PTR>(instance);
+		AcquireSRWLockExclusive(&historyLock);
+		if (slot(id).instance == id)
+			slot(id) = {};
+		ReleaseSRWLockExclusive(&historyLock);
+	}
+
+	static void traceMismatch(Frame &frame, void const *instance, void const *owner, CellPose const &pose)
+	{
+		WriteStats &s = frame.writesAtMismatch;
+		s.attached += pose.attached;
+		s.secondary += !pose.primary;
+		UINT_PTR const id = reinterpret_cast<UINT_PTR>(instance);
+		AcquireSRWLockShared(&historyLock);
+		LastWrite const w = slot(id);
+		ReleaseSRWLockShared(&historyLock);
+		if (!id || id != w.instance)
+		{
+			++s.missing;
+			return;
+		}
+		s.registration += w.path == WritePath::Registration;
+		s.cell += w.path == WritePath::Cell;
+		s.transform += w.path == WritePath::Transform;
+		s.otherOwner += w.owner != reinterpret_cast<UINT_PTR>(owner);
+		s.during += w.sequence > frame.startSequence;
+		s.stored += !differentTransform(w.matrix, pose.stored);
+		s.expected += !differentTransform(w.matrix, pose.expected);
+	}
+
+	Frame *begin(void const *origin, bool interior, Projection projection)
+	{
 		static DWORD last = GetTickCount()-1000;
 		DWORD const now = GetTickCount();
-		if (!active || !origin || now-last < 1000 || !(projection.nearZ > 0) ||
+		if (!samplingEnabled() || !origin || now-last < 1000 || !(projection.nearZ > 0) ||
 			!(projection.right > projection.left && projection.top > projection.bottom))
 			return nullptr;
 		last = now;
 		try
 		{
 			std::unique_ptr<Frame> f(new Frame);
+			AcquireSRWLockShared(&historyLock);
+			f->startSequence = sequence;
+			ReleaseSRWLockShared(&historyLock);
 			f->projection = projection;
 			f->interior = interior;
 			f->intern(origin, 0);
@@ -244,7 +327,7 @@ namespace VisibilityProbe
 	}
 
 	void reportObject(Frame *f, void const *cell, Matrix const &m, Point center, float radius, bool unbounded, bool hasWrite,
-		char const *appearanceClass, void const *instance, bool skeletal, Matrix const *engine, Matrix const *notified, CellPose const *pose)
+		char const *appearanceClass, void const *instance, bool skeletal, Matrix const *engine, Matrix const *notified, CellPose const *pose, void const *owner)
 	{
 		if (!f->valid)
 			return;
@@ -316,7 +399,10 @@ namespace VisibilityProbe
 					if (pose && !pose->sameCell)
 						++s.otherCell;
 					else if (pose && differentTransform(pose->stored, pose->expected))
+					{
 						++s.localMismatch;
+						traceMismatch(*f, instance, owner, *pose);
+					}
 					else if (pose)
 						++s.localMatch;
 				}
@@ -547,7 +633,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -561,6 +647,9 @@ namespace VisibilityProbe
 		fprintf(file, "%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,", s.mismatch,
 			s.position,s.rotation,s.scale,s.invalid,s.otherCell,s.localMatch,s.localMismatch,
 			s.tested,s.hidden,s.retested,s.cleared,s.newlyHidden);
+		auto const &w = f->writesAtMismatch;
+		fprintf(file, "%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,", w.missing,w.registration,w.cell,w.transform,
+			w.otherOwner,w.attached,w.secondary,w.during,w.stored,w.expected);
 		bool first = true;
 		for (auto const &entry : f->classes)
 		{

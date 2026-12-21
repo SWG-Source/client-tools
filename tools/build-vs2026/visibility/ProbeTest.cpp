@@ -38,9 +38,11 @@ int main(int argc, char **)
 	Matrix closer = m, farther = m;
 	closer.m[2][3] = -6;
 	farther.m[2][3] = 6;
-	CellPose const localError = {m, closer, true};
-	CellPose const localMatch = {m, m, true};
-	reportObject(f, cells, m, {0,0,8}, .2f, false, false, "Moving", nullptr, true, &closer, &closer, &localError);
+	CellPose const localError = {m, closer, true, true, true};
+	CellPose const localMatch = {m, m, true, false, true};
+	recordWrite(cells+1, cells, closer.m, WritePath::Registration);
+	recordWrite(cells+1, cells, m.m, WritePath::Transform);
+	reportObject(f, cells, m, {0,0,8}, .2f, false, false, "Moving", cells+1, true, &closer, &closer, &localError, cells);
 	reportObject(f, cells, m, {0,0,2}, .2f, false, false, "Moving", nullptr, true, &farther, &farther, &localMatch);
 	reportObject(f, cells, m, {0,0,2}, .2f);
 	reportObject(f, cells, m, {0,0,.9f}, .2f);

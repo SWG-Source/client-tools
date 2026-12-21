@@ -87,6 +87,8 @@ namespace VisibilityProbe
 		if (skeletal && !unbounded)
 		{
 			pose.sameCell = owner.getParentCell() == key;
+			pose.attached = owner.getAttachedTo() != 0;
+			pose.primary = owner.getAppearance() == &appearance;
 			if (pose.sameCell)
 			{
 				DPVS::Matrix4x4 stored, expected;
@@ -97,7 +99,7 @@ namespace VisibilityProbe
 			}
 		}
 		reportObject(current, key, transform, Point{center.v[0],center.v[1],center.v[2]}, radius, unbounded, write != 0,
-			typeid(appearance).name(), &object, skeletal, &engine, &notified, skeletal ? &pose : nullptr);
+			typeid(appearance).name(), &object, skeletal, &engine, &notified, skeletal ? &pose : nullptr, &owner);
 		if (unbounded)
 			return;
 		if (!write)

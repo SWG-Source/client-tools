@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v7.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v8.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -99,7 +99,7 @@ Keep architecture changes separate.
 
 ## Depth disagreements by appearance class
 
-The v7 CSV retains the v6 by_class field. Each pipe-separated entry has the form
+The v8 CSV retains the v6 by_class field. Each pipe-separated entry has the form
 `Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining:transforms:different:different_miss:rays:blocked:adjusted_different:scale_resolved:corners_blocked:all_blocked`. Class names come from C++
 RTTI. No player names, asset paths or pointer values are logged. These are
 report counts, so one object can appear in multiple samples.
@@ -168,7 +168,7 @@ coverage. Different triangles can block different rays.
 
 ## Skeletal pose diagnostics
 
-The v7 pose fields cover bounded skeletal reports in the camera cell where
+The v8 pose fields cover bounded skeletal reports in the camera cell where
 the dPVS camera transform differs from the engine pose at notification scale.
 Position, normalized axis direction (rotation), and axis length (scale) are
 overlapping counts. Invalid includes nonfinite or degenerate axes. Small
@@ -184,3 +184,22 @@ reports. pose_retested counts alternate bounds eligible for the same depth
 buffer. pose_cleared and pose_newly_hidden count changes in either direction.
 Near-plane crossings and off-screen alternate bounds are excluded from the
 retest. The skeletal safeguard and all rendering decisions remain unchanged.
+
+## Tracking the last object-to-cell write
+
+Only pose_local_mismatch reports enter the write counters. The sum of
+write_missing, write_registration, write_cell and write_transform must match
+pose_local_mismatch. Cell includes add-to-world notifications. Transform
+includes position, rotation, parent and extent changes. Attached and secondary
+describe the current owner relationship. They do not identify the cause.
+
+For known writes, compare the last matrix sent with the stored dPVS matrix
+and the engine's expected notification pose. A stored match alone points to
+an engine pose change since the write. An expected match alone means the
+matrix read back differs from what was sent. Check write_other_owner before
+assuming both poses describe the same owner. write_during_sample counts
+writes since snapshot start up to the visible callback.
+
+The opt-in build keeps a fixed 8192-slot history of matrices and numeric
+identity tokens. Removal clears matching entries. Collisions can lose
+history and are counted as missing. No identifiers are written to disk.

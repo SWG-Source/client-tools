@@ -666,6 +666,9 @@ void RenderWorld::removeObjectFromWorld(DPVS::Object *dpvsObject)
 {
 	if (dpvsObject)
 	{
+#if defined(SWG_VISIBILITY_COMPARE)
+		VisibilityProbe::forgetWrite(dpvsObject);
+#endif
 		dpvsObject->setCell(NULL);
 	}
 }
@@ -713,6 +716,9 @@ void RenderWorldNamespace::inWorldAddDpvsObject(Object *object, DPVS::Object *dp
 
 	dpvsObject->setCell(dpvsCell);
 	dpvsObject->setObjectToCellMatrix(dpvsTransform);
+#if defined(SWG_VISIBILITY_COMPARE)
+	VisibilityProbe::recordWrite(dpvsObject, object, dpvsTransform.m, VisibilityProbe::WritePath::Registration);
+#endif
 }
 
 // ----------------------------------------------------------------------
@@ -723,6 +729,9 @@ void RenderWorldNamespace::inWorldRemoveDpvsObject(DPVS::Object *dpvsObject)
 	{
 		return;
 	}
+#if defined(SWG_VISIBILITY_COMPARE)
+	VisibilityProbe::forgetWrite(dpvsObject);
+#endif
 	dpvsObject->setCell(NULL);
 }
 

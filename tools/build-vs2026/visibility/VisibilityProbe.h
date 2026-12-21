@@ -7,7 +7,10 @@ namespace VisibilityProbe
 	struct Frame;
 	struct Point { float x, y, z; };
 	struct Matrix { float m[4][4]; };
-	struct CellPose { Matrix stored, expected; bool sameCell; };
+	struct CellPose { Matrix stored, expected; bool sameCell; bool attached; bool primary; };
+	enum class WritePath { Registration, Cell, Transform };
+	void recordWrite(void const *instance, void const *owner, void const *matrix, WritePath path);
+	void forgetWrite(void const *instance);
 	struct Projection { float left, bottom, right, top, nearZ; };
 
 	Frame *begin(void const *origin, bool interior, Projection projection);
@@ -16,7 +19,7 @@ namespace VisibilityProbe
 	void reportCell(Frame *, void const *cell);
 	void reportObject(Frame *, void const *cell, Matrix const &toCamera, Point center, float radius, bool unbounded = false, bool hasWrite = false,
 		char const *appearanceClass = "Unknown", void const *instance = nullptr, bool skeletal = false,
-		Matrix const *engine = nullptr, Matrix const *notified = nullptr, CellPose const *pose = nullptr);
+		Matrix const *engine = nullptr, Matrix const *notified = nullptr, CellPose const *pose = nullptr, void const *owner = nullptr);
 	// Submit any occluder immediately after its reportObject, before the next instance.
 	bool requestTerrain(Frame *, void const *cell);
 	void occluder(Frame *, void const *cell, Matrix const &toCamera,

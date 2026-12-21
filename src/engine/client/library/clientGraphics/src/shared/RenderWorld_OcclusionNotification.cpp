@@ -13,6 +13,9 @@
 #include "sharedObject/CellProperty.h"
 
 #include "dpvs.hpp"
+#if defined(SWG_VISIBILITY_COMPARE)
+#include "VisibilityProbe.h"
+#endif
 
 // ======================================================================
 
@@ -69,7 +72,12 @@ void RenderWorld::OcclusionNotification::removeFromWorld(Object &object) const
 	{
 		const Object::DpvsObjects::const_iterator iEnd = dpvsObjects->end();
 		for (Object::DpvsObjects::const_iterator i = dpvsObjects->begin(); i != iEnd; ++i)
+		{
+#if defined(SWG_VISIBILITY_COMPARE)
+			VisibilityProbe::forgetWrite(*i);
+#endif
 			(*i)->setCell(NULL);
+		}
 	}
 }
 
@@ -124,6 +132,9 @@ void RenderWorld::OcclusionNotification::cellChanged(Object &object, bool dueToP
 			DPVS::Object *dpvsObject = *i;
 			dpvsObject->setCell(dpvsCell);
 			dpvsObject->setObjectToCellMatrix(dpvsTransform);
+#if defined(SWG_VISIBILITY_COMPARE)
+			VisibilityProbe::recordWrite(dpvsObject, &object, dpvsTransform.m, VisibilityProbe::WritePath::Cell);
+#endif
 		}
 	}
 }
@@ -147,7 +158,12 @@ void RenderWorld::OcclusionNotification::transformChanged(Object &object) const
 
 		const Object::DpvsObjects::const_iterator iEnd = dpvsObjects->end();
 		for (Object::DpvsObjects::const_iterator i = dpvsObjects->begin(); i != iEnd; ++i)
+		{
 			(*i)->setObjectToCellMatrix(dpvsTransform);
+#if defined(SWG_VISIBILITY_COMPARE)
+			VisibilityProbe::recordWrite(*i, &object, dpvsTransform.m, VisibilityProbe::WritePath::Transform);
+#endif
+		}
 	}
 }
 
