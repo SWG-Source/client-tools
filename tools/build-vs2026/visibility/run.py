@@ -44,7 +44,7 @@ def check_probe(flags, library):
     with tempfile.TemporaryDirectory(dir=WORK, ignore_cleanup_errors=True) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare-v53.csv"
+        log = directory / "visibility-compare-v54.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -83,9 +83,11 @@ def check_probe(flags, library):
                         world_inside=4, world_uncertain=1, world_matched=1, world_rejected_seen=0,
                         world_uncertain_seen=0, extra_guarded=1, extra_no_depth=0, extra_clear=1,
                         extra_terrain=1, extra_geometry=0, extra_either=0, extra_combined=0,
-                        room_valid=1, room_truncated=0, room_uncertain=0, room_cell_mismatch=0,
-                        room_shell_owners=1, room_shell_candidates=1, room_shell_matched=0,
-                        room_local_owners=1, room_local_candidates=1, room_local_matched=1,
+                        room_valid=1, room_truncated=0, room_uncertain=1, room_cell_mismatch=0,
+                        room_shell_owners=1, room_shell_candidates=1, room_shell_matched=0, room_shell_rejected_seen=0,
+                        room_local_owners=3, room_local_candidates=2, room_local_matched=1, room_local_rejected_seen=0,
+                        room_prop_keep=2, room_prop_keep_seen=2, room_prop_fallback=1, room_prop_fallback_seen=0,
+                        room_prop_portal_only=1, room_prop_portal_only_seen=1, room_prop_outside=1, room_prop_outside_seen=0,
                         room_neighbor_owners=2, room_neighbor_candidates=1,
                         room_neighbor_matched=1, room_neighbor_rejected_seen=1,
                         lod_parent_first=0, lod_zero_linked=0, lod_zero_missing=0,

@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v53.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v54.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v53.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v54.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -595,3 +595,20 @@ callback. Investigate rejected_seen for reports outside the predicted
 set. Unmatched candidates can reflect occlusion, missing callbacks, or
 a child reported under a different owner. The old indoor_owners metric
 still covers only the v30 camera-cell static subset.
+
+## Indoor prop decisions (v54)
+
+Before dPVS runs, each sampled prop receives one prediction. No indoor draw
+is suppressed. The counters exclude building shells and count owners once
+per sample, even when several detail levels report the same owner.
+
+* room_prop_fallback retains uncertain bounds and all props in a truncated scan.
+* room_prop_keep retains the remaining props reached through the portal graph.
+* room_prop_portal_only retains portal rejections whose bounding sphere still
+  intersects the camera frustum with a one-pixel margin.
+* room_prop_outside counts only props rejected by both tests.
+
+The corresponding _seen values count same-cell dPVS reports. Investigate
+any room_prop_outside_seen before considering live rejection. Zero reports
+with zero outside predictions provide no evidence. A missing callback alone
+does not prove invisibility. Older captures have no decision columns.

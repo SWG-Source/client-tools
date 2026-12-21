@@ -64,6 +64,37 @@ class WorldCaptureTest(unittest.TestCase):
         self.assertEqual(counts["room_local_samples_with_matches"], 0)
         self.assertEqual(counts["room_neighbor_samples_with_owners"], 0)
 
+    def decision_row(self):
+        return dict(self.room_row(), room_prop_keep="4", room_prop_keep_seen="3",
+                    room_prop_fallback="1", room_prop_fallback_seen="1",
+                    room_prop_portal_only="1", room_prop_portal_only_seen="1",
+                    room_prop_outside="2", room_prop_outside_seen="1")
+
+    def test_prop_decisions_exclude_shells(self):
+        counts = summarize([self.decision_row(), self.room_row()])
+        self.assertEqual(counts["room_prop_outside_seen"], 1)
+        self.assertEqual(counts["room_prop_keep"], 4)
+        self.assertEqual(counts["room_samples"], 2)
+
+    def test_incomplete_prop_decisions(self):
+        row = self.decision_row()
+        for field in ("room_prop_keep", "room_prop_outside_seen", "room_prop_fallback"):
+            with self.assertRaises(ValueError):
+                summarize([dict(row, **{field: "0"})])
+        del row["room_prop_keep_seen"]
+        with self.assertRaises(ValueError):
+            summarize([row])
+
+    def test_truncated_props_all_fall_back(self):
+        row = dict(self.decision_row(), room_truncated="1")
+        with self.assertRaises(ValueError):
+            summarize([row])
+        for key in row:
+            if key.startswith("room_prop_"):
+                row[key] = "0"
+        row.update(room_prop_fallback="8", room_prop_fallback_seen="6")
+        self.assertEqual(summarize([row])["room_prop_fallback_seen"], 6)
+
     def test_unavailable_room_scan(self):
         counts = summarize([dict(self.room_row(), room_valid="0")])
         self.assertEqual(counts["room_unavailable"], 1)

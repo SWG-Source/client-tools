@@ -12,6 +12,33 @@ ROOMS = ("shell", "local", "neighbor")
 ROOM_FIELDS = ("owners", "candidates", "matched", "rejected_seen")
 
 
+PROP_DECISIONS = ("keep", "fallback", "portal_only", "outside")
+
+
+def summarize_decisions(row, counts, line, props):
+    if not any(key.startswith("room_prop_") for key in row):
+        return  # v53 and earlier
+    values = {}
+    for kind in PROP_DECISIONS:
+        key = "room_prop_" + kind
+        if key not in row or key + "_seen" not in row:
+            raise ValueError(f"incomplete prop decisions at row {line}")
+        total, seen = int(row[key]), int(row[key + "_seen"])
+        if not 0 <= seen <= total:
+            raise ValueError(f"invalid {kind} evidence at row {line}")
+        values[kind] = total, seen
+        counts[key] += total
+        counts[key + "_seen"] += seen
+    reported = sum(int(row[f"room_{group}_{field}"]) for group in ("local", "neighbor")
+                   for field in ("matched", "rejected_seen"))
+    rejected = sum(int(row[f"room_{group}_rejected_seen"]) for group in ("local", "neighbor"))
+    outside_seen = values["outside"][1] + values["portal_only"][1]
+    fallback = props if row["room_truncated"] == "1" else int(row["room_uncertain"])
+    if (sum(n for n, _ in values.values()) != props or sum(n for _, n in values.values()) != reported
+            or values["fallback"][0] != fallback or not outside_seen <= rejected <= outside_seen + values["fallback"][1]):
+        raise ValueError(f"unbalanced prop decisions at row {line}")
+
+
 def summarize_rooms(row, counts, line):
     if not any(key.startswith("room_") for key in row):
         return
@@ -37,6 +64,7 @@ def summarize_rooms(row, counts, line):
             counts[prefix + key] += value
     if not 0 <= int(row["room_uncertain"]) <= props or int(row["room_cell_mismatch"]) < 0:
         raise ValueError(f"inconsistent room diagnostics at row {line}")
+    summarize_decisions(row, counts, line, props)
     for key in ("room_truncated", "room_uncertain", "room_cell_mismatch"):
         counts[key] += int(row[key])
 

@@ -23,6 +23,18 @@ namespace VisibilityProbe
 			!outsidePlane(n*c.y - b*z, n, b, radius) && !outsidePlane(t*z - n*c.y, n, t, radius);
 	}
 
+	// Record a prediction before dPVS reports any objects. This never gates drawing.
+	enum class PropDecision { Keep, Fallback, PortalOnly, Outside, Count };
+
+	constexpr PropDecision decideProp(bool truncated, bool unreliable, bool reached, bool inView)
+	{
+		if (truncated || unreliable)
+			return PropDecision::Fallback;
+		if (reached)
+			return PropDecision::Keep;
+		return inView ? PropDecision::PortalOnly : PropDecision::Outside;
+	}
+
 	struct RoomCounts
 	{
 		unsigned owners = 0, candidates = 0, matched = 0, rejectedSeen = 0;

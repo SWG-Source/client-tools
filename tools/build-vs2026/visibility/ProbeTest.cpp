@@ -118,6 +118,12 @@ namespace
 	static_assert(singleLayer(false, true, Coverage::Geometry), "geometry only");
 	static_assert(singleLayer(false, false, Coverage::Clear), "empty buffer");
 
+	static_assert(decideProp(false, false, true, false) == PropDecision::Keep, "portal wins");
+	static_assert(decideProp(false, true, false, false) == PropDecision::Fallback, "unknown bounds");
+	static_assert(decideProp(true, false, false, false) == PropDecision::Fallback, "incomplete scan");
+	static_assert(decideProp(false, false, false, true) == PropDecision::PortalOnly, "visible through another route");
+	static_assert(decideProp(false, false, false, false) == PropDecision::Outside, "two independent rejections");
+
 	constexpr bool testRoomReports()
 	{
 		RoomCounts counts;
@@ -234,12 +240,14 @@ int main(int argc, char **)
 		return 3;
 	if (!beginRooms(f) || roomKey(f, 1) != cells+1 || roomKey(f, 2) || hasRoom(f, cells+2))
 		return 12;
-	int roomOwners[3] = {};
+	int roomOwners[5] = {};
 	roomOwner(f, cells, cells, {0,0,8}, .2f, 100, false);
 	roomOwner(f, cells, cells, {0,0,8}, .2f, 100, false);
 	roomOwner(f, cells+1, roomOwners, {}, 0, 100, true);
 	roomOwner(f, cells+1, roomOwners+1, {-4,0,8}, .2f, 100, false);
 	roomOwner(f, cells+1, roomOwners+2, {4,0,8}, .2f, 100, false);
+	roomOwner(f, cells, roomOwners+3, {20,0,8}, .2f, 100, false);
+	roomOwner(f, cells, roomOwners+4, {}, 0, 100, false);
 	finishRooms(f, false);
 	for (int &cell : cells)
 		reportCell(f, &cell);
