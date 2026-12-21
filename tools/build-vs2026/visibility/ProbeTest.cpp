@@ -138,6 +138,23 @@ namespace
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, true, true), "one per sample");
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, false, false), "cooldown");
 
+	constexpr bool testMatchedRoomVisit()
+	{
+		RoomVisit v;
+		v.enter();
+		unsigned s = v.beginSample();
+		if (!v.accept(s, 1, 10) || !v.accept(s, 2, 20) || !v.accept(s, 3, 30) ||
+			v.accept(s, 4, 40) || v.select(s, false) || v.mask != 7)
+			return false;
+		s = v.beginSample();
+		if (v.accept(s, 1, 20) || v.accept(s, 4, 10) || !v.accept(s, 3, 30) ||
+			v.accept(s, 3, 30) || !v.accept(s, 1, 10) || v.mask != 5 || !v.select(s, false))
+			return false;
+		s = v.beginSample();
+		return !v.accept(s, 2, 20) && v.accept(s, 3, 30) && v.mask == 4;
+	}
+	static_assert(testMatchedRoomVisit(), "live meshes must survive every preceding sample");
+
 	constexpr bool testRoomVisit()
 	{
 		RoomVisit visit;

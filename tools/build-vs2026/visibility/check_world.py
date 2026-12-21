@@ -156,7 +156,7 @@ def summarize_prequery(row, counts, line):
 
 def summarize(rows):
     counts = Counter()
-    previous_visit = previous_step = 0
+    previous_visit = previous_step = previous_mask = 0
     previous_multi = False
     for line, row in enumerate(rows, 2):
         if None in row or None in row.values():
@@ -168,6 +168,11 @@ def summarize(rows):
         if (("room_pre_visit" in row) != ("room_pre_step" in row)
                 or visit < 0 or step not in (0, 1, 2, 3) or (not visit and step)):
             raise ValueError(f"invalid room visit at row {line}")
+        mask = int(row.get("room_pre_mask", 0))
+        unmatched = int(row.get("room_pre_unmatched", 0))
+        if (("room_pre_mask" in row) != ("room_pre_unmatched" in row)
+                or not 0 <= mask <= 7 or unmatched < 0 or (not visit and (mask or unmatched))):
+            raise ValueError(f"invalid room mask at row {line}")
         if visit:
             control = int(row.get("room_pre_control", 0))
             live = int(row.get("room_pre_excluded", 0))
@@ -175,11 +180,18 @@ def summarize(rows):
                     or (step > 1) != bool(live)
                     or (live and (previous_visit != visit or previous_step != step - 1))):
                 raise ValueError(f"invalid room sequence at row {line}")
+            if "room_pre_mask" in row:
+                if (mask.bit_count() != control + live or (live and mask & ~previous_mask)
+                        or (control and (mask != (1 << control) - 1 or unmatched))
+                        or control + live + unmatched > int(row["room_pre_candidates"])):
+                    raise ValueError(f"unmatched room selection at row {line}")
+                counts["room_pre_unmatched"] += unmatched
+                counts["room_pre_matched_twice"] += live if step == 3 else 0
             counts["room_pre_indoor_visits"] += int(visit != previous_visit and row["interior"] == "1")
             counts["room_pre_live_pairs"] += int(step == 3)
             counts["room_pre_multi_pairs"] += int(step == 3 and previous_multi and live > 1)
             previous_multi = live > 1
-        previous_visit, previous_step = visit, step
+        previous_visit, previous_step, previous_mask = visit, step, mask
         if row["valid"] != "1" or row["world_valid"] != "1":
             counts["excluded_samples"] += 1
             continue

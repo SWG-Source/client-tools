@@ -33,7 +33,7 @@ namespace VisibilityProbe
 	constexpr unsigned roomBatchLimit = 3;
 	enum class RoomAction { Ignore, Control, Exclude };
 	void const *roomCandidate(Frame const *, unsigned index);
-	RoomAction roomQueryAction(Frame *, void const *owner, Point center, float radius);
+	RoomAction roomQueryAction(Frame *, void const *owner, void const *child, Point center, float radius);
 	void roomQueryRestored(Frame *, bool restored);
 	void const *nextCell(Frame *);
 	void portal(Frame *, void const *target, Point const *points, unsigned count, bool closed);

@@ -627,7 +627,7 @@ namespace VisibilityProbe
 				continue;
 			Sphere const &sphere = mesh->getSphere();
 			Vector const center = camera.rotateTranslate_p2l(owner->rotateTranslate_o2w(sphere.getCenter()));
-			auto const action = roomQueryAction(frame, owner, {center.x, center.y, center.z}, sphere.getRadius());
+			auto const action = roomQueryAction(frame, owner, child, {center.x, center.y, center.z}, sphere.getRadius());
 			if (action == RoomAction::Ignore)
 				continue;
 			live = action == RoomAction::Exclude;

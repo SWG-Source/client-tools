@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v61.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v62.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v61.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v62.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -667,7 +667,7 @@ the eligible subset predicted outside before traversal. Neither counter
 authorizes a skip. Compare them with room_local_outside_reported to see
 whether any predicted rejection even reached the callback.
 
-## Before-query indoor trial (v61)
+## Before-query indoor trial (v62)
 
 In a separate comparison client, add visibility-room-prequery.enabled
 beside visibility-compare.enabled and visibility-room.enabled. Remove the
@@ -695,7 +695,7 @@ room_pre_multi_control and room_pre_multi_live. Each
 exclusion requires a restoration. Investigate any room_pre_control_seen
 or room_pre_excluded_seen. Only controls provide unmodified visibility
 evidence. An excluded object's missing callback cannot validate the
-prediction. Controls and exclusions may sample different objects.
+prediction. Without the visit marker, controls and exclusions may sample different objects.
 
 With the batch marker active, visibility-room-visit.enabled opts into
 two consecutive live samples after each control, at the sampling cadence
@@ -705,4 +705,14 @@ room_pre_visit is a process-local visit number. No cell addresses are logged.
 room_pre_step is zero without a selection, one for a control and two or
 three for live samples. The checker counts complete pairs in room_pre_live_pairs
 and pairs with multiple exclusions in both samples in room_pre_multi_pairs.
-These are sampled queries, not consecutive rendered frames.
+The samples can span multiple rendered frames.
+
+Starting in v62, visit trials assign each control owner and mesh handle
+a slot. Live selections must still pass all current checks and match a
+slot from the preceding sample. An unmatched mesh stays enabled. If no
+slot survives, the next eligible sample starts a new control. The numeric
+tokens are compared only within a sequence and cannot detect reuse of
+both addresses. room_pre_mask records the selected slots as bits 0 to 2.
+room_pre_unmatched counts otherwise eligible candidates left enabled
+because they did not match. The checker sums third-step selections in
+room_pre_matched_twice, counting occurrences across completed sequences.

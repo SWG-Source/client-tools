@@ -177,6 +177,23 @@ class WorldCaptureTest(unittest.TestCase):
         self.assertEqual(counts["room_pre_excluded_seen"], 1)
         self.assertEqual(counts["room_pre_restored"], 1)
 
+    def test_prequery_matched_owners(self):
+        control = dict(self.prequery_row(), room_pre_limit="3", room_pre_halted="0",
+                       room_pre_visit="1", room_pre_step="1", room_pre_seen="0",
+                       room_pre_mask="1", room_pre_unmatched="0")
+        live = dict(control, room_pre_control="0", room_pre_excluded="1",
+                    room_pre_restored="1", room_pre_step="2")
+        second = dict(live, room_pre_step="3")
+        miss = dict(control, room_pre_control="0", room_pre_mask="0",
+                    room_pre_step="0", room_pre_unmatched="1")
+        counts = summarize([control, live, second, control, miss])
+        self.assertEqual(counts["room_pre_matched_twice"], 1)
+        self.assertEqual(counts["room_pre_unmatched"], 1)
+        for field, value in (("room_pre_mask", "2"), ("room_pre_mask", "3"),
+                             ("room_pre_mask", "0"), ("room_pre_unmatched", "1")):
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, "unmatched"):
+                summarize([control, live, dict(second, **{field: value})])
+
     def test_prequery_visit_sequence(self):
         control = dict(self.prequery_row(), room_pre_limit="3", room_pre_halted="0",
                        room_pre_visit="1", room_pre_step="1", room_pre_seen="0")

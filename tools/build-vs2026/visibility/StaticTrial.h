@@ -38,6 +38,29 @@ namespace VisibilityProbe
 	struct RoomVisit
 	{
 		unsigned id = 0, next = 1;
+		unsigned previous = 0, mask = 0;
+		struct Identity { unsigned long long owner, child; };
+		Identity slots[roomBatchLimit] = {};
+
+		// Bits retain their control positions even if traversal order changes.
+		constexpr bool accept(unsigned step, unsigned long long owner, unsigned long long child)
+		{
+			if (!owner || !child)
+				return false;
+			for (unsigned i = 0; i < roomBatchLimit; ++i)
+			{
+				unsigned const bit = 1u << i;
+				if (mask & bit)
+					continue;
+				if (step == 1)
+					slots[i] = Identity{owner, child};
+				else if (!(previous & bit) || slots[i].owner != owner || slots[i].child != child)
+					continue;
+				mask |= bit;
+				return true;
+			}
+			return false;
+		}
 
 		constexpr void enter()
 		{
@@ -48,6 +71,8 @@ namespace VisibilityProbe
 		constexpr unsigned beginSample()
 		{
 			unsigned const step = next;
+			previous = step == 1 ? 0 : mask;
+			mask = 0;
 			next = 1; // No selection breaks the sequence.
 			return step;
 		}
