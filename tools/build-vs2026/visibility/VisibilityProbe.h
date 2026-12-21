@@ -1,7 +1,7 @@
 #pragma once
 
 // POD boundary between clientGraphics and the optional standalone comparator.
-// All inputs are borrowed only for the call. No visibility result returns to the game.
+// Identity tokens are never dereferenced. Only the static trial can veto a mesh submission.
 namespace VisibilityProbe
 {
 	bool useAuxiliaryWearables();
@@ -27,5 +27,7 @@ namespace VisibilityProbe
 	bool requestTerrain(Frame *, void const *cell);
 	void occluder(Frame *, void const *cell, Matrix const &toCamera,
 		void const *vertices, unsigned vertexCount, int const *indices, unsigned indexCount, bool terrain = false);
+	bool staticTrialEnabled();
+	bool skipStaticDraw(Frame *, void const *instance);
 	void finish(Frame *);
 }

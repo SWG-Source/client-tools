@@ -1,5 +1,6 @@
 #include "VisibilityProbe.h"
 #include "FrustumChecks.h"
+#include "StaticTrial.h"
 
 namespace
 {
@@ -25,7 +26,7 @@ int main(int argc, char **)
 	Frame *f = begin(cells, false, projection);
 	if (argc == 1)
 		return f || useAuxiliaryWearables() ? 1 : 0;
-	if (useAuxiliaryWearables() != (argc == 3))
+	if (useAuxiliaryWearables() != (argc >= 3))
 		return 5;
 	if (useAuxiliaryWearables())
 		recordAuxiliaryWearable(true, false);
@@ -48,7 +49,9 @@ int main(int argc, char **)
 	occluder(f, cells, m, wall, 4, indices, 6, true);
 	reportObject(f, cells, m, {20,0,2}, .2f, true);
 	reportObject(f, cells, m, {0,0,8}, .2f, true, true);
-	reportObject(f, cells, m, {0,0,8}, .2f);
+	reportObject(f, cells, m, {0,0,80}, .2f, false, false, "Unknown", cells+2, false, &m, &m);
+	if (skipStaticDraw(f, cells+1) || skipStaticDraw(f, cells+2) != (argc == 4) || skipStaticDraw(f, cells+2))
+		return 6;
 	// A narrow depth gap should be rescued by the margin; a deep
 	// skeletal target should be retained only by the animation rule.
 	reportObject(f, cells, m, {0,0,4.5f}, .2f, false, false, "Edge");

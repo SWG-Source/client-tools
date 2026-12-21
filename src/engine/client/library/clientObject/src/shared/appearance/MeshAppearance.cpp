@@ -8,6 +8,15 @@
 // ======================================================================
 
 #include "clientObject/FirstClientObject.h"
+#if defined(SWG_VISIBILITY_COMPARE)
+#include "VisibilityProbe.h"
+#include "sharedObject/Object.h"
+namespace VisibilityProbe
+{
+	extern Frame *current;
+	bool isStaticScenery(Object const &owner);
+}
+#endif
 #include "clientObject/MeshAppearance.h"
 
 #include "clientGraphics/Camera.h"
@@ -260,7 +269,15 @@ void MeshAppearance::render() const
 			m_shaderPrimitiveSet->addWithAlphaFadeOpacity(m_obeyOpaqueAlpha, m_opaqueAlpha, m_obeyAlphaAlpha, m_alphaAlpha);
 		else
 		{
-			m_shaderPrimitiveSet->add();
+#if defined(SWG_VISIBILITY_COMPARE)
+			// Keep shadow, reticle, visibility and lifetime callbacks intact.
+			Object const *const candidate = getOwner();
+			bool const skip = VisibilityProbe::current && candidate &&
+				candidate->getAppearance() == this && VisibilityProbe::isStaticScenery(*candidate) &&
+				VisibilityProbe::skipStaticDraw(VisibilityProbe::current, m_dpvsObject);
+			if (!skip)
+#endif
+				m_shaderPrimitiveSet->add();
 
 			//-- queue shadow
 			if (m_shaderPrimitiveSet->getNumberOfShaders())

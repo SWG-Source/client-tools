@@ -4,7 +4,7 @@
 
 Keep the current client as the control. Test a project-owned cell and portal
 traversal layer with an optional CPU occlusion backend. The default client build omits
-the experiment. The optional comparison build leaves dPVS in charge of drawing.
+the experiment. dPVS supplies visibility callbacks. Only the separate static trial can skip a mesh draw.
 
 Hybrid Graphics' dPVS was [acquired by Umbra in 2006](https://www.mmorpg.com/news/dpvs-middleware-acquired-by-umbra-2000061001).
 [Amazon reportedly acquired Umbra in 2021](https://nordic9.com/news/umbra-was-acquired-by-amazon-news0788254989/).
@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v11.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v12.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -99,7 +99,7 @@ Keep architecture changes separate.
 
 ## Depth disagreements by appearance class
 
-The v11 CSV retains the v6 by_class field. Each pipe-separated entry has the form
+The v12 CSV retains the v6 by_class field. Each pipe-separated entry has the form
 `Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining:transforms:different:different_miss:rays:blocked:adjusted_different:scale_resolved:corners_blocked:all_blocked`. Class names come from C++
 RTTI. No player names, asset paths or pointer values are logged. These are
 report counts, so one object can appear in multiple samples.
@@ -134,7 +134,7 @@ non-character models and applies only to the depth comparison.
 
 For every valid row, depth_misses equals margin_kept plus skeletal_kept plus
 conservative_misses. The per-class remaining counts sum to conservative_misses.
-The game continues to draw using dPVS.
+dPVS still supplies all visibility reports.
 
 ## Transform and terrain checks
 
@@ -168,7 +168,7 @@ coverage. Different triangles can block different rays.
 
 ## Skeletal pose diagnostics
 
-The v11 pose fields cover bounded skeletal reports in the camera cell where
+The v12 pose fields cover bounded skeletal reports in the camera cell where
 the dPVS camera transform differs from the engine pose at notification scale.
 Position, normalized axis direction (rotation), and axis length (scale) are
 overlapping counts. Invalid includes nonfinite or degenerate axes. Small
@@ -246,11 +246,11 @@ Zero mismatches alone cannot verify appearance or lifecycle correctness.
 
 ## Camera-frustum comparison
 
-The v11 probe preserves the original portal_or_frustum_misses count. It
+The v12 probe preserves the original portal_or_frustum_misses count. It
 rechecks only camera-cell rejections against the screen expanded by two
 viewport pixels per side. This tolerance is experimental. The normalized
 expansion is 4 / viewport_w horizontally and 4 / viewport_h vertically.
-The probe does not widen doorways, change the depth buffer or alter drawing.
+The screen margin does not widen doorways, change the depth buffer or alter drawing.
 
 For valid rows the raw count equals the sum of these four columns.
 
@@ -271,3 +271,34 @@ Use the existing test markers and pan past NPCs and building corners at the
 edges of the view. Cross a doorway, turn back and ride past the same group.
 Check the log even when nothing disappeared. The real renderer still uses
 dPVS. A run with no raw misses cannot validate the margin in gameplay.
+
+## Limited static scenery trial
+
+On the comparison build only, place an empty `visibility-static.enabled`
+file beside the executable along with `visibility-compare.enabled`. Restart
+to apply changes. Remove the static marker and restart to keep comparisons
+without skipping draws. The wearable marker is independent.
+
+At most once per second, on an outdoor sample, this can omit one primary
+MeshAppearance shader primitive set submission. It preserves the dPVS
+callback, shadow and reticle code, and rendered bookkeeping. Eligibility
+requires a StaticObject in the static template directory. Exclusions include
+doors, gates and portals by template name, attachments, controllers, dynamics,
+child objects, fade passes, mismatched matrices, write models, visibility
+parents, and bounds closer than 64 world units or crossing the screen margin.
+
+The depth buffer must contain only terrain submitted earlier in this query.
+The expanded rectangle must be occluded and all five independent rays must
+hit terrain before the biased nearest depth. No result survives to the next
+frame. Five rays are a diagnostic cross-check and cannot prove full coverage.
+
+* static_enabled records the switch. static_candidates counts qualifying
+  mesh submissions before depth availability and screen/distance checks.
+* static_tested counts rectangle queries. static_rechecks counts rejected
+  rectangles tested with rays (up to two). static_skipped counts actual
+  omitted submissions (zero or one). A clean run with zero skips does not
+  validate the draw change.
+* Ride toward distant rocks or other scenery over rolling hills. Pan along
+  ridgelines, stop and reverse. Watch for intermittent missing objects or
+  flashes. Compare against the same route with the static marker removed.
+  Do not use this low-frequency experiment for frame rate comparisons.

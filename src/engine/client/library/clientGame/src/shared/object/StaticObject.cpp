@@ -6,6 +6,9 @@
 //========================================================================
 
 #include "clientGame/FirstClientGame.h"
+#if defined(SWG_VISIBILITY_COMPARE)
+#include <cstring>
+#endif
 #include "clientGame/StaticObject.h"
 
 #include "clientGame/ClientCollisionProperty.h"
@@ -69,3 +72,19 @@ void StaticObject::endBaselines ()
 }
 
 // ======================================================================
+
+#if defined(SWG_VISIBILITY_COMPARE)
+namespace VisibilityProbe
+{
+	bool isStaticScenery(Object const &owner)
+	{
+		ClientObject const *client = owner.asClientObject();
+		if (!client || !client->asStaticObject() || owner.getAttachedTo() || owner.getPortalProperty()
+			|| owner.getDynamics() || owner.getController() || owner.getNumberOfChildObjects())
+			return false;
+		char const *name = owner.getObjectTemplateName();
+		return name && strncmp(name, "object/static/", 14) == 0
+			&& !strstr(name, "door") && !strstr(name, "gate") && !strstr(name, "portal");
+	}
+}
+#endif
