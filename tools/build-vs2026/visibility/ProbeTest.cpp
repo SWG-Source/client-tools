@@ -124,6 +124,20 @@ namespace
 	static_assert(decideProp(false, false, false, true) == PropDecision::PortalOnly, "visible through another route");
 	static_assert(decideProp(false, false, false, false) == PropDecision::Outside, "two independent rejections");
 
+	constexpr Visibility::Rect rightBox = {1.1f,0,1.2f,.1f};
+	static_assert(sameOutsideEdge(rightBox, rightBox, 1024, 512), "offscreen right");
+	static_assert(!sameOutsideEdge(rightBox, {-2,0,-1.5f,.1f}, 1024, 512), "opposite edges");
+	static_assert(!sameOutsideEdge(rightBox, {1.015625f,0,2,.1f}, 1024, 512), "eight pixel boundary");
+	static_assert(!sameOutsideEdge(rightBox, rightBox, 0, 512), "invalid viewport");
+	static_assert(roomTrialAllows(true, PropDecision::Outside, true, true, false, true), "eligible");
+	static_assert(!roomTrialAllows(false, PropDecision::Outside, true, true, false, true), "marker required");
+	static_assert(!roomTrialAllows(true, PropDecision::PortalOnly, true, true, false, true), "portal only");
+	static_assert(!roomTrialAllows(true, PropDecision::Fallback, true, true, false, true), "fallback");
+	static_assert(!roomTrialAllows(true, PropDecision::Outside, false, true, false, true), "unsafe context");
+	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, false, false, true), "edge mismatch");
+	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, true, true), "one per sample");
+	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, false, false), "cooldown");
+
 	constexpr bool testRoomReports()
 	{
 		RoomCounts counts;
@@ -209,6 +223,31 @@ int main(int argc, char **)
 	using namespace VisibilityProbe;
 	int cells[3] = {};
 	Projection const projection = {-1,-1,1,1,1,1024,512};
+	if (argc == 7)
+	{
+		Frame *room = begin(cells, true, projection);
+		if (!room || nextCell(room) != cells || nextCell(room) || !beginRooms(room))
+			return 13;
+		beginWorldScan(room, 0, 0);
+		int props[4] = {};
+		for (int &prop : props)
+			roomOwner(room, cells, &prop, {20,0,8}, .2f, 100, false);
+		finishRooms(room, false);
+		reportCell(room, cells);
+		Matrix const pose = {{{1,0,0,0},{0,1,0,0},{0,0,1,0},{0,0,0,1}}};
+		for (int i = 0; i != 4; ++i)
+		{
+			auto const id = props+i;
+			reportObject(room, cells, pose, {i == 0 ? 0.f : 20.f,0,8}, .2f, false, false,
+				"Prop", id, false, &pose, &pose, nullptr, id);
+			if (skipRoomDraw(room, id, id, cells+1, true) ||
+				skipRoomDraw(room, id, id, cells, i != 1) != (i == 2) ||
+				skipRoomDraw(room, id, id, cells, true))
+				return 14;
+		}
+		finish(room);
+		return 0;
+	}
 	Frame *f = begin(cells, false, projection);
 	if (argc == 1)
 		return f || useAuxiliaryWearables() ? 1 : 0;

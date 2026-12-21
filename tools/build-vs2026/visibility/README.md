@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v54.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v55.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v54.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v55.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -612,3 +612,25 @@ The corresponding _seen values count same-cell dPVS reports. Investigate
 any room_prop_outside_seen before considering live rejection. Zero reports
 with zero outside predictions provide no evidence. A missing callback alone
 does not prove invisibility. Older captures have no decision columns.
+
+## Opt-in indoor mesh trial (v55)
+
+The comparison build requires both visibility-compare.enabled and
+visibility-room.enabled next to the executable. Remove visibility-room.enabled
+and restart to return to measurement only. The standard build has no trial.
+
+Only sampled frames can omit a shader submission. dPVS still traverses cells
+and reports appearances. Shadow, reticle and other callbacks still run.
+The trial examines the first matching non-fading mesh per local prop, keyed
+by its owner, cell and current callback instance. It requires a standalone
+mesh without child objects, visibility parents, write models, pose disagreement
+or uncertain bounds. Truncated scans and detected cell mismatches keep draws.
+Neighboring rooms and building shells stay on the original path.
+
+room_trial_checked counts local props examined. room_trial_eligible counts
+those passing the context checks. room_trial_outside requires both v54
+rejections. room_trial_confirmed additionally requires the snapshot and live
+boxes to clear the same screen edge by more than eight pixels.
+room_trial_skipped counts actual omissions, limited to one per sample and
+one per second. A zero skip count does not validate the omission path.
+The trial does not save any work on props already culled by dPVS.

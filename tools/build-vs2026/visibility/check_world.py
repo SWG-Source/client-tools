@@ -39,6 +39,27 @@ def summarize_decisions(row, counts, line, props):
         raise ValueError(f"unbalanced prop decisions at row {line}")
 
 
+def summarize_trial(row, counts, line):
+    if not any(key.startswith("room_trial_") for key in row):
+        return
+    fields = ("enabled", "checked", "eligible", "outside", "confirmed", "skipped")
+    try:
+        values = [int(row["room_trial_" + key]) for key in fields]
+        seen = int(row["room_prop_outside_seen"])
+    except KeyError as exc:
+        raise ValueError(f"incomplete room trial at row {line}") from exc
+    enabled, checked, eligible, outside, confirmed, skipped = values
+    local_rejected = int(row["room_local_rejected_seen"])
+    reports = int(row["room_local_matched"]) + local_rejected
+    if (enabled not in (0, 1) or not 0 <= skipped <= confirmed <= outside <= eligible <= checked <= reports
+            or outside > min(local_rejected, seen) or skipped > enabled
+            or (checked and row["interior"] != "1") or (eligible and row["room_truncated"] != "0")):
+        raise ValueError(f"inconsistent room trial at row {line}")
+    counts["room_trial_enabled_samples"] += enabled
+    for key, value in zip(fields[1:], values[1:]):
+        counts["room_trial_" + key] += value
+
+
 def summarize_rooms(row, counts, line):
     if not any(key.startswith("room_") for key in row):
         return
@@ -65,6 +86,7 @@ def summarize_rooms(row, counts, line):
     if not 0 <= int(row["room_uncertain"]) <= props or int(row["room_cell_mismatch"]) < 0:
         raise ValueError(f"inconsistent room diagnostics at row {line}")
     summarize_decisions(row, counts, line, props)
+    summarize_trial(row, counts, line)
     for key in ("room_truncated", "room_uncertain", "room_cell_mismatch"):
         counts[key] += int(row[key])
 

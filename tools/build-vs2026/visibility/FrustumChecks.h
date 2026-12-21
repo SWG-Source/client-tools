@@ -35,6 +35,23 @@ namespace VisibilityProbe
 		return inView ? PropDecision::PortalOnly : PropDecision::Outside;
 	}
 
+	// Both boxes must clear the same side of the screen by more than eight
+	// pixels. A near/far sentinel alone is never evidence for a side rejection.
+	constexpr bool sameOutsideEdge(Visibility::Rect a, Visibility::Rect b, int width, int height)
+	{
+		if (width <= 0 || height <= 0)
+			return false;
+		float const x = 1.f + 16.f / width, y = 1.f + 16.f / height;
+		return (a.left > x && b.left > x) || (a.right < -x && b.right < -x) ||
+			(a.bottom > y && b.bottom > y) || (a.top < -y && b.top < -y);
+	}
+
+	constexpr bool roomTrialAllows(bool enabled, PropDecision decision, bool eligible, bool commonEdge,
+		bool previousSkip, bool cooldownReady)
+	{
+		return enabled && decision == PropDecision::Outside && eligible && commonEdge && !previousSkip && cooldownReady;
+	}
+
 	struct RoomCounts
 	{
 		unsigned owners = 0, candidates = 0, matched = 0, rejectedSeen = 0;

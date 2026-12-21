@@ -95,6 +95,29 @@ class WorldCaptureTest(unittest.TestCase):
         row.update(room_prop_fallback="8", room_prop_fallback_seen="6")
         self.assertEqual(summarize([row])["room_prop_fallback_seen"], 6)
 
+    def trial_row(self):
+        return dict(self.decision_row(), room_trial_enabled="1", room_trial_checked="3",
+                    room_trial_eligible="2", room_trial_outside="1", room_trial_confirmed="1",
+                    room_trial_skipped="1")
+
+    def test_trial_keeps_diagnostics_separate(self):
+        row = self.trial_row()
+        counts = summarize([row, dict(row, room_trial_enabled="0", room_trial_skipped="0"), self.decision_row()])
+        self.assertEqual(counts["room_trial_enabled_samples"], 1)
+        self.assertEqual(counts["room_trial_confirmed"], 2)
+        self.assertEqual(counts["room_trial_skipped"], 1)
+
+    def test_trial_rejects_invalid_skips(self):
+        row = self.trial_row()
+        for key, value in (("interior", "0"), ("room_trial_enabled", "0"), ("room_trial_checked", "4"),
+                           ("room_trial_confirmed", "0"), ("room_trial_skipped", "2"),
+                           ("room_trial_eligible", "0"), ("room_trial_outside", "2")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                summarize([dict(row, **{key: value})])
+        del row["room_trial_confirmed"]
+        with self.assertRaises(ValueError):
+            summarize([row])
+
     def test_unavailable_room_scan(self):
         counts = summarize([dict(self.room_row(), room_valid="0")])
         self.assertEqual(counts["room_unavailable"], 1)

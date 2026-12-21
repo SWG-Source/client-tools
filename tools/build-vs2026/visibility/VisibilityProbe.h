@@ -1,7 +1,7 @@
 #pragma once
 
 // POD boundary between clientGraphics and the optional standalone comparator.
-// Identity tokens are never dereferenced. Only the static trial can veto a mesh submission.
+// Identity tokens are never dereferenced. Only the opt-in static and room trials can veto a mesh submission.
 namespace VisibilityProbe
 {
 	bool useAuxiliaryWearables();
@@ -57,6 +57,7 @@ namespace VisibilityProbe
 		bool owned, bool sameCell, bool safeRoot);
 	MeshKind rejectParent(Frame *, ParentReason reason, bool currentChild);
 	MeshKind checkStaticHistory(Frame *, void const *instance, void const *owner, Matrix const &pose, bool cached);
+	bool skipRoomDraw(Frame *, void const *instance, void const *owner, void const *cell, bool standalone);
 	bool skipStaticDraw(Frame *, void const *instance, MeshKind kind = MeshKind::Direct);
 	void finish(Frame *);
 }
