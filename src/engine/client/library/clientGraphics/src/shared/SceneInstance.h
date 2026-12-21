@@ -1,6 +1,7 @@
 #pragma once
 
 class Appearance;
+class AxialBox;
 namespace DPVS { class Object; }
 
 namespace SceneVisibility
@@ -21,6 +22,8 @@ namespace SceneVisibility
 		void create(Appearance &owner);
 		void create(Appearance &owner, Model const &initial);
 		void reset();
+		void setTestBox(AxialBox const &box) const;
+		void createOrUpdateBox(Appearance &owner, AxialBox const &box);
 		void setTestModel(Model const &model) const;
 		void setWriteModel(Model const &model) const;
 		void clearWriteModel() const;

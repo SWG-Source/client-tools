@@ -13,6 +13,7 @@
 
 #include "sharedCollision/BoxExtent.h"
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/Timer.h"
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 #include <vector>
 
@@ -37,11 +38,6 @@ class TransformAnimationController;
 class TransformAnimationResolver;
 class TransformModifier;
 class Vector;
-
-namespace DPVS
-{
-	class SphereModel;
-}
 
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/MemoryBlockManagerMacros.h"
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/Watcher.h"
@@ -374,7 +370,7 @@ private:
 
 	void                              handleFade(float elapsedTime);
 
-	void                              updateDpvsTestObjectWithExtents() const;
+	void                              updateVisibilityBounds() const;
 
 	void                              updateTargetPosition();
 
@@ -449,7 +445,7 @@ private:
 	float                                    &m_scale;
 	int                                      &m_yawDirection;
 
-	DPVS::Object mutable                     *m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 	AttachedTransformModifierVector          *m_attachedTransformModifiers;
 

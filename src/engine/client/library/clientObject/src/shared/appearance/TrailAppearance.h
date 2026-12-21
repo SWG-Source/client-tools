@@ -13,6 +13,7 @@
 //===================================================================
 
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/MemoryBlockManagerMacros.h"
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 
 class MemoryBlockManager;
@@ -49,7 +50,7 @@ private:
 private:
 
 	DPVS::Object* getDpvsObject () const;
-	void          updateDpvsTestModel ();
+	void          updateVisibilityBounds ();
 
 private:
 
@@ -60,7 +61,7 @@ private:
 private:
 
 	LocalShaderPrimitive* m_localShaderPrimitive;
-	DPVS::Object*         m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 };
 
 //===================================================================

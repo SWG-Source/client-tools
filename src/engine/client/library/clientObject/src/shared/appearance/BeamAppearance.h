@@ -15,6 +15,7 @@
 class MemoryBlockManager;
 class Shader;
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 #include "sharedMath/VectorArgb.h"
 
@@ -59,7 +60,7 @@ private:
 
 private:
 
-	void updateDpvsTestModel();
+	void updateVisibilityBounds();
 
 private:
 
@@ -72,7 +73,7 @@ private:
 private:
 
 	LocalShaderPrimitive *m_localShaderPrimitive;
-	DPVS::Object         *m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 private:
 

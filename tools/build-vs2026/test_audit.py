@@ -117,6 +117,26 @@ class VisibilityProjectTest(unittest.TestCase):
                 self.assertEqual(destructor.index("m_visibility.reset()") < destructor.index(cleanup),
                                  release_first)
 
+    def test_dynamic_bounds_use_client_instances(self):
+        library = Path(__file__).resolve().parents[2] / "src/engine/client/library"
+        for name in ("SkeletalAppearance2", "BeamAppearance", "RibbonAppearance",
+                     "TrailAppearance", "RibbonTrailAppearance"):
+            with self.subTest(name=name):
+                skeletal = name == "SkeletalAppearance2"
+                folder = library / ("clientSkeletalAnimation" if skeletal else "clientObject")
+                source = (folder / "src/shared/appearance" / (name + ".cpp")).read_text(encoding="latin1")
+                for token in ("m_dpvsObject", "dpvsModel.hpp", "dpvsObject.hpp", "->setTestModel("):
+                    self.assertNotIn(token, source)
+                self.assertIn("return m_visibility.borrow();", source)
+                self.assertIn("m_visibility.reset();", source)
+                if skeletal:
+                    self.assertLess(source.index("fixBoxExtentMinMax(m_extent);"),
+                                    source.index("m_visibility.setTestBox(m_extent.getBox());"))
+                    # Initial bounds, pending load, skeleton alone and attached objects.
+                    self.assertEqual(source.count("updateVisibilityBounds();"), 4)
+                else:
+                    self.assertIn("m_visibility.createOrUpdateBox(*this, box);", source)
+
     def test_detail_write_model_stays_separate_from_test_bounds(self):
         folder = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientObject/src/shared/appearance"
         template = (folder / "DetailAppearanceTemplate.cpp").read_text(encoding="latin1")

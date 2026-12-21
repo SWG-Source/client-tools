@@ -13,7 +13,6 @@
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -29,8 +28,6 @@
 #include "sharedFoundation/MemoryBlockManager.h"
 #include "sharedObject/Object.h"
 
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 
 #include <vector>
 
@@ -248,7 +245,7 @@ void RibbonAppearance::LocalShaderPrimitive::setPointList (const PointList& poin
 		for (i = 0; i < m_pointList.size (); ++i)
 			radius = std::max (center.magnitudeBetweenSquared (m_pointList [i]), radius);
 
-		radius = sqrt (radius);
+		radius = static_cast<float>(sqrt(radius));
 
 		m_sphere.setCenter (center);
 		m_sphere.setRadius (radius);
@@ -294,10 +291,10 @@ void RibbonAppearance::remove ()
 RibbonAppearance::RibbonAppearance (const RibbonAppearance::PointList& pointList, const float width, const VectorArgb& color, bool const closed) :
 	Appearance (0),
 	m_localShaderPrimitive (NULL),
-	m_dpvsObject (NULL)
+	m_visibility()
 {
 	m_localShaderPrimitive = new LocalShaderPrimitive (*this, pointList, width, color, closed);
-	updateDpvsTestModel ();
+	updateVisibilityBounds ();
 }
 
 // ----------------------------------------------------------------------
@@ -306,8 +303,8 @@ RibbonAppearance::~RibbonAppearance ()
 {
 	delete m_localShaderPrimitive;
 
-	NOT_NULL (m_dpvsObject);
-	IGNORE_RETURN (m_dpvsObject->release ());
+	DEBUG_FATAL(m_visibility.empty(), ("missing visibility instance"));
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -341,7 +338,7 @@ void RibbonAppearance::setPointList (const PointList& pointList)
 {
 	NOT_NULL (m_localShaderPrimitive);
 	m_localShaderPrimitive->setPointList (pointList);
-	updateDpvsTestModel ();
+	updateVisibilityBounds ();
 }
 
 // ======================================================================
@@ -350,12 +347,12 @@ void RibbonAppearance::setPointList (const PointList& pointList)
 
 DPVS::Object* RibbonAppearance::getDpvsObject () const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------
 
-void RibbonAppearance::updateDpvsTestModel ()
+void RibbonAppearance::updateVisibilityBounds ()
 {
 	NOT_NULL (m_localShaderPrimitive);
 	const Sphere& sphere = m_localShaderPrimitive->getSphere ();
@@ -367,14 +364,7 @@ void RibbonAppearance::updateDpvsTestModel ()
 	box.setMin (center - corner);
 	box.setMax (center + corner);
 
-	if (m_dpvsObject)
-	{
-		DPVS::OBBModel *const model = RenderWorld::fetchBoxModel (box);
-		m_dpvsObject->setTestModel (model);
-		IGNORE_RETURN (model->release ());
-	}
-	else
-		m_dpvsObject = RenderWorld::createObject (this, box);
+	m_visibility.createOrUpdateBox(*this, box);
 }
 
 // ======================================================================

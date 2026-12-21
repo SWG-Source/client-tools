@@ -13,7 +13,6 @@
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -29,8 +28,6 @@
 #include "sharedUtility/DataTable.h"
 #include "sharedUtility/DataTableManager.h"
 
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 
 #include <vector>
 #include <string>
@@ -124,7 +121,7 @@ BeamAppearance::LocalShaderPrimitive::LocalShaderPrimitive(const BeamAppearance 
 	m_color(newColor)
 {
 	m_sphere.setCenter(0.0f, 0.0f, m_length * 0.5f);
-	m_sphere.setRadius(sqrt(sqr(m_length * 0.5f) + sqr(m_width)));
+	m_sphere.setRadius(static_cast<real>(sqrt(sqr(m_length * 0.5f) + sqr(m_width))));
 
 
 	m_shader = m_baseShader;
@@ -372,11 +369,11 @@ void BeamAppearance::operator delete (void *pointer)
 BeamAppearance::BeamAppearance(float newLength, float newWidth, Shader *newShader, const VectorArgb &newColor)
 : Appearance(0),
 	m_localShaderPrimitive(NULL),
-	m_dpvsObject(NULL)
+	m_visibility()
 {
 	m_localShaderPrimitive = new LocalShaderPrimitive(*this, newLength, newWidth, newShader, newColor);
-	updateDpvsTestModel();
-	NOT_NULL(m_dpvsObject);
+	updateVisibilityBounds();
+	DEBUG_FATAL(m_visibility.empty(), ("missing visibility instance"));
 }
 
 // ----------------------------------------------------------------------
@@ -384,7 +381,7 @@ BeamAppearance::BeamAppearance(float newLength, float newWidth, Shader *newShade
 BeamAppearance::~BeamAppearance()
 {
 	delete m_localShaderPrimitive;
-	IGNORE_RETURN(m_dpvsObject->release());
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -399,7 +396,7 @@ const Sphere &BeamAppearance::getSphere() const
 void BeamAppearance::setLength(float newLength)
 {
 	m_localShaderPrimitive->setLength(newLength);
-	updateDpvsTestModel();
+	updateVisibilityBounds();
 }
 
 // ----------------------------------------------------------------------
@@ -411,7 +408,7 @@ void BeamAppearance::setWidth(float newWidth)
 
 // ----------------------------------------------------------------------
 
-void BeamAppearance::updateDpvsTestModel()
+void BeamAppearance::updateVisibilityBounds()
 {
 	const float width = m_localShaderPrimitive->getWidth();
 	const float length = m_localShaderPrimitive->getLength();
@@ -420,21 +417,14 @@ void BeamAppearance::updateDpvsTestModel()
 	box.setMin(Vector(-width, -width, 0.0f));
 	box.setMax(Vector( width,  width, length));
 
-	if (m_dpvsObject)
-	{
-		DPVS::OBBModel *const model = RenderWorld::fetchBoxModel(box);
-		m_dpvsObject->setTestModel(model);
-		IGNORE_RETURN(model->release());
-	}
-	else
-		m_dpvsObject = RenderWorld::createObject(this, box);
+	m_visibility.createOrUpdateBox(*this, box);
 }
 
 // ----------------------------------------------------------------------
 
 DPVS::Object * BeamAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------

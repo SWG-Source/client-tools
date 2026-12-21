@@ -13,7 +13,6 @@
 #include "clientGraphics/DebugPrimitive.h"
 #include "clientGraphics/Graphics.h"
 #include "clientGraphics/LodDistanceTable.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
 #include "clientGraphics/ShaderTemplateList.h"
@@ -74,8 +73,6 @@
 #include <set>
 #include <string>
 
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 
 // ======================================================================
 
@@ -1041,7 +1038,7 @@ SkeletalAppearance2::SkeletalAppearance2(const SkeletalAppearanceTemplate *newAp
 	m_extent(),
 	m_scale(m_animationEnvironment->getFloat(AnimationEnvironmentNames::cms_appearanceScale)),
 	m_yawDirection(m_animationEnvironment->getInt(AnimationEnvironmentNames::cms_yawDirection)),
-	m_dpvsObject(0),
+	m_visibility(),
 	m_attachedTransformModifiers(0),
 	m_fadeState(FS_uninitialized),
 	m_fadeFraction(0.0f),
@@ -1156,14 +1153,8 @@ SkeletalAppearance2::SkeletalAppearance2(const SkeletalAppearanceTemplate *newAp
 	m_extent.setMax(Vector(5.0f, 10.0f, 5.0f));
 	m_extent.calculateCenterAndRadius();
 
-	//-- Initialize DPVS data.
-	{
-		DPVS::Model *const testModel = RenderWorld::fetchDefaultModel();
-		m_dpvsObject = RenderWorld::createObject(this, testModel);
-		IGNORE_RETURN(testModel->release());
-	}
-
-	updateDpvsTestObjectWithExtents();
+	m_visibility.create(*this);
+	updateVisibilityBounds();
 
 	//-- Cleanup mgn LOD hack reference.
 	if (meshGeneratorTemplateLodHack)
@@ -1220,8 +1211,7 @@ SkeletalAppearance2::~SkeletalAppearance2(void)
 		m_attachedTransformModifiers=0;
 	}
 
-	IGNORE_RETURN(m_dpvsObject->release());
-	m_dpvsObject = NULL;
+	m_visibility.reset();
 
 	if (m_customizationData)
 	{
@@ -1489,7 +1479,7 @@ float SkeletalAppearance2::alter(float deltaTime)
 
 DPVS::Object *SkeletalAppearance2::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 } //lint !e1763 // (Info -- Member function 'SkeletalAppearance2::getDpvsObject(void) const' marked as const indirectly modifies class) // Intentional.
 
 // ------------------------------------------------------------------
@@ -4131,7 +4121,7 @@ void SkeletalAppearance2::updateExtentWithLod(BoxExtent &extent, int lodIndex) c
 	{
 		DEBUG_REPORT_LOG(s_logReadyIssues, ("updateExtentWithLod(LOD=%d,AT=[%s]): returning bogus extent due to asynchronous loading.\n", lodIndex, getAppearanceTemplateName() ? getAppearanceTemplateName() : "<NULL appearance template name>"));
 		extent.set(-Vector::xyz111, Vector::xyz111, Vector::zero, 1.0f);
-		updateDpvsTestObjectWithExtents();
+		updateVisibilityBounds();
 #if PRODUCTION == 0
 		if (!s_disableSphereTreeUpdates)
 #endif
@@ -4148,7 +4138,7 @@ void SkeletalAppearance2::updateExtentWithLod(BoxExtent &extent, int lodIndex) c
 	{
 		// No attached appearance, simply use the Skeleton extent sphere.
 		extent.set(noAttachmentExtent.getMin(), noAttachmentExtent.getMax(), noAttachmentExtent.getCenter(), noAttachmentExtent.getRadius());
-		updateDpvsTestObjectWithExtents();
+		updateVisibilityBounds();
 #if PRODUCTION == 0
 		if (!s_disableSphereTreeUpdates)
 #endif
@@ -4211,7 +4201,7 @@ void SkeletalAppearance2::updateExtentWithLod(BoxExtent &extent, int lodIndex) c
 			(*s_destroyedAttachmentWearableCallback)(*owner);
 	}
 
-	updateDpvsTestObjectWithExtents();
+	updateVisibilityBounds();
 #if PRODUCTION == 0
 	if (!s_disableSphereTreeUpdates)
 #endif
@@ -4498,16 +4488,12 @@ void SkeletalAppearance2::handleFade(float elapsedTime)
 
 // ----------------------------------------------------------------------
 
-void SkeletalAppearance2::updateDpvsTestObjectWithExtents() const
+void SkeletalAppearance2::updateVisibilityBounds() const
 {
 	//-- Make sure min and max elements are not reversed.
 	fixBoxExtentMinMax(m_extent);
 
-	{
-		DPVS::OBBModel *const model = RenderWorld::fetchBoxModel(m_extent.getBox());
-		m_dpvsObject->setTestModel(model);
-		IGNORE_RETURN(model->release());
-	}
+	m_visibility.setTestBox(m_extent.getBox());
 }
 
 //----------------------------------------------------------------------

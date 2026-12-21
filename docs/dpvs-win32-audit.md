@@ -187,3 +187,16 @@ Explicit reset preserves cleanup order. Meshes release before their shader
 set, components before their children, and detail roots after their children.
 The destructor can safely run after reset. SharedObject, child state updates
 and comparison code still borrow dPVS handles. Traversal is unchanged.
+
+## Win32 v41 animated and effect bounds
+
+V40 recorded 632 samples including 97 room samples. No observed visible
+candidate was rejected. The log recorded 347 skeletal observations but
+no worn-item checks. Room coverage was limited to building shells.
+
+SkeletalAppearance2 keeps one instance. It starts with the default model
+and updates the box at initialization, while loading, and after computing
+bounds with or without attachments. The existing min/max correction still
+runs before the update. Beams, ribbons and both trail types create their
+instance with the first box. Later changes replace only the model so that
+the cell and visibility parent remain attached to the same instance.

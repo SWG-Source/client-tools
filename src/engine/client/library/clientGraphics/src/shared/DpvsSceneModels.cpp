@@ -122,6 +122,22 @@ void SceneVisibility::Instance::reset()
 	}
 }
 
+void SceneVisibility::Instance::setTestBox(AxialBox const &box) const
+{
+	Model model;
+	model.setBox(box);
+	setTestModel(model);
+}
+
+void SceneVisibility::Instance::createOrUpdateBox(Appearance &owner, AxialBox const &box)
+{
+	// Preserve parent links and cell membership when only the bounds change.
+	if (empty())
+		m_handle = RenderWorld::createObject(&owner, box);
+	else
+		setTestBox(box);
+}
+
 void SceneVisibility::Instance::setTestModel(Model const &model) const
 {
 	RenderWorld::setTestModel(*m_handle, model);

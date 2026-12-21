@@ -13,7 +13,6 @@
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -30,8 +29,6 @@
 #include "sharedObject/AlterResult.h"
 #include "sharedObject/Object.h"
 
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 
 // ======================================================================
 // TrailAppearance::LocalShaderPrimitive
@@ -279,10 +276,10 @@ void TrailAppearance::remove ()
 TrailAppearance::TrailAppearance (const Object* const followObject, const float width, const VectorArgb& color) : 
 	Appearance (0),
 	m_localShaderPrimitive (NULL),
-	m_dpvsObject (NULL)
+	m_visibility()
 {
 	m_localShaderPrimitive = new LocalShaderPrimitive (*this, followObject, width, color);
-	updateDpvsTestModel ();
+	updateVisibilityBounds ();
 	useRenderEffectsFlag(true);
 }
 
@@ -292,8 +289,8 @@ TrailAppearance::~TrailAppearance ()
 {
 	delete m_localShaderPrimitive;
 
-	NOT_NULL (m_dpvsObject);
-	IGNORE_RETURN (m_dpvsObject->release ());
+	DEBUG_FATAL(m_visibility.empty(), ("missing visibility instance"));
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -333,12 +330,12 @@ bool TrailAppearance::isAlive () const
 
 DPVS::Object* TrailAppearance::getDpvsObject () const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------
 
-void TrailAppearance::updateDpvsTestModel ()
+void TrailAppearance::updateVisibilityBounds ()
 {
 	NOT_NULL (m_localShaderPrimitive);
 	const float length = 128.f;
@@ -348,14 +345,7 @@ void TrailAppearance::updateDpvsTestModel ()
 	box.setMin (Vector (-width, -width, 0.0f));
 	box.setMax (Vector ( width,  width, length));
 
-	if (m_dpvsObject)
-	{
-		DPVS::OBBModel *const model = RenderWorld::fetchBoxModel (box);
-		m_dpvsObject->setTestModel (model);
-		IGNORE_RETURN (model->release ());
-	}
-	else
-		m_dpvsObject = RenderWorld::createObject (this, box);
+	m_visibility.createOrUpdateBox(*this, box);
 }
 
 // ======================================================================
