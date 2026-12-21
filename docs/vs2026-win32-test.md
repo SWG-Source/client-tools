@@ -297,6 +297,28 @@ Start `SwgClient_r.exe` directly from the test directory. The original SOE Launc
 3. Try a busy scene and a zone transition. Record how long the session lasts and any problems.
 4. Exit normally, restart, reconnect and check that the character loads.
 
+## Phase 1.5 closeout on Kuat (Win32)
+
+After the visibility changes settle, plan one uninterrupted 30 to 60 minute
+session with a new character on the candidate build. Use an available slot
+and keep existing characters intact. Record the build and session duration.
+
+1. Customize the character, watch a profession movie with sound, and enter
+   the world. Check the starting equipment, HUD, inventory and chat.
+2. Follow an early quest through NPC dialogue, combat, loot and a turn-in.
+   Use starter gear so fights last long enough to see attacks, impacts,
+   trails and damage feedback. Listen for missing or overlapping sounds.
+3. Equip and remove loot. Check the character and weapon while moving,
+   fighting and changing camera distance. Enter a furnished building and
+   look through doorways for missing props or objects visible through walls.
+4. Exit normally, restart and log into the same character. Confirm equipment,
+   inventory and quest progress persisted. Check for new crash reports.
+
+Separately, use the established character and Sith speeder for the v42
+regression route. Travel about 2 km out of Mos Eisley, then return at speed
+past the Lucky Despot. Repeat to exercise scenery unloading and reloading.
+Record the route and any crash time. The exact trigger remains unknown.
+
 ## Report results
 
 Include the Git commit, Windows version, MSVC and Windows SDK versions, whether VS2013 was absent, build exit code, and which steps passed. For a failure, include the first error and a short excerpt of the surrounding log. Remove personal paths, credentials and private server details. Keep crash dumps private. Do not commit binaries, account profiles or game assets.

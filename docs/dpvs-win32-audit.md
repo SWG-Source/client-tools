@@ -231,3 +231,10 @@ changes and cache membership together, then destroys graphics resources
 outside the lock. This fixes a race but does not establish crash causality.
 Visibility behavior is unchanged. Retest by approaching and leaving the
 cantina repeatedly, including on a speeder. Preserve any new crash dump.
+
+V43 follow-up on Kuat (09d72bdb4). The outbound and return speeder run
+through Mos Eisley ended with no new crash dump. The log contained 1,100
+samples including 30 room samples, zero visible candidates rejected and
+zero room cell mismatches. Room candidates covered building shells only.
+This run did not reproduce the fault. Repeat the route during the Phase 1.5
+closeout in vs2026-win32-test.md.
