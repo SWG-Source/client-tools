@@ -177,6 +177,26 @@ class WorldCaptureTest(unittest.TestCase):
         self.assertEqual(counts["room_pre_excluded_seen"], 1)
         self.assertEqual(counts["room_pre_restored"], 1)
 
+    def test_prequery_batches(self):
+        from collections import Counter
+        from visibility.check_world import summarize_prequery
+        control = dict(self.prequery_row(), room_pre_limit="3", room_pre_halted="1",
+                       room_local_outside="3", room_pre_candidates="3", room_pre_control="3", room_pre_seen="2")
+        live = dict(control, room_pre_control="0", room_pre_excluded="3", room_pre_restored="3")
+        counts = Counter()
+        for row in (control, live):
+            summarize_prequery(row, counts, 1)
+        self.assertEqual(counts["room_pre_control_seen"], 2)
+        self.assertEqual(counts["room_pre_excluded_seen"], 2)
+        self.assertEqual(counts["room_pre_multi_live"], 1)
+        self.assertEqual(counts["room_pre_multi_control"], 1)
+        self.assertEqual(counts["room_pre_halted_samples"], 2)
+        for changes in (dict(room_pre_limit="1"), dict(room_pre_restored="2", valid="0"),
+                        dict(room_pre_control="1", room_pre_excluded="2", room_pre_restored="2"),
+                        dict(room_pre_control="-1"), dict(room_pre_seen="4")):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                summarize_prequery(dict(live, **changes), counts, 1)
+
     def test_prequery_restoration_even_on_invalid_frames(self):
         row = dict(self.prequery_row(), room_pre_control="0", room_pre_excluded="1", valid="0")
         with self.assertRaisesRegex(ValueError, "restoration"):

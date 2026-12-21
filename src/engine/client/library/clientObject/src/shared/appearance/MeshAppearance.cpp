@@ -603,13 +603,15 @@ void MeshAppearance::debugDump(std::string &result, const int indentLevel) const
 #if defined(SWG_VISIBILITY_COMPARE)
 namespace VisibilityProbe
 {
-	DPVS::Object *selectRoomMesh(Frame *frame, CellProperty const *cell, Transform const &camera)
+	unsigned selectRoomMeshes(Frame *frame, CellProperty const *cell, Transform const &camera, DPVS::Object **out)
 	{
-		for (unsigned index = 0; ; ++index)
+		unsigned count = 0;
+		bool live = false;
+		for (unsigned index = 0; count < roomBatchLimit; ++index)
 		{
 			auto const *owner = static_cast<Object const *>(roomCandidate(frame, index));
 			if (!owner)
-				return 0;
+				break;
 			if (!owner->isInWorld() || !owner->isActive() || owner->getParentCell() != cell ||
 				owner->getNumberOfChildObjects() || owner->getScale() != Vector::xyz111)
 				continue;
@@ -626,11 +628,12 @@ namespace VisibilityProbe
 			Sphere const &sphere = mesh->getSphere();
 			Vector const center = camera.rotateTranslate_p2l(owner->rotateTranslate_o2w(sphere.getCenter()));
 			auto const action = roomQueryAction(frame, owner, {center.x, center.y, center.z}, sphere.getRadius());
-			if (action == RoomAction::Control)
-				return 0;
-			if (action == RoomAction::Exclude)
-				return child;
+			if (action == RoomAction::Ignore)
+				continue;
+			live = action == RoomAction::Exclude;
+			out[count++] = child;
 		}
+		return live ? count : 0;
 	}
 }
 #endif

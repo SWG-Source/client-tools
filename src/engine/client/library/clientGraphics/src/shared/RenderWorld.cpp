@@ -55,14 +55,14 @@ namespace VisibilityProbe
 	Frame *current = 0;
 	void collectStaticOwners(Frame *, CellProperty const *, Transform const &, float farZ);
 	void collectRoomOwners(Frame *, Transform const &, float farZ);
-	DPVS::Object *selectRoomMesh(Frame *, CellProperty const *, Transform const &);
+	unsigned selectRoomMeshes(Frame *, CellProperty const *, Transform const &, DPVS::Object **);
 
 	// No engine pointers survive resolveVisibility. Never call from a worker.
 	class Sample
 	{
 	public:
 		Sample(CellProperty const *origin, Transform const &camera, SceneVisibility::View const &view)
-		: previous(current), excluded(0)
+		: previous(current), excludedCount(0)
 		{
 			Projection projection = {view.left, view.bottom, view.right, view.top,
 				view.nearZ, view.viewport.width, view.viewport.height};
@@ -104,16 +104,16 @@ namespace VisibilityProbe
 			{
 				collectRoomOwners(current, camera, view.farZ);
 				if (view.viewport.frustum)
-					excluded = selectRoomMesh(current, origin, camera);
-				if (excluded)
-					SceneVisibility::excludeRoomMesh(*excluded);
+					excludedCount = selectRoomMeshes(current, origin, camera, excluded);
+				for (unsigned i = 0; i < excludedCount; ++i)
+					SceneVisibility::excludeRoomMesh(*excluded[i]);
 			}
 		}
 
 		~Sample()
 		{
-			if (excluded)
-				roomQueryRestored(current, SceneVisibility::restoreRoomMesh(*excluded));
+			while (excludedCount)
+				roomQueryRestored(current, SceneVisibility::restoreRoomMesh(*excluded[--excludedCount]));
 			Frame *sample = current;
 			current = previous;
 			finish(sample);
@@ -123,7 +123,8 @@ namespace VisibilityProbe
 		Sample(Sample const &) = delete;
 		Sample &operator=(Sample const &) = delete;
 		Frame *previous;
-		DPVS::Object *excluded;
+		DPVS::Object *excluded[roomBatchLimit];
+		unsigned excludedCount;
 	};
 }
 #endif

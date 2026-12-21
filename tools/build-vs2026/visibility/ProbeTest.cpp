@@ -138,6 +138,15 @@ namespace
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, true, true), "one per sample");
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, false, false), "cooldown");
 
+	constexpr bool testRoomBatch()
+	{
+		RoomSchedule schedule;
+		return !schedule.selectMember(0, false, 0) && !schedule.selectMember(1, false, 0) &&
+			schedule.selectMember(0, false, 1) && schedule.selectMember(1, true, 1) &&
+			schedule.selectMember(2, true, 1) && !schedule.selectMember(0, false, 1001);
+	}
+	static_assert(testRoomBatch(), "one decision per indoor query");
+
 	constexpr bool testRoomSchedule()
 	{
 		RoomSchedule schedule;

@@ -30,6 +30,7 @@ namespace VisibilityProbe
 	bool hasRoom(Frame const *, void const *cell);
 	void roomOwner(Frame *, void const *cell, void const *owner, Point center, float radius, float farZ, bool shell);
 	void finishRooms(Frame *, bool truncated);
+	constexpr unsigned roomBatchLimit = 3;
 	enum class RoomAction { Ignore, Control, Exclude };
 	void const *roomCandidate(Frame const *, unsigned index);
 	RoomAction roomQueryAction(Frame *, void const *owner, Point center, float radius);

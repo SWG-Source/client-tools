@@ -40,6 +40,12 @@ namespace VisibilityProbe
 		bool armed = false, previous = false, failed = false;
 		unsigned last = 0;
 
+		// All members of one query share a decision and consume one schedule slot.
+		constexpr bool selectMember(unsigned index, bool live, unsigned now)
+		{
+			return index ? live : select(now);
+		}
+
 		constexpr bool select(unsigned now)
 		{
 			bool const live = armed && !failed && skipReady(previous, now - last);

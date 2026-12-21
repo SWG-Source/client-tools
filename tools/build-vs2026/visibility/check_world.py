@@ -130,13 +130,17 @@ def summarize_prequery(row, counts, line):
         enabled, candidates, control, excluded, restored, seen = (
             int(row["room_pre_" + k]) for k in ("enabled", "candidates", "control", "excluded", "restored", "seen"))
         local = int(row["room_local_outside"])
+        limit = int(row.get("room_pre_limit", 1))
+        halted = int(row.get("room_pre_halted", 0))
     except KeyError as exc:
         raise ValueError(f"incomplete pre-query counters at row {line}") from exc
     if excluded != restored:
         raise ValueError(f"unconfirmed indoor mesh restoration at row {line}")
     selected = control + excluded
-    if (any(n not in (0, 1) for n in (enabled, control, excluded, seen))
-            or not seen <= selected <= min(1, candidates) or not 0 <= candidates <= min(16, local)
+    if (enabled not in (0, 1) or halted not in (0, 1) or limit not in (1, 3)
+            or ("room_pre_limit" in row) != ("room_pre_halted" in row)
+            or (limit == 3 and not enabled) or min(control, excluded) != 0
+            or not 0 <= seen <= selected <= min(limit, candidates) or not 0 <= candidates <= min(16, local)
             or (enabled and row["room_trial_enabled"] != "1")
             or (candidates and (not enabled or row["interior"] != "1" or row["room_truncated"] != "0"))
             or (selected and (row["room_valid"] != "1" or row["room_trial_skipped"] != "0"))):
@@ -145,7 +149,9 @@ def summarize_prequery(row, counts, line):
         counts["room_pre_enabled_samples"] += 1
     counts.update(room_pre_candidates=candidates, room_pre_control=control,
                   room_pre_excluded=excluded, room_pre_restored=restored,
-                  room_pre_control_seen=control * seen, room_pre_excluded_seen=excluded * seen)
+                  room_pre_control_seen=seen if control else 0, room_pre_excluded_seen=seen if excluded else 0,
+                  room_pre_multi_control=int(control > 1), room_pre_multi_live=int(excluded > 1),
+                  room_pre_halted_samples=halted)
 
 
 def summarize(rows):
