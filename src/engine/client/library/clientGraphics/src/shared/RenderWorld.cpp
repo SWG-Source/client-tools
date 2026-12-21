@@ -164,16 +164,10 @@ namespace RenderWorldNamespace
 	bool                                         ms_checkConsistencyBeforeRender;
 #endif
 
-// #if PRODUCTION == 0
-	ProfilerBlock                                ms_dpvsQueryProfilerBlock("dpvs query and immediate callbacks");
-// #endif
-
-
 	RenderWorld::CellNotification                ms_cellNotification;
 	RenderWorld::OcclusionNotification           ms_occlusionNotification;
 	SceneVisibility::Callbacks *                 ms_callbacks;
 
-	const Camera *                               ms_camera;
 	const CellProperty *                         ms_cameraCell;
 	Vector                                       ms_cameraFrustum[8];
 	Transform                                    ms_cameraToWorld;
@@ -305,7 +299,7 @@ void RenderWorld::install()
 
 	DpvsSceneModels::install();
 
-	Object::setDpvsObjectHookFunctions(&DpvsSceneRegistration::attach, &DpvsSceneRegistration::detach, &leakedObject);
+	Object::setDpvsObjectHookFunctions(&DpvsSceneRegistration::attach, &DpvsSceneRegistration::detach, &DpvsSceneModels::reportLeakedObject);
 	CellProperty::setCreateAndDestroyDpvsCellHookFunctions(DpvsSceneRegistration::createCell, DpvsSceneRegistration::destroyCell);
 	Portal::setHookFunctions(createDpvsPortal, DpvsSceneRegistration::destroyPortal, DpvsSceneRegistration::closedStateChanged, true);
 
@@ -570,7 +564,6 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 
 	SceneVisibility::View view = {};
 	
-	ms_camera = &camera;
 	{
 		///////////////////////////////////////////////////////////////////////////////////////
 		// set camera
@@ -705,9 +698,6 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 #endif
 		NP_PROFILER_AUTO_BLOCK_DEFINE("resolveVisibility");
 
-		// the end of this profiler block is in RenderWorldCommander::command() case QUERY_BEGIN
-		NP_PROFILER_BLOCK_ENTER(ms_dpvsQueryProfilerBlock);
-
 		ms_visibilityCamera->resolve();
 	}
 
@@ -717,7 +707,7 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 	#ifdef _DEBUG
 		if (ms_renderFrustum)
 		{
-			ms_camera->addDebugPrimitive(new FrustumDebugPrimitive(UtilityDebugPrimitive::S_none, ms_cameraToWorld, ms_cameraFrustum, PackedArgb::solidYellow));
+			camera.addDebugPrimitive(new FrustumDebugPrimitive(UtilityDebugPrimitive::S_none, ms_cameraToWorld, ms_cameraFrustum, PackedArgb::solidYellow));
 		}
 	#endif
 
@@ -730,14 +720,12 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 		}
 		ms_excludedDpvsObjects.clear();
 		///////////////////////////////////////////////////////////////////////////////////////
-
-		ms_camera = 0;
 	}
 }
 
 // ----------------------------------------------------------------------
 
-void RenderWorld::leakedObject(DPVS::Object *object)
+void DpvsSceneModels::reportLeakedObject(DPVS::Object *object)
 {
 	DpvsSceneModels::disableLeakedObject(object);
 
@@ -796,13 +784,6 @@ const RenderWorld::CellPropertyList & RenderWorld::getVisibleCells()
 
 // ----------------------------------------------------------------------
 
-ProfilerBlock &RenderWorld::getDpvsQueryProfilerBlock()
-{
-	return ms_dpvsQueryProfilerBlock;
-}
-
-// ----------------------------------------------------------------------
-
 void RenderWorld::setDisableOcclusionCulling(bool const disableOcclusionCulling)
 {
 	ms_disableOcclusionCulling = disableOcclusionCulling;
@@ -826,19 +807,5 @@ void RenderWorldNamespace::reportMetrics()
 }
 
 #endif
-
-// ----------------------------------------------------------------------
-
-int RenderWorld::getViewportX0()
-{
-	return ms_camera->getViewportX0();
-}
-
-// ----------------------------------------------------------------------
-
-int RenderWorld::getViewportY0()
-{
-	return ms_camera->getViewportY0();
-}
 
 // ======================================================================

@@ -17,12 +17,10 @@ class CellProperty;
 class IndexedTriangleList;
 class Sphere;
 class RenderWorldCamera;
-class RenderWorldCommander;
 class Light;
 class NetworkId;
 class Object;
 class ObjectList;
-class ProfilerBlock;
 class Transform;
 class Vector;
 
@@ -37,7 +35,6 @@ namespace DPVS
 	class Model;
 	class OBBModel;
 	class Object;
-	class ProfilerBlock;
 	class RegionOfInfluence;
 	class SphereModel;
 };
@@ -53,7 +50,6 @@ public:
 
 	friend class CellNotification;
 	friend class OcclusionNotification;
-	friend class RenderWorldCommander;
 
 	typedef stdvector<const CellProperty *>::fwd CellPropertyList;
 
@@ -103,8 +99,6 @@ public:
 
 	static const CellPropertyList & getVisibleCells();
 
-	static ProfilerBlock           &getDpvsQueryProfilerBlock();
-
 	static void setDisableOcclusionCulling(bool disableOcclusionCulling);
 
 	static bool wasObjectRenderedThisFrame(NetworkId const & id);
@@ -112,11 +106,8 @@ public:
 private:
 
 	static void                     remove();
-	static void                     leakedObject(DPVS::Object *leak);
 	static void                     cellVisible(const CellProperty * cellProperty);
 
-	static int                      getViewportX0();
-	static int                      getViewportY0();
 
 private:
 

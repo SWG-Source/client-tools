@@ -117,6 +117,18 @@ class VisibilityProjectTest(unittest.TestCase):
         self.assertNotIn("ms_camera", commander)
         self.assertNotIn("ms_numberOf", commander)
 
+    def test_query_uses_the_configured_camera(self):
+        shared = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGraphics/src/shared"
+        world = (shared / "RenderWorld.h").read_text(encoding="latin1")
+        self.assertNotIn("friend class RenderWorldCommander", world)
+        commander = (shared / "RenderWorldCommander.cpp").read_text(encoding="latin1")
+        self.assertIn("m_camera->getViewportX0(), m_camera->getViewportY0()", commander)
+        self.assertNotIn("RenderWorld::getViewport", commander)
+        camera = (shared / "DpvsVisibilityCamera.cpp").read_text(encoding="latin1")
+        self.assertLess(camera.index("m_commander.beginQueryProfile();"), camera.index("m_camera->resolveVisibility("))
+        self.assertIn("NP_PROFILER_BLOCK_LEAVE(ms_queryProfilerBlock)", commander)
+        self.assertIn("DpvsSceneModels::reportLeakedObject(", commander)
+
     def test_runtime_outlives_visibility_resources(self):
         shared = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGraphics/src/shared"
         world = (shared / "RenderWorld.cpp").read_text(encoding="latin1")

@@ -66,6 +66,7 @@ namespace SceneVisibility
 
 			void resolve() override
 			{
+				m_commander.beginQueryProfile();
 				m_camera->resolveVisibility(&m_commander, m_portalDepth, 0.f);
 			}
 

@@ -15,6 +15,7 @@
 #include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/RenderWorldCamera.h"
 #include "SceneVisibilityCallbacks.h"
+#include "DpvsSceneModels.h"
 #include "sharedDebug/DebugFlags.h"
 #include "sharedDebug/Profiler.h"
 #include "sharedFoundation/Production.h"
@@ -151,6 +152,7 @@ namespace RenderWorldCommanderNamespace
 #endif
 
 #if PRODUCTION == 0
+	ProfilerBlock             ms_queryProfilerBlock("dpvs query and immediate callbacks");
 	ProfilerBlock             ms_reportingProfilerBlock("reporting");
 	bool                      ms_profileInstanceImmediateReport;
 	bool                      ms_profileInstanceVisible;
@@ -181,6 +183,12 @@ int RenderWorldCommander::getNumberOfPortalsCrossed() const
 }
 
 #endif
+
+void RenderWorldCommander::beginQueryProfile()
+{
+	// Immediate callbacks run before QUERY_BEGIN switches to reporting.
+	NP_PROFILER_BLOCK_ENTER(ms_queryProfilerBlock);
+}
 
 void RenderWorldCommander::setCamera(const RenderWorldCamera * camera, CellProperty const * cameraCell, Transform const & cameraToWorld)
 {
@@ -269,8 +277,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 		case QUERY_BEGIN:
 		{
 
-			// the begin for this profiler block is in RenderWorld::drawScene()
-			NP_PROFILER_BLOCK_LEAVE(RenderWorld::getDpvsQueryProfilerBlock());
+			NP_PROFILER_BLOCK_LEAVE(ms_queryProfilerBlock);
 
 			// the end for this profiler block is in QUERY_END
 			NP_PROFILER_BLOCK_ENTER(ms_reportingProfilerBlock);
@@ -280,7 +287,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 			m_numberOfPortalsCrossed = 0;
 #endif
 
-			m_callbacks.begin(*m_cameraCell, RenderWorld::getViewportX0(), RenderWorld::getViewportY0());
+			m_callbacks.begin(*m_cameraCell, m_camera->getViewportX0(), m_camera->getViewportY0());
 		} break;
 
 			////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -483,7 +490,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 
 			////////////////////////////////////////////////////////////////////////////////////////////////////
 		case REMOVAL_SUGGESTED:
-			RenderWorld::leakedObject(Commander::getInstance()->getObject());
+			DpvsSceneModels::reportLeakedObject(Commander::getInstance()->getObject());
 			break;
 			
 			////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -29,6 +29,7 @@ public:
 	int getNumberOfPortalsCrossed() const;
 #endif
 
+	void beginQueryProfile();
 	void setCamera(const RenderWorldCamera * camera, CellProperty const * cameraCell, Transform const & cameraToWorld);
 
 public:
