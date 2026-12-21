@@ -10,6 +10,22 @@ from unittest.mock import patch
 import audit
 
 
+class VisibilityProjectTest(unittest.TestCase):
+    def test_detail_and_mesh_use_the_same_visibility_switch(self):
+        from xml.etree import ElementTree
+
+        project = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientObject/build/win32/clientObject.vcxproj"
+        tree = ElementTree.parse(project)
+        switches = {}
+        for unit in tree.iterfind(".//{*}ClCompile[@Include]"):
+            name = unit.get("Include").split("\\")[-1]
+            if name in ("DetailAppearance.cpp", "MeshAppearance.cpp"):
+                switches[name] = [(setting.get("Condition"), setting.text) for setting in unit
+                                  if "SwgVisibility" in setting.get("Condition", "")]
+        self.assertEqual(switches["MeshAppearance.cpp"], switches["DetailAppearance.cpp"])
+        self.assertTrue(any("SWG_VISIBILITY_COMPARE" in value for _, value in switches["DetailAppearance.cpp"]))
+
+
 class AuditTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

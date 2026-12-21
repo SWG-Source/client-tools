@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v27.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v28.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -481,7 +481,7 @@ missing_tested counts distant targets within the expanded viewport
 margin. missing_hidden counts occluded rectangles before any ray tests.
 No parent is assigned. These reports cannot suppress a submission.
 
-## Parent-first construction trial (v27)
+## Parent-first construction trial (v28)
 
 With comparison enabled, place `visibility-parent-first.enabled` beside
 the executable before launch to create the default dPVS root before level
