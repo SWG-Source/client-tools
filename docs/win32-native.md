@@ -14,9 +14,13 @@ Use the VS2026 x86 developer prompt and prerequisites in
 python tools\build-vs2026\build.py --native-scene
 python tools\build-vs2026\audit.py --native-scene
 python -B -m unittest discover -s tools\build-vs2026
-cl /nologo /W4 /O2 /MT /EHsc tools\build-vs2026\native_scene_test.cpp /Fo"%TEMP%\native_scene_test.obj" /Fe"%TEMP%\native_scene_test.exe"
-"%TEMP%\native_scene_test.exe"
+python -B tools\build-vs2026\test_scene_layouts.py --game E:\SWG-Win32-Staging
 ```
+
+The optional --game path selects an existing test client for read-only
+portal graph checks. The native test compares the on-demand walk from every
+starting cell with an independent eight-step search using full-screen
+openings. In-game testing is still required for clipping and rendering.
 
 The driver generates a temporary solution without the legacy provider and
 builds SwgClient using SwgNativeScene=true. Native and comparison modes are
