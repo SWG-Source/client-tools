@@ -177,6 +177,32 @@ class WorldCaptureTest(unittest.TestCase):
         self.assertEqual(counts["room_pre_excluded_seen"], 1)
         self.assertEqual(counts["room_pre_restored"], 1)
 
+    def test_continuous_room_frames(self):
+        control = dict(self.prequery_row(), room_pre_limit="3", room_pre_halted="0",
+                       room_pre_visit="1", room_pre_step="1", room_pre_seen="0",
+                       room_pre_mask="1", room_pre_unmatched="0", room_pre_burst="1",
+                       room_pre_frame="1", room_pre_length="9", room_pre_continuous="1",
+                       room_pre_interval_us="0")
+        rows = []
+        for i in range(18):
+            row = dict(control, room_pre_step=str(i % 9 + 1), room_pre_frame=str(i + 1),
+                       room_pre_interval_us="16000" if i else "0")
+            if i % 9:
+                row.update(room_pre_control="0", room_pre_excluded="1", room_pre_restored="1")
+            rows.append(row)
+        rows[9]["room_pre_interval_us"] = "27000"
+        counts = summarize(rows + [dict(control, room_pre_visit="2", room_pre_frame="19")])
+        self.assertEqual(counts["room_pre_continuous_frames"], 19)
+        self.assertEqual(counts["room_pre_longest_streak"], 18)
+        self.assertEqual(counts["room_pre_extended_complete"], 2)
+        self.assertEqual(counts["room_pre_intervals"], 17)
+        self.assertEqual(counts["room_pre_p50_us"], 16000)
+        self.assertEqual(counts["room_pre_p95_us"], 27000)
+        for change in (dict(room_pre_continuous="0", room_pre_interval_us="0"),
+                       dict(room_pre_interval_us="-1"), dict(room_pre_continuous="2")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "continuous"):
+                summarize([control, dict(rows[1], **change)])
+
     def test_extended_room_frames(self):
         control = dict(self.prequery_row(), room_pre_limit="3", room_pre_halted="0",
                        room_pre_visit="1", room_pre_step="1", room_pre_seen="0",

@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v64.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v65.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v64.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v65.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -667,7 +667,7 @@ the eligible subset predicted outside before traversal. Neither counter
 authorizes a skip. Compare them with room_local_outside_reported to see
 whether any predicted rejection even reached the callback.
 
-## Before-query indoor trial (v64)
+## Before-query indoor trial (v65)
 
 In a separate comparison client, add visibility-room-prequery.enabled
 beside visibility-compare.enabled and visibility-room.enabled. Remove the
@@ -743,3 +743,19 @@ room_pre_extended_controls, room_pre_extended_complete and room_pre_extended_mul
 (the subset completing with multiple meshes). room_pre_matched_eight sums
 surviving mesh selections across completed bursts. Pair counters still describe
 the first two live updates only.
+
+Add visibility-room-continuous.enabled alongside the extended marker to
+remove the pause between indoor sequences. Each eligible graphics update
+gets at most one sample. Controls still precede up to eight live checks.
+A frame gap, stall, room change or empty selection requires a fresh control.
+The existing safety stop disables continuous sampling and further exclusions.
+Outdoor scheduling is unchanged. Remove just the continuous marker and
+restart to return to the extended trial with pauses.
+
+room_pre_continuous identifies this mode. room_pre_interval_us measures
+time between sample starts on adjacent updates in one cell, including game
+work and diagnostic overhead. Zero means no timing is available. The checker
+reports median, 95th percentile and maximum intervals in microseconds.
+room_pre_longest_streak counts consecutive sampled updates in a single visit,
+including controls and updates without eligible meshes. Full per-frame CSV
+logging increases disk use. Use this mode for short staging runs.

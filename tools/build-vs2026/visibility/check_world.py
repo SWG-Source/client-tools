@@ -160,6 +160,8 @@ def summarize(rows):
     previous_multi = False
     previous_burst = previous_frame = 0
     previous_length = 3
+    previous_continuous = streak = 0
+    intervals = []
     for line, row in enumerate(rows, 2):
         if None in row or None in row.values():
             raise ValueError(f"row {line} has inconsistent column count")
@@ -185,6 +187,22 @@ def summarize(rows):
                 or (step > 1 and (burst != previous_burst or length != previous_length
                                  or (burst and frame != (previous_frame + 1) % (1 << 32))))):
             raise ValueError(f"invalid room frame sequence at row {line}")
+        continuous = int(row.get("room_pre_continuous", 0))
+        interval = int(row.get("room_pre_interval_us", 0))
+        adjacent = (continuous and previous_continuous and previous_visit == visit
+                    and frame == (previous_frame + 1) % (1 << 32))
+        if (("room_pre_continuous" in row) != ("room_pre_interval_us" in row)
+                or continuous not in (0, 1) or interval < 0 or (interval and not continuous)
+                or (continuous and length != 9)
+                or (step > 1 and continuous != previous_continuous)):
+            raise ValueError(f"invalid continuous room sample at row {line}")
+        if continuous:
+            streak = streak + 1 if adjacent else 1
+            counts["room_pre_continuous_frames"] += 1
+            counts["room_pre_longest_streak"] = max(streak, counts["room_pre_longest_streak"])
+            if adjacent and interval:
+                intervals.append(interval)
+        previous_continuous = continuous
         previous_burst, previous_frame, previous_length = burst, frame, length
         if burst:
             counts["room_pre_burst_controls"] += int(step == 1)
@@ -236,6 +254,12 @@ def summarize(rows):
         counts.update(samples=1, truncated=int(scanned < total), candidates=inside, matched=matched,
                       unmatched=extra, rejected_seen=fields["world_rejected_seen"],
                       indoor_owners=owners if row["interior"] == "1" else 0)
+    if intervals:
+        intervals.sort()
+        counts["room_pre_intervals"] = len(intervals)
+        counts["room_pre_p50_us"] = intervals[(len(intervals) - 1) // 2]
+        counts["room_pre_p95_us"] = intervals[(95 * len(intervals) - 1) // 100]
+        counts["room_pre_max_us"] = intervals[-1]
     if not counts["samples"]:
         raise ValueError("no valid world samples")
     return counts

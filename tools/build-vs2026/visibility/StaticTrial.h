@@ -44,6 +44,7 @@ namespace VisibilityProbe
 
 		static constexpr unsigned longBurst = 9;
 		unsigned length = 3; // Includes the control.
+		bool continuous = false;
 
 		// Duplicate views cannot advance a burst.
 		constexpr bool due(unsigned frame, unsigned elapsed, unsigned interval)
@@ -52,7 +53,7 @@ namespace VisibilityProbe
 				return false;
 			if (next > 1 && (!sampled || frame - lastFrame != 1u || elapsed >= interval))
 				next = 1;
-			if (sampled && next == 1 && elapsed < length * interval)
+			if (!continuous && sampled && next == 1 && elapsed < length * interval)
 				return false;
 			sampled = true;
 			lastFrame = frame;

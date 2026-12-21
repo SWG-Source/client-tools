@@ -138,6 +138,29 @@ namespace
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, true, true), "one per sample");
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, false, false), "cooldown");
 
+	constexpr bool testContinuousRoom()
+	{
+		RoomVisit v;
+		v.length = RoomVisit::longBurst;
+		v.continuous = true;
+		v.enter();
+		for (unsigned i = 0; i < 27; ++i)
+		{
+			if (!v.due(i, 16, 500) || v.due(i, 0, 500))
+				return false;
+			unsigned const step = v.beginSample();
+			if (step != 1 + i % 9 || !v.accept(step, 1, 2) || v.select(step, false) != (step > 1))
+				return false;
+		}
+		if (!v.due(27, 16, 500) || v.select(v.beginSample(), false) ||
+			!v.due(29, 32, 500) || v.select(v.beginSample(), false))
+			return false;
+		v.enter();
+		return v.due(30, 16, 500) && !v.select(v.beginSample(), false) &&
+			v.due(31, 500, 500) && !v.select(v.beginSample(), false);
+	}
+	static_assert(testContinuousRoom(), "continuous controls, duplicate views, gaps and cell changes");
+
 	constexpr bool testLongRoomBurst()
 	{
 		RoomVisit v;
