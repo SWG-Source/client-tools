@@ -123,6 +123,24 @@ def summarize_rooms(row, counts, line):
         counts[key] += int(row[key])
 
 
+def summarize_capture(row, counts, line):
+    if "capture_dropped" not in row and not any(k.startswith("room_guard_") for k in row):
+        return
+    try:
+        near, edge, back, side, other = (
+            int(row["room_guard_" + key]) for key in ("near", "edge", "back", "side", "other"))
+        dropped = int(row["capture_dropped"])
+        if (min(near, edge, back, side, other, dropped) < 0 or near + edge > int(row["open"])
+                or back + side + other != int(row["cell_not_captured"])
+                or ((near or edge or back or side) and row["interior"] != "1")
+                or (dropped and int(row.get("room_pre_step", 0)) > 1)):
+            raise ValueError(f"inconsistent portal capture at row {line}")
+    except KeyError as exc:
+        raise ValueError(f"incomplete portal capture at row {line}") from exc
+    counts.update(room_guard_near=near, room_guard_edge=edge, room_guard_back=back,
+                  room_guard_side=side, room_guard_other=other, capture_dropped=dropped)
+
+
 def summarize_paths(row, counts, line):
     if not any(k.startswith(("room_path_", "room_walk_")) for k in row):
         return
@@ -201,6 +219,7 @@ def summarize(rows):
         if None in row or None in row.values():
             raise ValueError(f"row {line} has inconsistent column count")
         # Restoration matters even when another diagnostic invalidated the sample.
+        summarize_capture(row, counts, line)
         summarize_paths(row, counts, line)
         summarize_prequery(row, counts, line)
         visit = int(row.get("room_pre_visit", 0))

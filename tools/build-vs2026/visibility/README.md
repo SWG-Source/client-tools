@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v68.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v69.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v68.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v69.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -667,7 +667,7 @@ the eligible subset predicted outside before traversal. Neither counter
 authorizes a skip. Compare them with room_local_outside_reported to see
 whether any predicted rejection even reached the callback.
 
-## Before-query indoor trial (v68)
+## Before-query indoor trial (v69)
 
 In a separate comparison client, add visibility-room-prequery.enabled
 beside visibility-compare.enabled and visibility-room.enabled. Remove the
@@ -809,3 +809,20 @@ dPVS traversal. A mismatch stops path filtering for the process. A replay
 cannot check exits that were never captured, so full controls and checks
 against dPVS callbacks remain active. Remove the reuse marker and restart
 to return to separate pre-query traversals.
+
+## Indoor doorway capture
+
+visibility-room-guard.enabled keeps indoor openings that overlap the
+viewport after the existing two-pixel padding. The graph stores the original
+rectangle. It also treats openings whose farthest point is between minus
+one near distance and the near plane as uncertain, retaining the incoming
+view during crossings. Closed and disabled portals remain excluded.
+Remove the marker and restart for the previous capture policy.
+
+room_guard_near and room_guard_edge count retained openings. For reported
+cells missing from the graph, room_guard_back and room_guard_side count
+targets with only behind-plane or only offscreen rejected entrances.
+room_guard_other covers mixed or unknown routes. These describe candidate
+entrances and do not establish the cause of a miss. capture_dropped counts
+failed log writes since the last successful row. A failed write restarts the
+control sequence. Read only newline-terminated rows during play.

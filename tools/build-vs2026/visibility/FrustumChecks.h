@@ -140,4 +140,16 @@ namespace VisibilityProbe
 		float const x = 2.f * pixels / w, y = 2.f * pixels / h;
 		return {r.left - x, r.bottom - y, r.right + x, r.top + y};
 	}
+
+	// A portal between the eye and near plane can reveal geometry beyond it.
+	constexpr bool keepNearOpening(float farthest, float nearZ)
+	{
+		return farthest >= -nearZ && farthest < nearZ;
+	}
+
+	constexpr bool overlapsPaddedViewport(Visibility::Rect r, int width, int height)
+	{
+		Visibility::Rect clipped = {};
+		return Visibility::intersect({-1,-1,1,1}, widenPortal(r, 2, width, height), clipped);
+	}
 }

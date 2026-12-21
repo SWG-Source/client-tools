@@ -28,6 +28,11 @@ namespace
 	static_assert(!std::is_trivially_destructible<SceneVisibility::Model>::value,
 		"template destruction must release the cached reference");
 	using namespace VisibilityProbe;
+	static_assert(keepNearOpening(.05f, .1f) && keepNearOpening(-.1f, .1f), "near doorway");
+	static_assert(!keepNearOpening(-.2f, .1f) && !keepNearOpening(.2f, .1f), "outside near band");
+	static_assert(overlapsPaddedViewport({1.002f,0,1.2f,1}, 1000, 500), "one pixel beyond right");
+	static_assert(overlapsPaddedViewport({0,-1.3f,1,-1.006f}, 1000, 500), "within bottom margin");
+	static_assert(!overlapsPaddedViewport({-1.3f,0,-1.006f,1}, 1000, 500), "beyond margin");
 	static constexpr int testRoomOwner = 1, testOtherOwner = 2;
 	static_assert(roomPropAttachment(&testRoomOwner, &testRoomOwner, false), "direct room resident");
 	static_assert(roomPropAttachment(nullptr, &testRoomOwner, false), "unattached prop");
