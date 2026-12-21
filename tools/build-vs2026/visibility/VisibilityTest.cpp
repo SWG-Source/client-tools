@@ -81,6 +81,25 @@ static void run(MOC::Implementation requested)
 	CHECK(query(graph, 0, 1, allClear, empty, 4096, &paths));
 	CHECK(paths[2].empty() && !inWindows(paths[2], invalid, 1));
 	CHECK(!query(graph, 0, 1, allClear, empty, 1, &paths) && paths.empty());
+	auto pad = [](Rect r) { return r; };
+	size_t source = 0;
+	using Result = PortalWalk::Result;
+	PortalWalk single;
+	CHECK(single.next(graph, 1, pad, source) == Result::NeedExits && source == 0);
+	CHECK(single.next(graph, 1, pad, source) == Result::NeedExits && source == 1);
+	CHECK(single.next(graph, 1, pad, source) == Result::Done && single.paths[2].empty());
+	// A later route opens a second window into an already expanded room.
+	graph.resize(4);
+	graph[0].exits.push_back({3, right, true});
+	graph[3].exits.push_back({1, right, true});
+	PortalWalk multiple;
+	for (size_t expected : {0u, 1u, 3u, 2u})
+		CHECK(multiple.next(graph, 1, pad, source) == Result::NeedExits && source == expected);
+	CHECK(multiple.next(graph, 1, pad, source) == Result::Done && multiple.expanded == 4);
+	CHECK(multiple.paths[1].size() == 2 && !multiple.paths[2].empty());
+	PortalWalk limited;
+	CHECK(limited.next(graph, 1, pad, source, 1) == Result::NeedExits);
+	CHECK(limited.next(graph, 1, pad, source, 1) == Result::Invalid);
 	cells[0].exits[0].opening = near;
 	check();
 	CHECK(visible[1][2]);
@@ -118,6 +137,11 @@ static void run(MOC::Implementation requested)
 	cells[8].objects.push_back(center);
 	cells[9].objects.push_back(center);
 	CHECK(query(cells,0,1,hidden,visible) && visible[8][0] && !visible[9][0]);
+	PortalWalk chain;
+	for (size_t i = 0; i < 8; ++i)
+		CHECK(chain.next(cells, 1, pad, source) == Result::NeedExits && source == i);
+	CHECK(chain.next(cells, 1, pad, source) == Result::Done);
+	CHECK(!chain.paths[8].empty() && chain.paths[9].empty());
 	cells[8].exits.clear();
 	CHECK(query(cells,0,1,hidden,visible));
 	CHECK(!query(cells,0,1,hidden,visible,2) && visible.empty());

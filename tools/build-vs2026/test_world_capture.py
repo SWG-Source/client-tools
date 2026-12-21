@@ -177,6 +177,23 @@ class WorldCaptureTest(unittest.TestCase):
         self.assertEqual(counts["room_pre_excluded_seen"], 1)
         self.assertEqual(counts["room_pre_restored"], 1)
 
+    def test_portal_walk_counts(self):
+        row = dict(self.room_row(), cells="4", room_path_cells="4", room_path_clipped="2",
+                   room_path_bypassed="7", room_path_conflicts="0", room_path_halted="0",
+                   room_walk_mode="2", room_walk_expanded="2")
+        counts = summarize([row, dict(row, room_walk_mode="1"), dict(row, room_walk_expanded="1")])
+        self.assertEqual(counts["room_walk_controls"], 1)
+        self.assertEqual(counts["room_walk_live"], 2)
+        self.assertEqual(counts["room_walk_expanded"], 3)
+        self.assertEqual(counts["room_walk_clipped"], 4)
+        halted = dict(row, room_path_halted="1", room_path_conflicts="1", room_path_cells="0",
+                      room_path_clipped="0", room_path_bypassed="0", valid="0")
+        self.assertEqual(summarize([row, halted])["room_path_conflicts"], 1)
+        for changes in (dict(room_walk_mode="0"), dict(room_walk_mode="3"),
+                        dict(room_walk_expanded="0"), dict(room_walk_expanded="3"), dict(interior="0")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "portal walk"):
+                summarize([dict(row, **changes)])
+
     def test_precomputed_room_paths(self):
         row = dict(self.room_row(), cells="4", room_path_cells="4", room_path_clipped="2",
                    room_path_bypassed="7", room_path_conflicts="0", room_path_halted="0")

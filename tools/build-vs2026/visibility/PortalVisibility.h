@@ -80,6 +80,70 @@ namespace Visibility
 		return a.left <= b.left && a.bottom <= b.bottom && a.right >= b.right && a.top >= b.top;
 	}
 
+	// Request exits only when a path first reaches a room. A second window
+	// through that room reuses its exits, even after a different route failed.
+	class PortalWalk
+	{
+	public:
+		enum class Result { NeedExits, Done, Invalid };
+
+		template<class Pad>
+		Result next(std::vector<Cell> const &cells, float nearW, Pad pad, size_t &source, size_t budget = 4096)
+		{
+			if (!budget || cells.empty() || !(nearW > 0) || !std::isfinite(nearW))
+				return Result::Invalid;
+			paths.resize(cells.size());
+			loaded.resize(cells.size());
+			if (queue.empty())
+			{
+				queue.push_back({0, {-1,-1,1,1}, 0});
+				paths.front().push_back(queue.front().window);
+			}
+			while (head < queue.size())
+			{
+				Visit const visit = queue[head];
+				if (visit.depth == 8)
+				{
+					++head;
+					continue;
+				}
+				if (!loaded[visit.cell])
+				{
+					loaded[visit.cell] = true;
+					source = visit.cell;
+					++expanded;
+					return Result::NeedExits;
+				}
+				++head;
+				for (auto const &exit : cells[visit.cell].exits)
+				{
+					if (!exit.open)
+						continue;
+					if (exit.target >= cells.size())
+						return Result::Invalid;
+					Rect window = visit.window;
+					if (!uncertain(exit.opening, nearW) && !intersect(visit.window, pad(exit.opening.rect), window))
+						continue;
+					auto &seen = paths[exit.target];
+					if (std::any_of(seen.begin(), seen.end(), [&](Rect const &r) { return contains(r, window); }))
+						continue;
+					if (queue.size() >= budget)
+						return Result::Invalid;
+					seen.push_back(window);
+					queue.push_back({exit.target, window, visit.depth + 1});
+				}
+			}
+			return Result::Done;
+		}
+
+		Windows paths;
+		unsigned expanded = 0;
+	private:
+		std::vector<Visit> queue;
+		std::vector<bool> loaded;
+		size_t head = 0;
+	};
+
 	// Use the client's eight-portal query limit. A malformed graph or excessive
 	// work invalidates the entire result. The caller must retain its control path.
 	template<class Occluded>

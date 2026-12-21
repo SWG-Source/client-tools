@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v66.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v67.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v66.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v67.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -667,7 +667,7 @@ the eligible subset predicted outside before traversal. Neither counter
 authorizes a skip. Compare them with room_local_outside_reported to see
 whether any predicted rejection even reached the callback.
 
-## Before-query indoor trial (v66)
+## Before-query indoor trial (v67)
 
 In a separate comparison client, add visibility-room-prequery.enabled
 beside visibility-compare.enabled and visibility-room.enabled. Remove the
@@ -776,3 +776,21 @@ room_path_conflicts counts cell or object reports in excluded rooms, unknown
 cell reports and differences with the padded post-query traversal.
 A conflict, failed traversal or invalid comparison sets room_path_halted
 and returns later samples to the unfiltered scan for the process.
+
+## On-demand portal traversal
+
+With the paths and visit markers active, add visibility-room-walk.enabled
+to test indoor exit collection. The first sample in each camera cell and
+every ninth sample thereafter collect the full graph and replay the new
+walk (room_walk_mode 1). Other indoor samples request exits only when a
+clipped portal window reaches the room (mode 2). Another path can open
+a new view through a previously visited cell. Its exits are reused.
+Depth eight is visible but is never expanded. Mode zero keeps the old scan.
+This changes comparison work only. dPVS still supplies render callbacks.
+
+room_walk_expanded counts unique cells whose exits the walk requested.
+The checker totals live expansions and clipped cells separately from controls.
+The captured graph may be smaller on live updates. A clipped cell count
+does not measure avoided draws. Unmapped object callbacks, disagreements
+with the padded traversal or invalid scans disable the walk and the path
+filter until restart. Removing the walk marker restores the v66 path filter.
