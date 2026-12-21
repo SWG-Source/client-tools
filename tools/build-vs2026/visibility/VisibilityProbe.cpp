@@ -59,6 +59,7 @@ namespace VisibilityProbe
 		unsigned tested = 0, missed = 0, contributor = 0, cleared = 0, unchecked = 0;
 		unsigned marginKept = 0, skeletalKept = 0, remaining = 0;
 		unsigned transforms = 0, different = 0, differentMiss = 0, rays = 0, blocked = 0;
+		unsigned diagnosticTests = 0, diagnosticEarly = 0, diagnosticLate = 0, diagnosticGaps = 0;
 		unsigned expandedTests = 0, earlyBlocked = 0, lateBlocked = 0;
 		unsigned screenMiss = 0, screenKept = 0;
 		unsigned adjustedDifferent = 0, scaleResolved = 0, cornersBlocked = 0, allBlocked = 0;
@@ -217,7 +218,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v20.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v21.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -659,7 +660,7 @@ namespace VisibilityProbe
 		return countTerrainHits(f, target, x, y, nearest, &center, early);
 	}
 
-	static unsigned extraTerrainHits(Frame const &f, Target const &target, Rect r, float nearest)
+	static unsigned extraTerrainHits(Frame const &f, Target const &target, Rect r, float nearest, bool *early = nullptr)
 	{
 		double x[extraPointCount()], y[extraPointCount()];
 		unsigned n = 0;
@@ -670,11 +671,12 @@ namespace VisibilityProbe
 				y[n] = gridPosition(r.bottom, r.top, i / 5);
 				++n;
 			}
-		return countTerrainHits(f, target, x, y, nearest, nullptr, nullptr);
+		return countTerrainHits(f, target, x, y, nearest, nullptr, early);
 	}
 
 	// Check only terrain from other instances. Limit extra work per sample.
-	static void checkRay(Frame const &f, Target target, Rect r, float nearest, unsigned &budget, unsigned &expandedBudget)
+	static void checkRay(Frame const &f, Target target, Rect r, float nearest, unsigned &budget, unsigned &expandedBudget,
+		unsigned &gridBudget)
 	{
 		Counts &counts = *target.counts;
 		unsigned const cost = 5 * f.triangles;
@@ -694,6 +696,22 @@ namespace VisibilityProbe
 					++counts.earlyBlocked;
 				else
 					++counts.lateBlocked;
+
+				// Post-query comparison only. Never consume the live recheck budget.
+				unsigned const gridCost = extraPointCount() * f.triangles;
+				if (counts.diagnosticTests < 4 && gridBudget >= gridCost)
+				{
+					gridBudget -= gridCost;
+					++counts.diagnosticTests;
+					bool extraEarly = false;
+					unsigned const hits = extraTerrainHits(f, target, expanded, biased, &extraEarly);
+					switch (gridResult(early, extraEarly, hits == extraPointCount()))
+					{
+					case GridResult::Earlier: ++counts.diagnosticEarly; break;
+					case GridResult::Later: ++counts.diagnosticLate; break;
+					case GridResult::Gap: ++counts.diagnosticGaps; break;
+					}
+				}
 			}
 		}
 		if (counts.rays >= 4 || budget < cost)
@@ -812,7 +830,7 @@ namespace VisibilityProbe
 		try
 		{
 			std::vector<Replay> replays;
-			unsigned rayBudget = 327680, expandedBudget = 327680;
+			unsigned rayBudget = 327680, expandedBudget = 327680, gridBudget = 655360;
 			// An unbounded sentinel records portal reachability independently of objects.
 			for (auto &cell : f->cells)
 				cell.objects.push_back({});
@@ -915,7 +933,7 @@ namespace VisibilityProbe
 							++counts.remaining;
 							if (target.different)
 								++counts.differentMiss;
-							checkRay(*f, target, r, b.nearestW, rayBudget, expandedBudget);
+							checkRay(*f, target, r, b.nearestW, rayBudget, expandedBudget, gridBudget);
 						}
 						for (Mesh const &mesh : f->meshes)
 							if (target.instance && mesh.instance == target.instance)
@@ -960,7 +978,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,grid_tests,grid_kept,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,cell_not_captured,pad2_valid,pad2_cells_kept,pad2_objects_kept,pad8_valid,pad8_cells,pad8_objects,neighbor_classes,screen_classes,terrain_timing,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,grid_tests,grid_kept,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,cell_not_captured,pad2_valid,pad2_cells_kept,pad2_objects_kept,pad8_valid,pad8_cells,pad8_objects,neighbor_classes,screen_classes,terrain_timing,diagnostic_grid,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -1027,6 +1045,19 @@ namespace VisibilityProbe
 			{
 				fprintf(file, "%s%s=%u:%u:%u:%u", first ? "" : "|", entry.first.c_str(),
 					n.expandedTests, n.earlyBlocked, n.lateBlocked, n.remaining - n.expandedTests);
+				first = false;
+			}
+		}
+		fputc(',', file);
+		first = true;
+		for (auto const &entry : f->classes)
+		{
+			Counts const &n = entry.second;
+			unsigned const eligible = n.earlyBlocked + n.lateBlocked;
+			if (eligible)
+			{
+				fprintf(file, "%s%s=%u:%u:%u:%u", first ? "" : "|", entry.first.c_str(),
+					n.diagnosticEarly, n.diagnosticLate, n.diagnosticGaps, eligible - n.diagnosticTests);
 				first = false;
 			}
 		}

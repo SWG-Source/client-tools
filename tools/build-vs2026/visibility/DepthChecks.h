@@ -57,6 +57,14 @@ namespace VisibilityProbe
 		return meshIndex < submitted;
 	}
 
+	// Independent of the live draw gate. Called after the first five hits.
+	enum class GridResult { Earlier, Later, Gap };
+	constexpr GridResult gridResult(bool firstEarly, bool extraEarly, bool complete)
+	{
+		return !complete ? GridResult::Gap :
+			firstEarly && extraEarly ? GridResult::Earlier : GridResult::Later;
+	}
+
 	// Evaluate triangle coverage on a single NDC ray without the rasterizer.
 	// Vertices have positive W. Barycentric weights in the sheared plane
 	// (X - xW, Y - yW) interpolate camera depth directly.

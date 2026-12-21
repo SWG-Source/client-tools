@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v20.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v21.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -389,3 +389,16 @@ after the report. Subtract both counts from tested for incomplete coverage.
 Unchecked includes missing instance identity and the independent limits
 of eight tests per class and 327680 ray-triangle checks per sample.
 Five hits cannot prove full coverage. This comparison never skips a draw.
+
+## Diagnostic grid (v21)
+
+When all five terrain_timing rays hit, check the other 20 positions on
+the same expanded bounds at the same biased depth. diagnostic_grid groups
+results as `Class=earlier:later:gap:unchecked`. Earlier means all 25 rays
+hit terrain available at report time. Later requires terrain submitted
+after the report. Gap means at least one extra ray stayed clear even at
+the end of the sample. Unchecked counts five-hit cases beyond the limit
+of four grids per class or 655360 additional ray-triangle checks per sample.
+The four counts sum to earlier plus later in terrain_timing for that class.
+This runs after traversal and cannot affect draw decisions. Only grid_tests,
+grid_kept and static_skipped describe the live static trial.

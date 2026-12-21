@@ -14,6 +14,10 @@ namespace
 	static_assert(!blocksRay(a0,a1,a2,.25,.25,5), "gap");
 	static_assert(!blocksRay(a0,a1,a2,-.25,-.25,4), "equal depth");
 	static_assert(!blocksRay(a0,a0,a0,0,0,5), "degenerate");
+	static_assert(gridResult(true, true, true) == GridResult::Earlier, "all rays early");
+	static_assert(gridResult(true, false, true) == GridResult::Later, "extra rays late");
+	static_assert(gridResult(false, true, true) == GridResult::Later, "original rays late");
+	static_assert(gridResult(true, false, false) == GridResult::Gap, "clear extra ray");
 	static_assert(!availableAtReport(0, 0), "empty history");
 	static_assert(availableAtReport(2, 3), "last earlier mesh");
 	static_assert(!availableAtReport(3, 3), "first later mesh");

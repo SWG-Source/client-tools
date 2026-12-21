@@ -44,7 +44,7 @@ def check_probe(flags, library):
     with tempfile.TemporaryDirectory(dir=WORK, ignore_cleanup_errors=True) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare-v20.csv"
+        log = directory / "visibility-compare-v21.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -77,7 +77,7 @@ def check_probe(flags, library):
                         static_enabled=0, static_candidates=1, static_tested=1, static_rechecks=1, static_skipped=0, grid_tests=1, grid_kept=0,
                         cached_stable=0, uncached_seen=0, uncached_stable=0, mesh_direct=3, mesh_detail=0, mesh_context=1, mesh_guard=1,
                         mesh_terrain=0, mesh_bounds=0, mesh_budget=0,
-                        terrain_timing="TestChunk=1:0:0:0|Unknown=1:1:0:0",
+                        terrain_timing="TestChunk=1:0:0:0|Unknown=1:1:0:0", diagnostic_grid="Unknown=1:0:0:0",
                         by_class=("Actor=1:1:0:0:0:0:1:0:1:1:0:0:0:0:1:0:0|"
                                   "Edge=1:1:0:0:0:1:0:0:0:0:0:0:0:0:0:0:0|"
                                   "Moving=2:1:0:0:0:0:1:0:2:2:0:0:0:2:0:0:0|"
