@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v65.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v66.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v65.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v66.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -667,7 +667,7 @@ the eligible subset predicted outside before traversal. Neither counter
 authorizes a skip. Compare them with room_local_outside_reported to see
 whether any predicted rejection even reached the callback.
 
-## Before-query indoor trial (v65)
+## Before-query indoor trial (v66)
 
 In a separate comparison client, add visibility-room-prequery.enabled
 beside visibility-compare.enabled and visibility-room.enabled. Remove the
@@ -759,3 +759,20 @@ reports median, 95th percentile and maximum intervals in microseconds.
 room_pre_longest_streak counts consecutive sampled updates in a single visit,
 including controls and updates without eligible meshes. Full per-frame CSV
 logging increases disk use. Use this mode for short staging runs.
+
+## Indoor portal windows
+
+Add visibility-room-paths.enabled to a comparison client to traverse the
+padded graph before collecting props. Reuse each room's separate clipped
+openings for object tests. Skip the prop lookup after cell identification
+if no path reaches that cell. Shells remain available for comparison.
+dPVS still traverses the scene and emits callbacks. This filter only reduces
+work in the experimental scan. Remove the marker and restart to revert.
+
+room_path_cells counts captured cells including the camera cell.
+room_path_clipped counts cells without a reachable opening. room_path_bypassed
+counts skipped object-list entries before eligibility checks, not saved draws.
+room_path_conflicts counts cell or object reports in excluded rooms, unknown
+cell reports and differences with the padded post-query traversal.
+A conflict, failed traversal or invalid comparison sets room_path_halted
+and returns later samples to the unfiltered scan for the process.

@@ -44,7 +44,7 @@ def check_probe(flags, library):
     with tempfile.TemporaryDirectory(dir=WORK, ignore_cleanup_errors=True) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare-v65.csv"
+        log = directory / "visibility-compare-v66.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -99,6 +99,8 @@ def check_probe(flags, library):
                         room_pre_visit=0, room_pre_step=0, room_pre_mask=0, room_pre_unmatched=0,
                         room_pre_burst=0, room_pre_frame=0, room_pre_length=3,
                         room_pre_continuous=0, room_pre_interval_us=0,
+                        room_path_cells=0, room_path_clipped=0, room_path_bypassed=0,
+                        room_path_conflicts=0, room_path_halted=0,
                         room_trial_enabled=0, room_trial_checked=0, room_trial_eligible=0,
                         room_trial_outside=0, room_trial_confirmed=0, room_trial_skipped=0,
                         room_prop_keep=2, room_prop_keep_seen=2, room_prop_fallback=1, room_prop_fallback_seen=0,

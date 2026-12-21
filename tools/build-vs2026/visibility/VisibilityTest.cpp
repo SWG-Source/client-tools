@@ -66,6 +66,21 @@ static void run(MOC::Implementation requested)
 	cells[0].exits[1].open = true;
 	check();
 	CHECK(visible[1][0] && visible[1][1] && !visible[1][2] && !visible[2][0] && visible[2][1]);
+	Windows paths;
+	auto allClear = [](size_t, Rect, float) { return false; };
+	auto graph = cells;
+	for (auto &cell : graph)
+		cell.objects.clear();
+	Candidates empty;
+	CHECK(query(graph, 0, 1, allClear, empty, 4096, &paths));
+	CHECK(paths.size() == 3 && paths[1].size() == 2);
+	CHECK(inWindows(paths[1], left, 1) && inWindows(paths[1], right, 1));
+	CHECK(!inWindows(paths[1], center, 1) && inWindows(paths[1], invalid, 1));
+	CHECK(!inWindows(paths[2], left, 1) && inWindows(paths[2], right, 1));
+	graph[0].exits[1].open = false;
+	CHECK(query(graph, 0, 1, allClear, empty, 4096, &paths));
+	CHECK(paths[2].empty() && !inWindows(paths[2], invalid, 1));
+	CHECK(!query(graph, 0, 1, allClear, empty, 1, &paths) && paths.empty());
 	cells[0].exits[0].opening = near;
 	check();
 	CHECK(visible[1][2]);

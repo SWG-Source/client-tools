@@ -123,6 +123,23 @@ def summarize_rooms(row, counts, line):
         counts[key] += int(row[key])
 
 
+def summarize_paths(row, counts, line):
+    if not any(k.startswith("room_path_") for k in row):
+        return
+    try:
+        cells, clipped, bypassed, conflicts, halted = (
+            int(row["room_path_" + k]) for k in ("cells", "clipped", "bypassed", "conflicts", "halted"))
+        if (min(cells, clipped, bypassed, conflicts) < 0 or halted not in (0, 1)
+                or (cells and (cells != int(row["cells"]) or row["interior"] != "1" or clipped >= cells))
+                or (not cells and (clipped or conflicts)) or (bypassed and not clipped)
+                or (conflicts and not halted)):
+            raise ValueError(f"inconsistent room traversal at row {line}")
+    except KeyError as exc:
+        raise ValueError(f"incomplete room traversal at row {line}") from exc
+    counts.update(room_path_samples=int(cells > 0), room_path_cells=cells, room_path_clipped=clipped,
+                  room_path_bypassed=bypassed, room_path_conflicts=conflicts, room_path_halted_samples=halted)
+
+
 def summarize_prequery(row, counts, line):
     if not any(k.startswith("room_pre_") for k in row):
         return
@@ -166,6 +183,7 @@ def summarize(rows):
         if None in row or None in row.values():
             raise ValueError(f"row {line} has inconsistent column count")
         # Restoration matters even when another diagnostic invalidated the sample.
+        summarize_paths(row, counts, line)
         summarize_prequery(row, counts, line)
         visit = int(row.get("room_pre_visit", 0))
         step = int(row.get("room_pre_step", 0))

@@ -49,6 +49,21 @@ namespace Visibility
 	}
 
 	using Candidates = std::vector<std::vector<bool>>;
+	using Windows = std::vector<std::vector<Rect>>;
+
+	// Match the clear-depth query without merging disjoint paths to a room.
+	inline bool inWindows(std::vector<Rect> const &windows, Bounds const &bounds, float nearW)
+	{
+		if (windows.empty())
+			return false;
+		if (uncertain(bounds, nearW))
+			return true;
+		Rect clipped;
+		for (auto const &window : windows)
+			if (intersect(window, bounds.rect, clipped))
+				return true;
+		return false;
+	}
 
 	// Breadth-first order makes earlier visits at least as useful as later ones.
 	// Skip an opening only if one earlier window covers it completely. Combining
@@ -69,9 +84,11 @@ namespace Visibility
 	// work invalidates the entire result. The caller must retain its control path.
 	template<class Occluded>
 	bool query(std::vector<Cell> const &cells, size_t cameraCell, float nearW,
-		Occluded hidden, Candidates &result, size_t budget = 4096)
+		Occluded hidden, Candidates &result, size_t budget = 4096, Windows *paths = nullptr)
 	{
 		result.clear();
+		if (paths)
+			paths->clear();
 		if (!budget || cameraCell >= cells.size() || !std::isfinite(nearW) || nearW <= 0)
 			return false;
 		Candidates candidates;
@@ -112,6 +129,8 @@ namespace Visibility
 				queue.push_back({exit.target, next, current.depth+1});
 			}
 		}
+		if (paths)
+			paths->swap(windows);
 		result.swap(candidates);
 		return true;
 	}

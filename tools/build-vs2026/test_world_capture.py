@@ -177,6 +177,20 @@ class WorldCaptureTest(unittest.TestCase):
         self.assertEqual(counts["room_pre_excluded_seen"], 1)
         self.assertEqual(counts["room_pre_restored"], 1)
 
+    def test_precomputed_room_paths(self):
+        row = dict(self.room_row(), cells="4", room_path_cells="4", room_path_clipped="2",
+                   room_path_bypassed="7", room_path_conflicts="0", room_path_halted="0")
+        stopped = dict(row, valid="0", room_path_conflicts="1", room_path_halted="1")
+        counts = summarize([row, stopped])
+        self.assertEqual(counts["room_path_samples"], 2)
+        self.assertEqual(counts["room_path_bypassed"], 14)
+        self.assertEqual(counts["room_path_conflicts"], 1)
+        self.assertEqual(counts["room_path_halted_samples"], 1)
+        for change in (dict(room_path_clipped="4"), dict(room_path_cells="3"),
+                       dict(room_path_clipped="0"), dict(room_path_conflicts="1"), dict(interior="0")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "room traversal"):
+                summarize([dict(row, **change)])
+
     def test_continuous_room_frames(self):
         control = dict(self.prequery_row(), room_pre_limit="3", room_pre_halted="0",
                        room_pre_visit="1", room_pre_step="1", room_pre_seen="0",

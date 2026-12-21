@@ -27,7 +27,7 @@ namespace VisibilityProbe
 
 	bool beginRooms(Frame *);
 	void const *roomKey(Frame const *, unsigned index);
-	bool hasRoom(Frame const *, void const *cell);
+	bool hasRoom(Frame *, void const *cell);
 	void roomOwner(Frame *, void const *cell, void const *owner, Point center, float radius, float farZ, bool shell);
 	void finishRooms(Frame *, bool truncated);
 	constexpr unsigned roomBatchLimit = 3;
