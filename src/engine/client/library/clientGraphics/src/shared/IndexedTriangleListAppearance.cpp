@@ -12,13 +12,11 @@
 #include "clientGraphics/IndexedTriangleListAppearance.h"
 
 #include "clientGraphics/IndexedTriangleListShaderPrimitive.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
 #include "sharedCollision/BoxExtent.h"
 #include "sharedCollision/ExtentList.h"
 #include "sharedMath/IndexedTriangleList.h"
 
-#include "dpvsObject.hpp"
 
 #include <vector>
 
@@ -27,7 +25,7 @@
 IndexedTriangleListAppearance::IndexedTriangleListAppearance(const IndexedTriangleList *indexedTriangleList, const VectorArgb& color) 
 : Appearance(0),
   m_indexedTriangleListShaderPrimitive (0),
-	m_dpvsObject(0)
+	m_visibility()
 {
 	NOT_NULL (indexedTriangleList);
 	IndexedTriangleList * clone = indexedTriangleList->clone ();
@@ -45,7 +43,7 @@ IndexedTriangleListAppearance::IndexedTriangleListAppearance(const IndexedTriang
 
 	m_indexedTriangleListShaderPrimitive = new IndexedTriangleListShaderPrimitive (*this, clone, true, color);
 
-	m_dpvsObject = RenderWorld::createObject(this, extent->getBox());
+	m_visibility.createOrUpdateBox(*this, extent->getBox());
 }
 
 // ----------------------------------------------------------------------
@@ -54,15 +52,14 @@ IndexedTriangleListAppearance::~IndexedTriangleListAppearance()
 {
 	delete m_indexedTriangleListShaderPrimitive;
 	m_indexedTriangleListShaderPrimitive = 0;
-	m_dpvsObject->release();
-	m_dpvsObject = 0;
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
 
 DPVS::Object *IndexedTriangleListAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------

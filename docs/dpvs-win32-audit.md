@@ -284,3 +284,41 @@ The developer-prompt test compiles the actual selection methods with a
 recording stand-in. It checks repeated selection and deselection over three
 cycles with and without a write mesh. In game, cross a ridge, ride away
 and return. Check for missing ground, gaps and scenery visible through hills.
+
+## Win32 v47 dependency inventory
+
+The final v46 Eisley to Shifting Sands capture contains 368 samples.
+Of 4,594 static scenery candidates, 3,882 matched and 712 did not.
+No observed visible candidate was rejected. The unmatched candidates
+still need review before this scan can drive rendering.
+
+Run python tools/build-vs2026/visibility/audit_imports.py in the VS
+developer prompt immediately after each build. It matches the executable's
+named dPVS imports against undefined symbols in Release object files.
+Old objects or discarded functions can appear in this inventory. It cannot
+measure executed calls, inline code or engine types holding borrowed handles.
+
+| Build | Named imports | Matching object files |
+| --- | ---: | ---: |
+| v46 comparison | 53 | 17 |
+| v47 comparison | 53 | 11 |
+| v47 control | 47 | 10 |
+
+Dust, glow, fading text, nebulae, indexed triangle appearances and the
+water test now use Instance. The six comparison-only imports read visibility
+parents, models, model bounds and transforms. Both clients require the DLL.
+
+* Both builds use DpvsSceneModels, DpvsSceneRegistration, DpvsVisibilityCamera,
+  RenderWorld, RenderWorldCommander and RenderWorldServices.
+* Light, ReticleObject and ShadowBlobObject still use regions of influence.
+  Move these together and verify changes to range, activation and removal.
+* DetailAppearance still sets enabled state on children. MeshAppearance
+  reads parent state in the comparison build only.
+* SharedObject still holds object, cell and portal handles. Its hooks are
+  outside the DLL import count.
+
+Independent tests already cover outdoor static candidate discovery. Next,
+compare a client-owned set of registered objects against the existing scan
+before resolving each view. Keep dPVS responsible for drawing until the
+comparison covers portals, dynamic objects, regions and occluders. Interior
+props and space remain outstanding playtest coverage.

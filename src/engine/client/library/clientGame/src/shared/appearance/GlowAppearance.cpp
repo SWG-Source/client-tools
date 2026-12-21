@@ -13,7 +13,6 @@
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -31,8 +30,6 @@
 #include "sharedObject/Object.h"
 #include "sharedRandom/Random.h"
 
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 
 // ======================================================================
 
@@ -283,7 +280,7 @@ inline const Sphere &GlowAppearance::LocalShaderPrimitive::getSphere() const
 GlowAppearance::GlowAppearance(ShaderTemplate const * const shaderTemplateFront, ShaderTemplate const * const shaderTemplateBack, VectorArgb const & color, float scaleMin, float scaleMaxFront, float scaleMaxBack) :
 Appearance(NULL),
 m_localShaderPrimitive(NULL),
-m_dpvsObject(NULL),
+m_visibility(),
 m_glowBlocked(false),
 m_glowBlockScale(0.0f),
 m_glowTimer(Random::randomReal(0.25f, 0.5f))
@@ -300,8 +297,8 @@ m_glowTimer(Random::randomReal(0.25f, 0.5f))
 	if (shaderBack)
 		shaderBack->release();
 
-	updateDpvsTestModel();
-	NOT_NULL(m_dpvsObject);
+	initializeVisibilityBounds();
+	DEBUG_FATAL(m_visibility.empty(), ("Missing glow visibility instance"));
 
 	useRenderEffectsFlag(true);
 }
@@ -312,7 +309,7 @@ GlowAppearance::~GlowAppearance()
 {
 	delete m_localShaderPrimitive;
 	m_localShaderPrimitive = NULL;
-	IGNORE_RETURN(m_dpvsObject->release());
+	m_visibility.reset();
 
 }
 
@@ -384,7 +381,7 @@ void GlowAppearance::updateGlowVisibility(float const elapsedTimeSecs) const
 
 //----------------------------------------------------------------------
 
-void GlowAppearance::updateDpvsTestModel()
+void GlowAppearance::initializeVisibilityBounds()
 {
 	if (m_localShaderPrimitive == NULL)
 		return;
@@ -393,18 +390,14 @@ void GlowAppearance::updateDpvsTestModel()
 	e->setSphere(m_localShaderPrimitive->getSphere());
 	setExtent(ExtentList::fetch(e));
 
-	{
-		DPVS::Model * const sphereModel = RenderWorld::fetchSphereModel(getSphere());
-		m_dpvsObject = RenderWorld::createObject(this, sphereModel);
-		IGNORE_RETURN(sphereModel->release());
-	}
+	m_visibility.createSphere(*this, getSphere());
 } //lint !e429 //e ptr
 
 // ----------------------------------------------------------------------
 
 DPVS::Object * GlowAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 } //lint !e1763 //const func
 
 //----------------------------------------------------------------------

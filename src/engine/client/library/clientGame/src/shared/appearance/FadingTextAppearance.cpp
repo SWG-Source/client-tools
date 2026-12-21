@@ -14,7 +14,6 @@
 #include "UITypes.h"
 #include "clientGame/Game.h"
 #include "clientGraphics/Camera.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
 #include "clientUserInterface/CuiChatBubbleManager.h"
 #include "clientUserInterface/CuiObjectTextManager.h"
@@ -23,8 +22,6 @@
 #include "sharedCollision/Extent.h"
 #include "sharedObject/AlterResult.h"
 
-#include "dpvsObject.hpp"
-#include "dpvsModel.hpp"
 
 // ======================================================================
 
@@ -40,7 +37,7 @@ FadingTextAppearance::FadingTextAppearance(const Unicode::String & str, const Ve
 	m_color                 (new UIColor (CuiUtils::convertColor (color))),
 	m_sizeModifier          (sizeModifier),
 	m_sphere                (),
-	m_dpvsObject            (0),
+	m_visibility(),
 	m_fadeEnabled           (true),
 	m_textType              (textType),
 	m_renderWithChatBubbles (true),
@@ -49,11 +46,7 @@ FadingTextAppearance::FadingTextAppearance(const Unicode::String & str, const Ve
 	m_speedModifier(1.0f),
 	m_useScreenSpace        (false)
 {
-	{
-		DPVS::Model * const testModel = RenderWorld::fetchDefaultModel();
-		m_dpvsObject = RenderWorld::createObject(this, testModel);
-		IGNORE_RETURN(testModel->release());
-	}
+	m_visibility.create(*this);
 
 	// set unbounded to true so that it will render if not attached to an object
 	if (unbounded)
@@ -70,7 +63,7 @@ FadingTextAppearance::FadingTextAppearance(const Unicode::String & str, const Ve
 	m_color                 (new UIColor (CuiUtils::convertColor (color))),
 	m_sizeModifier          (sizeModifier),
 	m_sphere                (),
-	m_dpvsObject            (0),
+	m_visibility(),
 	m_fadeEnabled           (true),
 	m_textType              (textType),
 	m_renderWithChatBubbles (true),
@@ -79,11 +72,7 @@ FadingTextAppearance::FadingTextAppearance(const Unicode::String & str, const Ve
 	m_speedModifier(speedModifier),
 	m_useScreenSpace        (true)
 {
-	{
-		DPVS::Model * const testModel = RenderWorld::fetchDefaultModel();
-		m_dpvsObject = RenderWorld::createObject(this, testModel);
-		IGNORE_RETURN(testModel->release());
-	}
+	m_visibility.create(*this);
 	setUnBounded(true);
 }
 
@@ -94,15 +83,14 @@ FadingTextAppearance::~FadingTextAppearance ()
 	delete m_color;
 	m_color = 0;
 
-	IGNORE_RETURN(m_dpvsObject->release());
-	m_dpvsObject = 0;
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
 
 DPVS::Object *FadingTextAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 } //lint !e1763 // Const member indirectly modifies class // Logical const-ness is maintained.
 
 // ----------------------------------------------------------------------
@@ -207,7 +195,7 @@ const Sphere & FadingTextAppearance::getSphere() const
 
 void FadingTextAppearance::setUnBounded(const bool unBounded)
 {
-	m_dpvsObject->set(DPVS::Object::UNBOUNDED, unBounded);
+	m_visibility.setUnbounded(unBounded);
 }
 
 // ----------------------------------------------------------------------

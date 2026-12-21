@@ -11,6 +11,7 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 
 class Camera;
@@ -53,7 +54,7 @@ private:
 	float                 m_uvScale;
 
 	LocalShaderPrimitive* m_shaderPrimitive;
-	DPVS::Object*         m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 private:
 

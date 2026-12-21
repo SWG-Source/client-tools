@@ -18,6 +18,7 @@ struct UIColor;
 
 // ======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/TextAppearance.h"
 #include "sharedMath/VectorArgb.h"
 #include "sharedMath/Sphere.h"
@@ -61,7 +62,7 @@ private:
 	UIColor *                 m_color;
 	float                     m_sizeModifier;
 	Sphere                    m_sphere;
-	DPVS::Object *            m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 	bool                      m_fadeEnabled;
 	int                       m_textType;
 	bool                      m_renderWithChatBubbles;

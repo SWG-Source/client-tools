@@ -28,6 +28,7 @@
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DebugPrimitive.h"
 #include "clientGraphics/Graphics.h"
+#include "clientGraphics/SceneInstance.h"
 #include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
 #include "clientGraphics/ShaderTemplateList.h"
@@ -62,8 +63,6 @@
 #include <map>
 #include <vector>
 
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 
 //======================================================================
 
@@ -262,7 +261,7 @@ namespace NebulaManagerClientNamespace
 
 	private:
 
-		DPVS::Object * m_dpvsObject;
+		SceneVisibility::Instance m_visibility;
 
 		bool m_far;
 
@@ -275,18 +274,17 @@ namespace NebulaManagerClientNamespace
 
 	MyAppearance::MyAppearance(bool const appearanceIsFar) :
 	Appearance(NULL),
-	m_dpvsObject(NULL),
+	m_visibility(),
 	m_far(appearanceIsFar)
 	{
-		m_dpvsObject = RenderWorld::createUnboundedObject(this);
+		m_visibility.createUnbounded(*this);
 	}
 
 	//----------------------------------------------------------------------
 
 	MyAppearance::~MyAppearance()
 	{
-		IGNORE_RETURN(m_dpvsObject->release());
-		m_dpvsObject = NULL;
+		m_visibility.reset();
 	}
 
 	//----------------------------------------------------------------------
@@ -319,7 +317,7 @@ namespace NebulaManagerClientNamespace
 
 	DPVS::Object * MyAppearance::getDpvsObject() const
 	{
-		return m_dpvsObject;
+		return m_visibility.borrow();
 	} //lint !e1763 //return indirectly modifies class.
 
 	//----------------------------------------------------------------------

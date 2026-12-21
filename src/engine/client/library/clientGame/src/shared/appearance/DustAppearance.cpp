@@ -12,7 +12,6 @@
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/ShaderTemplateList.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -24,7 +23,6 @@
 #include "sharedObject/AlterResult.h"
 #include "sharedRandom/Random.h"
 
-#include "dpvsObject.hpp"
 
 #include <vector>
 
@@ -107,7 +105,7 @@ DustAppearance::LocalShaderPrimitive::LocalShaderPrimitive(Object const * const 
 	m_pointList.reserve(numberOfDust);
 	for (int i = 0; i < numberOfDust; ++i)
 	{
-		Vector const point = Vector::randomUnit() * (m_dustRadius * sqrt(Random::randomReal(0.f, 1.f)));
+		Vector const point = Vector::randomUnit() * static_cast<real>(m_dustRadius * sqrt(Random::randomReal(0.f, 1.f)));
 		m_pointList.push_back(point);
 	}
 }
@@ -230,9 +228,9 @@ void DustAppearance::install()
 DustAppearance::DustAppearance(Object const * referenceObject, int const numberOfDust, float const dustRadius) :
 	Appearance(0),
 	m_localShaderPrimitive(new LocalShaderPrimitive(referenceObject, numberOfDust, dustRadius)),
-	m_dpvsObject(NULL)
+	m_visibility()
 {
-	m_dpvsObject = RenderWorld::createObject(this, m_localShaderPrimitive->getRadius());
+	m_visibility.createOriginSphere(*this, m_localShaderPrimitive->getRadius());
 
 	useRenderEffectsFlag(true);
 }
@@ -242,14 +240,14 @@ DustAppearance::DustAppearance(Object const * referenceObject, int const numberO
 DustAppearance::~DustAppearance(void)
 {
 	delete m_localShaderPrimitive;
-	m_dpvsObject->release();
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
 
 DPVS::Object * DustAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------

@@ -10,6 +10,34 @@ from unittest.mock import patch
 import audit
 
 
+class VisibilityImportTest(unittest.TestCase):
+    def test_named_imports_and_undefined_references(self):
+        from visibility.audit_imports import imports, references
+
+        symbol = "?release@ReferenceCount@DPVS@@QBE_NXZ"
+        self.assertEqual(imports("    A0 " + symbol + " (public: bool release())\n"), {symbol})
+        for prefix in ("", "__imp_"):
+            row = "0F4 00000000 UNDEF notype () External | " + prefix + symbol
+            self.assertEqual(references(row), {symbol})
+            self.assertFalse(references(row.replace("UNDEF", "SECT1")))
+
+    def test_remaining_appearance_owners(self):
+        root = Path(__file__).resolve().parents[2] / "src/engine/client/library"
+        for path, factory in (
+                ("clientGame/src/shared/appearance/DustAppearance", "createOriginSphere"),
+                ("clientGame/src/shared/appearance/GlowAppearance", "createSphere"),
+                ("clientGame/src/shared/appearance/FadingTextAppearance", "create"),
+                ("clientGame/src/shared/space/NebulaManagerClient", "createUnbounded"),
+                ("clientGame/src/shared/test/WaterTestAppearance", "createOriginSphere"),
+                ("clientGraphics/src/shared/IndexedTriangleListAppearance", "createOrUpdateBox")):
+            with self.subTest(path=path):
+                source = (root / (path + ".cpp")).read_text(encoding="latin1")
+                self.assertNotIn("m_dpvsObject", source)
+                self.assertEqual(source.count("m_visibility." + factory + "("),
+                                 2 if path.endswith("FadingTextAppearance") else 1)
+                self.assertIn("m_visibility.reset();", source)
+
+
 class VisibilityProjectTest(unittest.TestCase):
     def test_camera_adapter_is_in_control_and_comparison_builds(self):
         from xml.etree import ElementTree

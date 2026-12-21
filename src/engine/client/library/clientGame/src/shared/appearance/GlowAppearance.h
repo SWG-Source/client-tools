@@ -10,6 +10,7 @@
 
 //======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/Timer.h"
 #include "sharedObject/Appearance.h"
 
@@ -40,13 +41,13 @@ protected:
 
 private:
 
-	void updateDpvsTestModel();
+	void initializeVisibilityBounds();
 	class LocalShaderPrimitive;
 
 private:
 
 	LocalShaderPrimitive * m_localShaderPrimitive;
-	DPVS::Object * m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 	mutable bool m_glowBlocked;
 	mutable float m_glowBlockScale;
 	mutable Timer m_glowTimer;

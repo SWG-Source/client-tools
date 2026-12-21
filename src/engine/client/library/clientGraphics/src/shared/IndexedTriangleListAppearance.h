@@ -12,6 +12,7 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 
 class IndexedTriangleListShaderPrimitive;
@@ -41,7 +42,7 @@ private:
 private:
 
 	IndexedTriangleListShaderPrimitive* m_indexedTriangleListShaderPrimitive;
-	DPVS::Object*                       m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 };
 
 // ======================================================================
