@@ -8,6 +8,15 @@
 namespace
 {
 	using namespace VisibilityProbe;
+	using SceneVisibility::PlacementChange;
+	static_assert(bindsCell(PlacementChange::Registration) && bindsCell(PlacementChange::Cell)
+		&& !bindsCell(PlacementChange::Transform), "movement preserves the current cell");
+	static_assert(!usesUnitScale(PlacementChange::Registration, true)
+		&& usesUnitScale(PlacementChange::Cell, true)
+		&& usesUnitScale(PlacementChange::Transform, true), "skeletal scale after registration");
+	static_assert(!usesUnitScale(PlacementChange::Registration, false)
+		&& !usesUnitScale(PlacementChange::Cell, false)
+		&& !usesUnitScale(PlacementChange::Transform, false), "ordinary owners keep scale");
 	constexpr auto portalClip = SceneVisibility::clipRect(40, 71, 3, 5, 35, 29);
 	static_assert(portalClip.x == 43 && portalClip.y == 76 && portalClip.width == 32 && portalClip.height == 24, "portal scissor");
 	static_assert(SceneVisibility::clipRect(8, 9, 4, 2, 4, 3).width == 0, "empty portal");

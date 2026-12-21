@@ -1,5 +1,6 @@
 #include "clientGraphics/FirstClientGraphics.h"
 #include "DpvsSceneRegistration.h"
+#include "ScenePlacement.h"
 
 #include "clientGraphics/RenderWorld.h"
 #include "sharedMath/IndexedTriangleList.h"
@@ -18,36 +19,64 @@ bool DpvsSceneRegistration::attached(DPVS::Object *handle)
 	return handle && handle->getCell() != NULL;
 }
 
-void DpvsSceneRegistration::attach(Object *object, DPVS::Object *dpvsObject)
+namespace
 {
-	if (!object || !dpvsObject)
+	// Convert once per owner, then apply the same pose to every visibility handle.
+	template<typename Iterator>
+	void applyPlacement(Object &owner, SceneVisibility::PlacementChange change,
+		Iterator first, Iterator last)
 	{
-		return;
-	}
+		using SceneVisibility::PlacementChange;
+		SceneVisibility::Placement const pose = SceneVisibility::placement(owner, change);
+		DPVS::Cell *cell = 0;
+		if (SceneVisibility::bindsCell(change))
+		{
+			NOT_NULL(pose.cell);
+			if (!pose.cell)
+				return;
+			cell = pose.cell->getDpvsCell();
+			NOT_NULL(cell);
+			if (!cell)
+				return;
+		}
 
-	const CellProperty *cell = object->getParentCell();
-	NOT_NULL(cell);
-	if (!cell)
-	{
-		return;
-	}
-
-	DPVS::Cell *dpvsCell = cell->getDpvsCell();
-	NOT_NULL(dpvsCell);
-	if (!dpvsCell)
-	{
-		return;
-	}
-
-	const Transform o2c = object->getTransform_o2c();
-	DPVS::Matrix4x4 dpvsTransform;
-	RenderWorld::convertToDpvsTransform(o2c, object->getScale(), dpvsTransform, *object);
-
-	dpvsObject->setCell(dpvsCell);
-	dpvsObject->setObjectToCellMatrix(dpvsTransform);
+		DPVS::Matrix4x4 matrix;
+		RenderWorld::convertToDpvsTransform(pose.objectToCell, pose.scale, matrix, owner);
+		for (; first != last; ++first)
+		{
+			DPVS::Object *handle = *first;
+			if (cell)
+				handle->setCell(cell);
+			handle->setObjectToCellMatrix(matrix);
 #if defined(SWG_VISIBILITY_COMPARE)
-	VisibilityProbe::recordWrite(dpvsObject, object, dpvsTransform.m, VisibilityProbe::WritePath::Registration);
+			using VisibilityProbe::WritePath;
+			WritePath const path = change == PlacementChange::Registration ? WritePath::Registration :
+				change == PlacementChange::Cell ? WritePath::Cell : WritePath::Transform;
+			VisibilityProbe::recordWrite(handle, &owner, matrix.m, path);
 #endif
+		}
+	}
+}
+
+void DpvsSceneRegistration::attach(Object *owner, DPVS::Object *handle)
+{
+	if (owner && handle)
+		applyPlacement(*owner, SceneVisibility::PlacementChange::Registration, &handle, &handle + 1);
+}
+
+void DpvsSceneRegistration::update(Object &owner, SceneVisibility::PlacementChange change)
+{
+	Object::DpvsObjects const *handles = owner.getDpvsObjects();
+	if (handles && !handles->empty())
+		applyPlacement(owner, change, handles->begin(), handles->end());
+}
+
+void DpvsSceneRegistration::detachAll(Object &owner)
+{
+	Object::DpvsObjects const *handles = owner.getDpvsObjects();
+	if (handles)
+		for (Object::DpvsObjects::const_iterator i = handles->begin(); i != handles->end(); ++i)
+			detach(*i);
 }
 
 // ----------------------------------------------------------------------

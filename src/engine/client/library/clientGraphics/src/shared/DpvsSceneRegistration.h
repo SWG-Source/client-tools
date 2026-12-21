@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SceneVisibility.h"
+
 class Appearance;
 class CellProperty;
 class Object;
@@ -11,6 +13,8 @@ namespace DpvsSceneRegistration
 {
 	void attach(Object *owner, DPVS::Object *handle);
 	void detach(DPVS::Object *handle);
+	void detachAll(Object &owner);
+	void update(Object &owner, SceneVisibility::PlacementChange change);
 	bool attached(DPVS::Object *handle);
 
 	DPVS::Cell *createCell(CellProperty *owner);

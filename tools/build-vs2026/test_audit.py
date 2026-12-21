@@ -66,6 +66,14 @@ class VisibilityProjectTest(unittest.TestCase):
             for call in ("->setCell(", "->setCellToWorldMatrix(", "DPVS::PhysicalPortal::create("):
                 self.assertNotIn(call, source)
 
+    def test_placement_and_notifications_do_not_write_backend_handles(self):
+        shared = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGraphics/src/shared"
+        for name in ("ScenePlacement.cpp", "ScenePlacement.h", "RenderWorld_OcclusionNotification.cpp"):
+            source = (shared / name).read_text(encoding="latin1")
+            for token in ("DPVS::", "getDpvsObjects(", "getDpvsCell(", "VisibilityProbe::",
+                          "setObjectToCellMatrix("):
+                self.assertNotIn(token, source)
+
     def test_detail_and_mesh_use_the_same_visibility_switch(self):
         from xml.etree import ElementTree
 

@@ -111,6 +111,17 @@ use their parent cell and scaled local transform. Cell contents keep their
 existing local transform and bind to the cell itself. Both object removal
 paths clear the comparison record before detaching.
 
-The shared engine still stores dPVS handles. The next step is to separate
-the data describing an object placement from the backend handles used to
-apply it. Keep the existing door appearance and ownership in RenderWorld.
+The shared engine still stores dPVS handles. RenderWorld owns the door appearance.
+
+## Win32 v36 object placement
+
+The v35 playtest recorded 233 samples, including 78 room samples. No observed
+visible candidate was rejected. The room samples included shells but no local
+or neighboring room candidates.
+
+ScenePlacement captures the engine transform, scale and optional parent cell
+for a single synchronous update. Registration binds the cell and uses the
+owner scale. Movement retains the current binding. Cell changes rebind before
+writing the matrix. Both notifications use unit scale for skeletal owners.
+The adapter converts once per update, then writes each handle and reports
+the original comparison path. Cell-owned contents still use their own path.

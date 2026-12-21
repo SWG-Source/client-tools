@@ -7,6 +7,18 @@ class Transform;
 // Client-owned camera boundary. No backend handles or graphics library types.
 namespace SceneVisibility
 {
+	enum class PlacementChange { Registration, Cell, Transform };
+
+	constexpr bool bindsCell(PlacementChange change)
+	{
+		return change != PlacementChange::Transform;
+	}
+
+	constexpr bool usesUnitScale(PlacementChange change, bool skeletal)
+	{
+		return change != PlacementChange::Registration && skeletal;
+	}
+
 	struct ClipRect
 	{
 		int x, y, width, height;

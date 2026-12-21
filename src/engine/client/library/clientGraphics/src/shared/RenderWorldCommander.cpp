@@ -35,10 +35,7 @@
 #include "dpvsModel.hpp"
 #include "../../../clientObject/src/shared/appearance/DetailAppearanceTemplate.h"
 
-namespace RenderWorld_OcclusionNotificationNamespace
-{
-	Vector const &GetObjectScale(Object const &);
-}
+#include "ScenePlacement.h"
 
 namespace VisibilityProbe
 {
@@ -82,7 +79,7 @@ namespace VisibilityProbe
 		};
 		Matrix const engine = cameraPose(owner.getScale());
 		// Movement and cell notifications deliberately use unit scale for skeletal owners.
-		Vector const &notifiedScale = RenderWorld_OcclusionNotificationNamespace::GetObjectScale(owner);
+		Vector const &notifiedScale = SceneVisibility::placementScale(owner, SceneVisibility::PlacementChange::Transform);
 		Matrix const notified = notifiedScale == owner.getScale() ? engine : cameraPose(notifiedScale);
 		bool const skeletal = appearance.asSkeletalAppearance2() != 0;
 		CellPose pose = {};

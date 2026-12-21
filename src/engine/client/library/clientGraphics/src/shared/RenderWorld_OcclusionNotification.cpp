@@ -9,32 +9,7 @@
 #include "clientGraphics/FirstClientGraphics.h"
 #include "clientGraphics/RenderWorld_OcclusionNotification.h"
 
-#include "sharedObject/appearance.h"
-#include "sharedObject/CellProperty.h"
-
-#include "dpvs.hpp"
-#if defined(SWG_VISIBILITY_COMPARE)
-#include "VisibilityProbe.h"
-#endif
-
-// ======================================================================
-
-namespace RenderWorld_OcclusionNotificationNamespace
-{
-	const Vector &GetObjectScale(const Object &object);
-}
-using namespace RenderWorld_OcclusionNotificationNamespace;
-
-// ======================================================================
-
-const Vector &RenderWorld_OcclusionNotificationNamespace::GetObjectScale(const Object &object)
-{
-	const Appearance * appearance = object.getAppearance();
-	if (appearance && appearance->asSkeletalAppearance2())
-		return Vector::xyz111;
-
-	return object.getScale();
-}
+#include "DpvsSceneRegistration.h"
 
 // ======================================================================
 
@@ -67,18 +42,7 @@ void RenderWorld::OcclusionNotification::addToWorld(Object &object) const
 
 void RenderWorld::OcclusionNotification::removeFromWorld(Object &object) const
 {
-	const Object::DpvsObjects *dpvsObjects = object.getDpvsObjects();
-	if (dpvsObjects)
-	{
-		const Object::DpvsObjects::const_iterator iEnd = dpvsObjects->end();
-		for (Object::DpvsObjects::const_iterator i = dpvsObjects->begin(); i != iEnd; ++i)
-		{
-#if defined(SWG_VISIBILITY_COMPARE)
-			VisibilityProbe::forgetWrite(*i);
-#endif
-			(*i)->setCell(NULL);
-		}
-	}
+	DpvsSceneRegistration::detachAll(object);
 }
 
 // ----------------------------------------------------------------------
@@ -115,28 +79,7 @@ void RenderWorld::OcclusionNotification::cellChanged(Object &object, bool dueToP
 {
 	UNREF(dueToParentChange);
 
-	const Object::DpvsObjects *dpvsObjects = object.getDpvsObjects();
-	if (dpvsObjects)
-	{
-		const CellProperty *cell = object.getParentCell();
-		NOT_NULL(cell);
-		DPVS::Cell *dpvsCell = cell->getDpvsCell();
-		NOT_NULL(dpvsCell);
-
-		DPVS::Matrix4x4 dpvsTransform;
-		convertToDpvsTransform(object.getTransform_o2c(), GetObjectScale(object), dpvsTransform, object);
-
-		const Object::DpvsObjects::const_iterator iEnd = dpvsObjects->end();
-		for (Object::DpvsObjects::const_iterator i = dpvsObjects->begin(); i != iEnd; ++i)
-		{
-			DPVS::Object *dpvsObject = *i;
-			dpvsObject->setCell(dpvsCell);
-			dpvsObject->setObjectToCellMatrix(dpvsTransform);
-#if defined(SWG_VISIBILITY_COMPARE)
-			VisibilityProbe::recordWrite(dpvsObject, &object, dpvsTransform.m, VisibilityProbe::WritePath::Cell);
-#endif
-		}
-	}
+	DpvsSceneRegistration::update(object, SceneVisibility::PlacementChange::Cell);
 }
 
 // ----------------------------------------------------------------------
@@ -150,21 +93,7 @@ void RenderWorld::OcclusionNotification::extentChanged(Object &object) const
 
 void RenderWorld::OcclusionNotification::transformChanged(Object &object) const
 {
-	const Object::DpvsObjects *dpvsObjects = object.getDpvsObjects();
-	if (dpvsObjects)
-	{
-		DPVS::Matrix4x4 dpvsTransform;
-		convertToDpvsTransform(object.getTransform_o2c(), GetObjectScale(object), dpvsTransform, object);
-
-		const Object::DpvsObjects::const_iterator iEnd = dpvsObjects->end();
-		for (Object::DpvsObjects::const_iterator i = dpvsObjects->begin(); i != iEnd; ++i)
-		{
-			(*i)->setObjectToCellMatrix(dpvsTransform);
-#if defined(SWG_VISIBILITY_COMPARE)
-			VisibilityProbe::recordWrite(*i, &object, dpvsTransform.m, VisibilityProbe::WritePath::Transform);
-#endif
-		}
-	}
+	DpvsSceneRegistration::update(object, SceneVisibility::PlacementChange::Transform);
 }
 
 // ======================================================================
