@@ -172,3 +172,18 @@ Legacy assets can derive bounds from level zero. The instance clears its
 occluder while fading and restores it only when a write mesh exists.
 The comparison build checks the active write model against the cached one
 before using its geometry. Object handles and traversal still use dPVS.
+
+## Win32 v40 appearance instance ownership
+
+V39 recorded 151 samples and 1,837 scenery candidates. No observed visible
+candidate was rejected. The report contained no room samples.
+
+Mesh, component and detail appearances each own a noncopyable Instance.
+Creation stays deferred to the original point in each constructor. The
+control path permits a null parent when creating the first detail level.
+The comparison switch can still create the parent first.
+
+Explicit reset preserves cleanup order. Meshes release before their shader
+set, components before their children, and detail roots after their children.
+The destructor can safely run after reset. SharedObject, child state updates
+and comparison code still borrow dPVS handles. Traversal is unchanged.

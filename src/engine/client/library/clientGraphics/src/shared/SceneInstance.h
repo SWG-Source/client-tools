@@ -1,0 +1,37 @@
+#pragma once
+
+class Appearance;
+namespace DPVS { class Object; }
+
+namespace SceneVisibility
+{
+	class Model;
+
+	// One reference owned by the appearance. Creation is deliberately deferred
+	// until the appearance has prepared its children and initial bounds.
+	class Instance
+	{
+	public:
+		Instance() : m_handle(0) {}
+		~Instance() { reset(); }
+		Instance(Instance const &) = delete;
+		Instance &operator=(Instance const &) = delete;
+
+		bool empty() const { return !m_handle; }
+		void create(Appearance &owner);
+		void create(Appearance &owner, Model const &initial);
+		void reset();
+		void setTestModel(Model const &model) const;
+		void setWriteModel(Model const &model) const;
+		void clearWriteModel() const;
+		void requestPreRender() const;
+		void suppressRender() const;
+		void linkChild(DPVS::Object &child) const;
+
+		// Borrowed only. SharedObject and the comparison probe still require this.
+		DPVS::Object *borrow() const { return m_handle; }
+
+	private:
+		DPVS::Object *m_handle;
+	};
+}

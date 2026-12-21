@@ -1,3 +1,4 @@
+#include "../../../src/engine/client/library/clientGraphics/src/shared/SceneInstance.h"
 #include "../../../src/engine/client/library/clientGraphics/src/shared/SceneModel.h"
 #include <type_traits>
 #include "../../../src/engine/client/library/clientGraphics/src/shared/SceneBounds.h"
@@ -10,6 +11,11 @@
 
 namespace
 {
+	static_assert(sizeof(SceneVisibility::Instance) == sizeof(void *), "one pointer per instance");
+	static_assert(!std::is_copy_constructible<SceneVisibility::Instance>::value &&
+		!std::is_copy_assignable<SceneVisibility::Instance>::value, "unique instance ownership");
+	static_assert(!std::is_trivially_destructible<SceneVisibility::Instance>::value,
+		"instance cleanup must run on destruction");
 	static_assert(sizeof(SceneVisibility::Model) == sizeof(void *), "one pointer per cached model");
 	static_assert(!std::is_copy_constructible<SceneVisibility::Model>::value &&
 		!std::is_copy_assignable<SceneVisibility::Model>::value, "a cache cannot duplicate ownership");

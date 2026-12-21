@@ -15,6 +15,7 @@
 class MeshAppearanceTemplate;
 class ShaderPrimitiveSet;
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 
 // ======================================================================
@@ -78,7 +79,7 @@ private:
 protected:
 
 	ShaderPrimitiveSet *m_shaderPrimitiveSet;
-	DPVS::Object       *m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 	bool                m_needsSetTexture;
 	bool                m_obeyOpaqueAlpha;

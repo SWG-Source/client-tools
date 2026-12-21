@@ -221,7 +221,7 @@ DetailAppearance::DetailAppearance(const DetailAppearanceTemplate *detailAppeara
 	m_setTextureTexture(0),
 	m_setShadowBlobAllowed(false),
 	m_crossFadeEnabled(!detailAppearanceTemplate->getDisableLodCrossFade()),
-	m_dpvsObject (NULL),
+	m_visibility(),
 	m_userControlled(false),
 	m_alters(0),
 	m_currentDetailLevel(-1),
@@ -252,7 +252,7 @@ DetailAppearance::DetailAppearance(const DetailAppearanceTemplate *detailAppeara
 	// test shape still needs level zero, so start with the default model.
 	auto createVisibilityRoot = [this]()
 	{
-		m_dpvsObject = RenderWorld::createObjectWithDefaultModel(this);
+		m_visibility.create(*this);
 	};
 #if defined(SWG_VISIBILITY_COMPARE)
 	if (VisibilityProbe::parentFirstEnabled())
@@ -266,21 +266,21 @@ DetailAppearance::DetailAppearance(const DetailAppearanceTemplate *detailAppeara
 			IGNORE_RETURN (getAppearance (i));
 	}
 
-	if (!m_dpvsObject)
+	if (m_visibility.empty())
 		createVisibilityRoot();
 
 	// now that we've loaded appearance 0, we will have an appropriate test shape, even for old art.
 	{
 		ensureTestModel(detailAppearanceTemplate);
-		RenderWorld::setTestModel(*m_dpvsObject, detailAppearanceTemplate->getTestModel());
+		m_visibility.setTestModel(detailAppearanceTemplate->getTestModel());
 	}
 
 	// we need the preRender callback to do LOD selection
-	m_dpvsObject->set(DPVS::Object::REPORT_IMMEDIATELY, true);
+	m_visibility.requestPreRender();
 
 #ifndef _DEBUG
 	// in debug builds, DetailAppearance::render() will draw the debug shapes.  In release builds, it does nothing, and we don't even need the render callback.
-	m_dpvsObject->set(DPVS::Object::INFORM_VISIBLE, false);
+	m_visibility.suppressRender();
 #endif
 
 #ifdef _DEBUG
@@ -306,7 +306,7 @@ DetailAppearance::~DetailAppearance()
 		m_setTextureTexture = 0;
 	}
 
-	IGNORE_RETURN(m_dpvsObject->release());
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -357,10 +357,10 @@ Appearance* DetailAppearance::_getAppearance(int detailLevel)
 		DPVS::Object * const dpvsObject = appearance->getDpvsObject();
 		if (dpvsObject)
 		{
-			dpvsObject->setVisibilityParent(m_dpvsObject);
+			m_visibility.linkChild(*dpvsObject);
 #if defined(SWG_VISIBILITY_COMPARE)
 			if (detailLevel == 0 && VisibilityProbe::parentFirstEnabled())
-				VisibilityProbe::recordInitialLink(m_dpvsObject && dpvsObject->getVisibilityParent() == m_dpvsObject);
+				VisibilityProbe::recordInitialLink(!m_visibility.empty() && dpvsObject->getVisibilityParent() == m_visibility.borrow());
 #endif
 			dpvsObject->set(DPVS::Object::ENABLED, false);
 		}
@@ -539,7 +539,7 @@ int DetailAppearance::_chooseDetailLevel() const
 
 DPVS::Object *DetailAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 } //lint !e1763 // (Info -- Member function 'DetailAppearance::getDpvsObject(void) const' marked as const indirectly modifies class) // Intentional.
 
 // ----------------------------------------------------------------------
@@ -551,7 +551,7 @@ void DetailAppearance::addToWorld()
 	// re-fade in appearances when they have changed owners.  this is common when we cache old appearances to be used later.
 	m_timer = 0.0f;
 	m_currentDetailLevel = -1;
-	RenderWorld::clearWriteModel(*m_dpvsObject);
+	m_visibility.clearWriteModel();
 
 	for (int i = 0; i < m_appearanceListSize; ++i)
 	{
@@ -933,7 +933,7 @@ void DetailAppearance::_updateLodSettings(int lodIndex)
 
 void DetailAppearance::_setDpvsWriteShape()
 {
-	RenderWorld::setWriteModel(*m_dpvsObject, getDetailAppearanceTemplate()->getWriteModel());
+	m_visibility.setWriteModel(getDetailAppearanceTemplate()->getWriteModel());
 }
 
 // ----------------------------------------------------------------------

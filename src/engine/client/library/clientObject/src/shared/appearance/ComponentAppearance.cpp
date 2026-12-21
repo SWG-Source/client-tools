@@ -28,7 +28,7 @@
 ComponentAppearance::ComponentAppearance(const ComponentAppearanceTemplate* componentAppearanceTemplate):	
 	Appearance(componentAppearanceTemplate),
 	m_needExtentCalculated(true),
-	m_dpvsObject(NULL),
+	m_visibility(),
 	m_objectList(NULL)
 {
 	const int numberOfComponents = componentAppearanceTemplate->getNumberOfComponents();
@@ -51,9 +51,9 @@ ComponentAppearance::ComponentAppearance(const ComponentAppearanceTemplate* comp
 
 	// Old templates may need the default model until their children finish loading.
 	ensureTestModel(componentAppearanceTemplate);
-	m_dpvsObject = RenderWorld::createObject(this, componentAppearanceTemplate->getTestModel());
+	m_visibility.create(*this, componentAppearanceTemplate->getTestModel());
 
-	m_dpvsObject->set(DPVS::Object::INFORM_VISIBLE, false);
+	m_visibility.suppressRender();
 
 	//-- Set parent DPVS object for all components.
 	//   We don't do this when we create the child objects above because
@@ -69,7 +69,7 @@ ComponentAppearance::ComponentAppearance(const ComponentAppearanceTemplate* comp
 
 			DPVS::Object *childDpvsObject = appearance->getDpvsObject();
 			NOT_NULL(childDpvsObject);
-			childDpvsObject->setVisibilityParent(m_dpvsObject);
+			m_visibility.linkChild(*childDpvsObject);
 		}
 	}
 }
@@ -78,8 +78,7 @@ ComponentAppearance::ComponentAppearance(const ComponentAppearanceTemplate* comp
 
 ComponentAppearance::~ComponentAppearance()
 {
-	IGNORE_RETURN(m_dpvsObject->release());
-	m_dpvsObject = 0;
+	m_visibility.reset();
 
 	m_objectList->removeAll(true);
 	delete m_objectList;
@@ -315,14 +314,14 @@ void ComponentAppearance::calculateExtent()
 		NOT_NULL(extent);
 		SceneVisibility::Model box;
 		box.setBox(extent->getBox());
-		RenderWorld::setTestModel(*m_dpvsObject, box);
+		m_visibility.setTestModel(box);
 		m_needExtentCalculated = false;
 		return;
 	}
 
 	ensureTestModel(appearanceTemplate);
 	if (!appearanceTemplate->getTestModel().empty())
-		RenderWorld::setTestModel(*m_dpvsObject, appearanceTemplate->getTestModel());
+		m_visibility.setTestModel(appearanceTemplate->getTestModel());
 }
 
 //-------------------------------------------------------------------
@@ -358,7 +357,7 @@ void ComponentAppearance::setOwner(Object *newOwner)
 
 DPVS::Object *ComponentAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 } //lint !e1763 // (Info -- Member function 'ComponentAppearance::getDpvsObject(void) const' marked as const indirectly modifies class) // As designed.
 
 //-------------------------------------------------------------------

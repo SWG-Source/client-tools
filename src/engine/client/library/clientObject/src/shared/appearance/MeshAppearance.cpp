@@ -94,7 +94,7 @@ const MeshAppearanceTemplate *MeshAppearance::getMeshAppearanceTemplate() const
 MeshAppearance::MeshAppearance(const MeshAppearanceTemplate *meshAppearanceTemplate)
 :	Appearance(NON_NULL(meshAppearanceTemplate)),
 	m_shaderPrimitiveSet(NULL),
-	m_dpvsObject(NULL),
+	m_visibility(),
 	m_needsSetTexture(false),
 	m_obeyOpaqueAlpha(false),
 	m_obeyAlphaAlpha(false),
@@ -106,7 +106,7 @@ MeshAppearance::MeshAppearance(const MeshAppearanceTemplate *meshAppearanceTempl
 	m_lastCouldRenderShadow(false),
 	m_lastCouldRenderReticles(false)
 {
-	m_dpvsObject = RenderWorld::createObjectWithDefaultModel(this);
+	m_visibility.create(*this);
 	create();
 
 	meshAppearanceTemplate->meshAppearanceCreated();
@@ -125,8 +125,7 @@ MeshAppearance::~MeshAppearance()
 	if (!m_shaderPrimitiveSet)
 		getMeshAppearanceTemplate()->removeAsynchronouslyLoadedAppearance(this);
 
-	m_dpvsObject->release();
-	m_dpvsObject = NULL;
+	m_visibility.reset();
 
 	delete m_shaderPrimitiveSet;
 	m_shaderPrimitiveSet = NULL;
@@ -157,7 +156,7 @@ void MeshAppearance::create()
 	if (meshAppearanceTemplate->isLoaded())
 	{
 		m_shaderPrimitiveSet = meshAppearanceTemplate->getShaderPrimitiveSetTemplate()->createShaderPrimitiveSet(*this);
-		RenderWorld::setTestModel(*m_dpvsObject, meshAppearanceTemplate->getVisibilityModel());
+		m_visibility.setTestModel(meshAppearanceTemplate->getVisibilityModel());
 		setExtent(ExtentList::fetch(meshAppearanceTemplate->getExtent()));
 
 		m_shaderPrimitiveSet->setCustomizationData(m_customizationData);
@@ -217,7 +216,7 @@ float MeshAppearance::alter(float time)
 
 DPVS::Object *MeshAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------
@@ -266,7 +265,7 @@ void MeshAppearance::render() const
 		{
 #if defined(SWG_VISIBILITY_COMPARE)
 			if (VisibilityProbe::current)
-				(void)VisibilityProbe::skipStaticDraw(VisibilityProbe::current, m_dpvsObject, VisibilityProbe::MeshKind::Fade);
+				(void)VisibilityProbe::skipStaticDraw(VisibilityProbe::current, m_visibility.borrow(), VisibilityProbe::MeshKind::Fade);
 #endif
 			m_shaderPrimitiveSet->addWithAlphaFadeOpacity(m_obeyOpaqueAlpha, m_opaqueAlpha, m_obeyAlphaAlpha, m_alphaAlpha);
 		}
@@ -279,6 +278,7 @@ void MeshAppearance::render() const
 			{
 				using VisibilityProbe::MeshKind;
 				using VisibilityProbe::ParentReason;
+				DPVS::Object *const handle = m_visibility.borrow();
 				Object const *const candidate = getOwner();
 				bool cached = false;
 				MeshKind kind = candidate ? VisibilityProbe::classifyScenery(*candidate, cached) : MeshKind::NonClient;
@@ -289,14 +289,14 @@ void MeshAppearance::render() const
 					VisibilityProbe::Matrix expected;
 					static_assert(sizeof(expected.m) == sizeof(currentPose.m), "Matrix layout mismatch");
 					memcpy(expected.m, currentPose.m, sizeof(expected.m));
-					kind = VisibilityProbe::checkStaticHistory(VisibilityProbe::current, m_dpvsObject, candidate, expected, cached);
+					kind = VisibilityProbe::checkStaticHistory(VisibilityProbe::current, handle, candidate, expected, cached);
 				}
 				if (kind == MeshKind::Direct && candidate->getAppearance() != this)
 				{
 					kind = MeshKind::OtherDetail;
 					Appearance const *root = candidate->getAppearance();
 					DetailAppearance const *detail = root ? root->asDetailAppearance() : 0;
-					DPVS::Object const *parent = m_dpvsObject->getVisibilityParent();
+					DPVS::Object const *parent = handle->getVisibilityParent();
 					if (detail && !parent)
 					{
 						bool const active = detail->isCurrentLoadedChild(this);
@@ -304,19 +304,19 @@ void MeshAppearance::render() const
 						// Level zero is created before the root dPVS object exists.
 						// Inspect the engine's root independently. Never relink or omit this child.
 						DPVS::Object const *const expected = detail->visibilityRootForComparison();
-						bool const owned = expected && expected != m_dpvsObject && expected->getUserPointer() == root &&
-							root->getOwner() == candidate && m_dpvsObject->getUserPointer() == this;
-						bool const sameCell = owned && expected->getCell() && expected->getCell() == m_dpvsObject->getCell();
+						bool const owned = expected && expected != handle && expected->getUserPointer() == root &&
+							root->getOwner() == candidate && handle->getUserPointer() == this;
+						bool const sameCell = owned && expected->getCell() && expected->getCell() == handle->getCell();
 						bool const safeRoot = sameCell && !expected->getVisibilityParent() && !expected->getWriteModel() &&
 							!expected->test(DPVS::Object::UNBOUNDED) && expected->test(DPVS::Object::ENABLED);
-						VisibilityProbe::inspectMissingParent(VisibilityProbe::current, m_dpvsObject,
+						VisibilityProbe::inspectMissingParent(VisibilityProbe::current, handle,
 							active && detail->getCurrentDetailLevel() == 0, active && !detail->hasPendingDetailChange(),
 							owned, sameCell, safeRoot);
 					}
 					else if (detail && parent->getUserPointer() != root)
 						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, parent->getUserPointer() ? ParentReason::OtherRoot : ParentReason::NoRoot,
 							detail->isCurrentLoadedChild(this));
-					else if (detail && parent->getCell() != m_dpvsObject->getCell())
+					else if (detail && parent->getCell() != handle->getCell())
 						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Cell, detail->isCurrentLoadedChild(this));
 					else if (detail && parent->getVisibilityParent())
 						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Nested, detail->isCurrentLoadedChild(this));
@@ -332,7 +332,7 @@ void MeshAppearance::render() const
 							kind = MeshKind::CurrentDetail;
 					}
 				}
-				skip = VisibilityProbe::skipStaticDraw(VisibilityProbe::current, m_dpvsObject, kind);
+				skip = VisibilityProbe::skipStaticDraw(VisibilityProbe::current, handle, kind);
 			}
 			if (!skip)
 #endif

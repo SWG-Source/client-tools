@@ -11,6 +11,7 @@
 
 //===================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 
 class ComponentAppearanceTemplate;
@@ -72,7 +73,7 @@ private:
 private:
 
 	bool                 m_needExtentCalculated;
-	DPVS::Object *       m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 	mutable ObjectList * m_objectList;
 };
 

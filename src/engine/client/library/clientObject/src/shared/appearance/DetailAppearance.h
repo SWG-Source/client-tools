@@ -15,6 +15,7 @@
 class DetailAppearanceTemplate;
 class IndexedTriangleListShaderPrimitive;
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 
 // ======================================================================
@@ -82,7 +83,7 @@ public:
 	int  getCurrentDetailLevel() const;
 
 #if defined(SWG_VISIBILITY_COMPARE)
-	DPVS::Object const *visibilityRootForComparison() const { return m_dpvsObject; }
+	DPVS::Object const *visibilityRootForComparison() const { return m_visibility.borrow(); }
 	bool hasPendingDetailChange() const { return m_nextDetailLevel >= 0; }
 	// Observe an existing slot without calling the lazy-loading getAppearance().
 	bool isCurrentLoadedChild(Appearance const *child) const
@@ -172,7 +173,7 @@ private:
 	bool                                 m_setShadowBlobAllowed;
 	bool                                 m_crossFadeEnabled;
 
-	mutable DPVS::Object*                m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 	bool                                 m_userControlled;
 	int8                                 m_alters;

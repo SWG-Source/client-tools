@@ -3,6 +3,7 @@
 #include "DpvsSceneModels.h"
 #include "SceneBounds.h"
 #include "SceneModel.h"
+#include "SceneInstance.h"
 
 #include "sharedMath/AxialBox.h"
 #include "sharedMath/Sphere.h"
@@ -97,6 +98,59 @@ bool RenderWorld::matchesModel(SceneVisibility::Model const &model, DPVS::Model 
 void RenderWorld::setTestModel(DPVS::Object &object, SceneVisibility::Model const &model)
 {
 	object.setTestModel(model.m_model);
+}
+
+void SceneVisibility::Instance::create(Appearance &owner)
+{
+	IS_NULL(m_handle);
+	m_handle = RenderWorld::createObjectWithDefaultModel(&owner);
+}
+
+void SceneVisibility::Instance::create(Appearance &owner, Model const &initial)
+{
+	IS_NULL(m_handle);
+	m_handle = RenderWorld::createObject(&owner, initial);
+}
+
+void SceneVisibility::Instance::reset()
+{
+	if (m_handle)
+	{
+		DPVS::Object *handle = m_handle;
+		m_handle = 0;
+		IGNORE_RETURN(handle->release());
+	}
+}
+
+void SceneVisibility::Instance::setTestModel(Model const &model) const
+{
+	RenderWorld::setTestModel(*m_handle, model);
+}
+
+void SceneVisibility::Instance::setWriteModel(Model const &model) const
+{
+	RenderWorld::setWriteModel(*m_handle, model);
+}
+
+void SceneVisibility::Instance::clearWriteModel() const
+{
+	RenderWorld::clearWriteModel(*m_handle);
+}
+
+void SceneVisibility::Instance::requestPreRender() const
+{
+	m_handle->set(DPVS::Object::REPORT_IMMEDIATELY, true);
+}
+
+void SceneVisibility::Instance::suppressRender() const
+{
+	m_handle->set(DPVS::Object::INFORM_VISIBLE, false);
+}
+
+void SceneVisibility::Instance::linkChild(DPVS::Object &child) const
+{
+	// The first detail level can be built before its root in the control build.
+	child.setVisibilityParent(m_handle);
 }
 
 // Keep the legacy API for callers that still own dPVS references.

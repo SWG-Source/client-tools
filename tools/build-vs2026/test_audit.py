@@ -101,14 +101,30 @@ class VisibilityProjectTest(unittest.TestCase):
                 for token in ("DPVS::Model", "->setTestModel(", "->setWriteModel(", "fetchDefaultModel("):
                     self.assertNotIn(token, instance)
 
+    def test_appearance_instance_teardown_order(self):
+        folder = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientObject/src/shared/appearance"
+        for kind, cleanup, release_first in (
+                ("Mesh", "delete m_shaderPrimitiveSet", True),
+                ("Component", "m_objectList->removeAll(true)", True),
+                ("Detail", "delete m_appearanceList [i]", False)):
+            with self.subTest(kind=kind):
+                name = kind + "Appearance"
+                source = (folder / (name + ".cpp")).read_text(encoding="latin1")
+                header = (folder / (name + ".h")).read_text(encoding="latin1")
+                self.assertNotIn("m_dpvsObject", header + source)
+                destructor = source.split(name + "::~" + name + "()", 1)[1].split("\n}", 1)[0]
+                self.assertEqual(destructor.count("m_visibility.reset()"), 1)
+                self.assertEqual(destructor.index("m_visibility.reset()") < destructor.index(cleanup),
+                                 release_first)
+
     def test_detail_write_model_stays_separate_from_test_bounds(self):
         folder = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientObject/src/shared/appearance"
         template = (folder / "DetailAppearanceTemplate.cpp").read_text(encoding="latin1")
         self.assertIn("m_writeModel.setMesh(*m_writeShape)", template)
         self.assertIn("m_testModel.setMesh(*m_testShape)", template)
         instance = (folder / "DetailAppearance.cpp").read_text(encoding="latin1")
-        self.assertIn("RenderWorld::clearWriteModel(*m_dpvsObject)", instance)
-        self.assertIn("RenderWorld::setWriteModel(*m_dpvsObject, getDetailAppearanceTemplate()->getWriteModel())",
+        self.assertIn("m_visibility.clearWriteModel()", instance)
+        self.assertIn("m_visibility.setWriteModel(getDetailAppearanceTemplate()->getWriteModel())",
                       instance)
 
     def test_detail_and_mesh_use_the_same_visibility_switch(self):
