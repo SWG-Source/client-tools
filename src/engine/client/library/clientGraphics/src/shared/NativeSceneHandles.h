@@ -52,9 +52,11 @@ namespace DPVS
 		}
 	};
 
+	class MeshModel;
 	class Model : public Handle
 	{
 	public:
+		virtual MeshModel const *mesh() const { return nullptr; }
 		Vector3 center = {};
 		float radius = 0;
 		void box(Vector3 const &lo, Vector3 const &hi)
@@ -96,10 +98,14 @@ namespace DPVS
 	class MeshModel : public Model
 	{
 	public:
-		static MeshModel *create(Vector3 const *vertices, Vector3i const *, int count, int, bool)
+		std::vector<Vector3> points;
+		std::vector<Vector3i> faces;
+		MeshModel const *mesh() const override { return faces.empty() ? nullptr : this; }
+		static MeshModel *create(Vector3 const *vertices, Vector3i const *indices, int count, int triangles, bool,
+			bool retain = true)
 		{
 			auto *model = new MeshModel;
-			if (count > 0)
+			if (vertices && count > 0)
 			{
 				Vector3 lo = vertices[0], hi = lo;
 				for (int n = 1; n < count; ++n)
@@ -109,6 +115,15 @@ namespace DPVS
 						hi.v[i] = (std::max)(hi.v[i], vertices[n].v[i]);
 					}
 				model->box(lo, hi);
+				// Only explicit write meshes are allowed to supply depth.
+				if (retain && indices && count <= 65536 && triangles > 0 && triangles <= 32768)
+				{
+					for (int i = 0; i < triangles; ++i)
+						for (int index : indices[i].v)
+							if (unsigned(index) >= unsigned(count)) return model;
+					model->points.assign(vertices, vertices + count);
+					model->faces.assign(indices, indices + triangles);
+				}
 			}
 			return model;
 		}
@@ -189,6 +204,17 @@ namespace DPVS
 		void set(Property p, bool on) { if (on) flags |= p; else flags &= ~unsigned(p); }
 		bool test(Property p) const { return (flags & p) != 0; }
 		void setVisibilityParent(Object *p) { parent = p ? p->life : Link<Object>(); }
+		// Detail children must not disappear behind their own parent's proxy.
+		bool hasWriterAncestor() const
+		{
+			Object const *current = *parent;
+			for (int n = 0; current && n < 64; ++n)
+			{
+				if (current->writer) return true;
+				current = *current->parent;
+			}
+			return current != nullptr;
+		}
 		bool enabled() const
 		{
 			Object const *current = this;

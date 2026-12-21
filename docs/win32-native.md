@@ -45,8 +45,8 @@ The native camera uses conservative bounds and an eight-level cell traversal.
 Only the first reachable entrance to each room triggers its doorway callback.
 With scissoring enabled, each neighboring room draws once within a rectangle
 enclosing all its visible openings. Object tests still use individual windows.
-The native camera lacks depth-buffer occlusion and the old minimum pixel
-coverage filter. Large scenes may submit more geometry.
+Native depth culling is experimental and off by default. The old minimum
+pixel coverage filter remains outstanding. Large scenes may submit more geometry.
 Region activation uses bounding sphere intersections. Doorway edges, light
 selection, detail transitions, shadows and performance need in-game validation.
 The native path does not depend on comparison logging. V69's proposed
@@ -58,3 +58,31 @@ NPC combat, a furnished house, Dathomir shadows and fog, and space flight.
 Check exit and reconnect. Record the build ID, location and any issue.
 Keep dumps and logs private. Keep game data and personal configuration
 out of public packages. Check third-party terms before public distribution.
+
+## Win32 occlusion checklist
+
+- [x] Review the x64 reference at `origin/unify/client-x64` (65d0e9336).
+  Its RenderWorld uses dPVS. The wall scene in `tools/test-dpvs/occlusion.cpp`
+  informed our independent native test. No x64 library is required.
+- [x] Retain indexed geometry for the trial and use only explicitly assigned
+  write meshes from the camera cell, including terrain and building proxies.
+  Rebuild an 80 by 45 grid per view. Require full tile coverage and a depth
+  gap over the padded object bounds. Skip writers, children of writers,
+  immediate callbacks, regions, unbounded objects and neighboring rooms.
+- [x] Exercise the shared triangle edge, partial coverage, near plane,
+  moving wall, depth tolerance, invalid indices and disabled mode on Win32.
+- [ ] Compare the same route with and without the option. Check doorways,
+  terrain crests, transparent effects, shadows, rapid turns and moving NPCs.
+- [ ] Measure skipped draws, CPU time and memory in a dense city and open
+  terrain. Check authored proxies against visible geometry before enabling
+  by default. Revisit the triangle budget and minimum pixel coverage separately.
+
+For a single experimental run from the test client directory use
+
+```bat
+SwgClient_r.exe -- -s ClientGraphics nativeOcclusion=1
+```
+
+Launch normally for the control run. The trial leaves Direct3D depth testing
+and transparent draw ordering unchanged. Missing geometry, unfilled tiles
+or objects near the screen edge leave the draw in place.

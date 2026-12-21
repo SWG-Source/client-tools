@@ -1,5 +1,7 @@
 #include "clientGraphics/FirstClientGraphics.h"
 #include "NativeSceneHandles.h"
+#include "NativeDepth.h"
+#include "sharedFoundation/ConfigFile.h"
 #include "SceneVisibility.h"
 #include "SceneVisibilityCallbacks.h"
 #include "clientGraphics/RenderWorldCamera.h"
@@ -25,6 +27,38 @@ namespace SceneVisibility
 		class NativeCamera final : public Camera
 		{
 			Callbacks &callbacks;
+			bool const trial = ConfigFile::getKeyBool("ClientGraphics", "nativeOcclusion", false);
+			NativeDepth depth;
+
+			DPVS::Vector3 cameraPoint(DPVS::Cell const &cell, DPVS::Vector3 const &local) const
+			{
+				auto const world = cell.pose.point(local);
+				auto const p = camera.rotateTranslate_p2l(Vector(world.v[0],world.v[1],world.v[2]));
+				return {p.x,p.y,p.z};
+			}
+
+			void buildDepth(DPVS::Cell const &cell, std::vector<Rect> const &windows)
+			{
+				depth.reset(view);
+				for (auto *item : cell.members)
+				{
+					if (item->kind != Handle::Draw || !item->writer || item->test(Handle::UNBOUNDED) ||
+						!candidate(*item,cell,windows)) continue;
+					auto const *mesh = item->writer->mesh();
+					if (mesh)
+						depth.add(*mesh,[&](DPVS::Vector3 const &p) { return cameraPoint(cell,item->pose.point(p)); });
+				}
+			}
+
+			bool hidden(Handle const &item, DPVS::Cell const &cell) const
+			{
+				if (item.kind != Handle::Draw || !item.model || item.writer ||
+					item.test(Handle::REPORT_IMMEDIATELY) || item.test(Handle::UNBOUNDED) || item.hasWriterAncestor()) return false;
+				DPVS::Vector3 local;
+				float r;
+				item.getSphere(local,r);
+				return depth.hidden(cameraPoint(cell,local),r);
+			}
 			CellToken origin;
 			Transform camera;
 			View view;
@@ -150,11 +184,14 @@ namespace SceneVisibility
 			{
 				auto const *room = property(cell);
 				if (!room) return;
+				bool const testDepth = trial && !nested && view.viewport.occlusion && view.viewport.frustum;
+				if (testDepth) buildDepth(**cell,windows);
 				std::vector<Token> regions, draws;
 				for (Handle *item : (*cell)->members)
 				{
 					if (item->kind == Handle::Door || !item->test(Handle::INFORM_VISIBLE) ||
 						!candidate(*item,**cell,windows)) continue;
+					if (testDepth && hidden(*item,**cell)) continue;
 					(item->kind == Handle::Region ? regions : draws).push_back(item->life);
 				}
 				if (nested)

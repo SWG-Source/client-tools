@@ -19,6 +19,7 @@
 #include "sharedObject/Object.h"
 #ifdef SWG_NATIVE_SCENE
 #include "NativeSceneHandles.h"
+#include "sharedFoundation/ConfigFile.h"
 #else
 #include "dpvs.hpp"
 #endif
@@ -262,11 +263,20 @@ DPVS::MeshModel *RenderWorld::fetchMeshModel(const IndexedTriangleList &indexedT
 	DEBUG_FATAL(indexedTriangleList.getIndices().size() % 3 != 0, ("not an indexed triangle list"));
 	static_assert(sizeof(Vector) == sizeof(DPVS::Vector3), "mesh vertex stride");
 	static_assert(3 * sizeof(int) == sizeof(DPVS::Vector3i), "mesh index stride");
+#ifdef SWG_NATIVE_SCENE
+	bool const retain = ConfigFile::getKeyBool("ClientGraphics", "nativeOcclusion", false);
+	if (indexedTriangleList.getVertices().empty() || indexedTriangleList.getIndices().empty())
+		return new DPVS::MeshModel;
+#endif
 	DPVS::MeshModel *model = DPVS::MeshModel::create(
 		reinterpret_cast<const DPVS::Vector3 *>(&indexedTriangleList.getVertices()[0]),
 		reinterpret_cast<const DPVS::Vector3i *>(&indexedTriangleList.getIndices()[0]),
 		static_cast<int>(indexedTriangleList.getVertices().size()),
-		static_cast<int>(indexedTriangleList.getIndices().size()) / 3, clockwiseWindingOrder);
+		static_cast<int>(indexedTriangleList.getIndices().size()) / 3, clockwiseWindingOrder
+#ifdef SWG_NATIVE_SCENE
+		, retain
+#endif
+	);
 	return NON_NULL(model);
 }
 

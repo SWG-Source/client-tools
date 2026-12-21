@@ -1,4 +1,4 @@
-#include "../../src/engine/client/library/clientGraphics/src/shared/NativeSceneHandles.h"
+#include "../../src/engine/client/library/clientGraphics/src/shared/NativeDepth.h"
 #include "visibility/PortalVisibility.h"
 #include <cassert>
 
@@ -78,8 +78,60 @@ static void checkLayouts()
 	std::cout << layouts << " layouts and " << starts << " camera cells passed\n";
 }
 
+// Exercise the wall and sphere depth ordering from the x64 regression
+// scene, including the shared diagonal and the first frame after a move.
+static void checkDepth()
+{
+	using namespace DPVS;
+	SceneVisibility::NativeDepth buffer;
+	SceneVisibility::View view = {{640,480,true,true},-1,-1,1,1,1,100,false,8};
+	Vector3 vertices[] = {{-3,-3,5},{-3,3,5},{3,3,5},{3,-3,5}};
+	Vector3i faces[] = {{0,1,2},{0,2,3}};
+	auto identity = [](Vector3 v) { return v; };
+	auto *wall = MeshModel::create(vertices,faces,4,2,true);
+	assert(wall->mesh());
+	for (int frame = 0; frame < 64; ++frame)
+	{
+		buffer.reset(view);
+		assert(!buffer.hidden({0,0,6},.05f));
+		buffer.add(*wall,identity);
+		for (float z : {4.f,4.9f,4.99f,4.999f,5.001f,5.01f})
+			assert(!buffer.hidden({0,0,z},.05f));
+		assert(buffer.hidden({0,0,5.1f},.05f));
+		assert(buffer.hidden({0,0,6},.05f));
+		assert(!buffer.hidden({3.6f,0,6},.1f));
+		assert(!buffer.hidden({0,0,6},1.1f));
+	}
+	buffer.reset(view);
+	buffer.add(*wall,[](Vector3 v) { v.v[0] += 5; return v; });
+	assert(!buffer.hidden({0,0,6},.05f));
+	buffer.reset(view);
+	buffer.add(*wall,[](Vector3 v) { v.v[2] = .5f; return v; });
+	assert(!buffer.hidden({0,0,6},.05f));
+	buffer.reset(view);
+	auto *half = MeshModel::create(vertices,faces,4,1,true);
+	buffer.add(*half,identity);
+	assert(!buffer.hidden({0,0,6},.05f));
+	assert(buffer.hidden({-1,1,6},.05f));
+	assert(!buffer.hidden({1,-1,6},.05f));
+	half->release();
+	view.viewport.occlusion = false;
+	buffer.reset(view);
+	buffer.add(*wall,identity);
+	assert(!buffer.hidden({0,0,6},.05f));
+	wall->release();
+	auto *disabled = MeshModel::create(vertices,faces,4,2,true,false);
+	assert(!disabled->mesh());
+	disabled->release();
+	faces[1].v[2] = -1;
+	auto *invalid = MeshModel::create(vertices,faces,4,2,true);
+	assert(!invalid->mesh());
+	invalid->release();
+}
+
 int main(int argc, char **)
 {
+	checkDepth();
 	if (argc > 1) checkLayouts();
 	static_assert(sizeof(void *) == 4, "Test Release Win32");
 	auto *model = DPVS::SphereModel::create({1,2,3}, 2);
@@ -92,6 +144,11 @@ int main(int argc, char **)
 	child->setCell(room);
 	region->setCell(room);
 	child->setVisibilityParent(parent);
+	assert(!child->hasWriterAncestor());
+	parent->setWriteModel(parent->model);
+	assert(child->hasWriterAncestor());
+	parent->setWriteModel(nullptr);
+	assert(!child->hasWriterAncestor());
 	parent->set(DPVS::Object::ENABLED, false);
 	assert(!child->enabled());
 	parent->set(DPVS::Object::ENABLED, true);
