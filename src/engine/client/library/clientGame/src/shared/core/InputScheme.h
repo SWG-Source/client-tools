@@ -44,6 +44,9 @@ public:
 	static Callback *            getResetCallback       ();
 
 	static std::string const &   getLastInputSchemeType ();
+
+private:
+	static bool applyScheme(const std::string &type, bool confirmed, bool automatic);
 };
 
 //======================================================================

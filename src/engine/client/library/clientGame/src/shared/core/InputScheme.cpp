@@ -307,6 +307,11 @@ void  InputScheme::getTypes      (StringVector & sv)
 
 bool InputScheme::resetFromType (const std::string & type, bool confirmed)
 {
+	return applyScheme(type, confirmed, false);
+}
+
+bool InputScheme::applyScheme(const std::string &type, bool confirmed, bool automatic)
+{
 	if (!s_installed)
 		install ();
 
@@ -349,7 +354,9 @@ bool InputScheme::resetFromType (const std::string & type, bool confirmed)
 		CuiPreferences::setTurnStrafesDuringMouseModeToggle ((flags & F_turnStrafes) != 0);
 		CuiPreferences::setCanFireSecondariesFromToolbar ((flags & F_canFireSecondariesFromToolbar) != 0);
 		CuiPreferences::setMouseLeftAndRightDrivesMovementToggle((flags & F_mouseLeftAndRightMoves) != 0);
-		FreeChaseCamera::setCameraMode                 ((flags & F_chaseCam) != 0? FreeChaseCamera::CM_chase : FreeChaseCamera::CM_free);
+		// Automatic keymap migration and space maps must preserve the ground camera preference.
+		if (!automatic && sceneType == Game::ST_ground)
+			FreeChaseCamera::setCameraMode((flags & F_chaseCam) ? FreeChaseCamera::CM_chase : FreeChaseCamera::CM_free);
 		
 		s_lastInputSchemeTypes[sceneType] = type;
 
@@ -465,7 +472,7 @@ InputMap * InputScheme::fetchGroundInputMap()
 
 		if ( needsReset )
 		{
-			resetFromType( s_lastInputSchemeTypes[sceneType] , true );
+			applyScheme(s_lastInputSchemeTypes[sceneType], true, true);
 			if (!s_groundInputMap->write (0, false))
 			{
 				WARNING (true, ("InputScheme::fetchGroundInputMap() failed to write iff [%s]", data->groundInputMapName.c_str ()));

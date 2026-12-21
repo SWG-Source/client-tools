@@ -39,6 +39,27 @@ class VisibilityImportTest(unittest.TestCase):
 
 
 class VisibilityProjectTest(unittest.TestCase):
+    def test_camera_preference_registered_before_scene_creation(self):
+        game = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGame/src/shared"
+        setup = (game / "core/SetupClientGame.cpp").read_text(encoding="latin1")
+        camera = (game / "camera/FreeChaseCamera.cpp").read_text(encoding="latin1")
+        self.assertLess(setup.index("ConfigClientGame::install"), setup.index("FreeChaseCamera::installOptions()"))
+        self.assertLess(setup.index("FreeChaseCamera::installOptions()"), setup.index("ClientObject::install"))
+        install = camera.split("void FreeChaseCamera::installOptions()", 1)[1].split("FreeChaseCamera::FreeChaseCamera", 1)[0]
+        self.assertIn("if (!s_installed)", install)
+        self.assertIn('"ClientGame/FreeChaseCamera"', install)
+        self.assertRegex(install, r'registerOption\s*\(ms_cameraMode,\s*section, "cameraMode", 1\)')
+        update = camera.split("const bool useModeless =", 1)[1].split("void FreeChaseCamera::setCameraMode", 1)[0]
+        self.assertIn("effectiveMode(ms_cameraMode, useModeless)", update)
+        self.assertNotRegex(update, r"ms_cameraMode\s*=(?!=)")
+
+    def test_automatic_keymap_reset_preserves_ground_camera_preference(self):
+        game = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGame/src/shared"
+        scheme = (game / "core/InputScheme.cpp").read_text(encoding="latin1")
+        self.assertIn("applyScheme(s_lastInputSchemeTypes[sceneType], true, true)", scheme)
+        self.assertIn("applyScheme(type, confirmed, false)", scheme)
+        self.assertRegex(scheme, r"if \(!automatic && sceneType == Game::ST_ground\)\s+FreeChaseCamera::setCameraMode")
+
     def test_camera_adapter_is_in_control_and_comparison_builds(self):
         from xml.etree import ElementTree
 

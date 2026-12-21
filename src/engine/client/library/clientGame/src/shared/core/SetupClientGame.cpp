@@ -79,6 +79,7 @@
 #include "clientGame/ClientWorld.h"
 #include "clientGame/CloneWeaponActionTemplate.h"
 #include "clientGame/CockpitCamera.h"
+#include "clientGame/FreeChaseCamera.h"
 #include "clientGame/CollisionCallbacks.h"
 #include "clientGame/CombatEffectsManager.h"
 #include "clientGame/CombatSpecialMoveVisualData.h"
@@ -494,6 +495,8 @@ void SetupClientGame::install (const Data &data)
 	UITextStyleManager::install(ConfigSharedGame::getFontLocale());
 
 	ConfigClientGame::install ();
+	if (!data.m_viewer)
+		FreeChaseCamera::installOptions();
 
 	LocalizationManager::debugDisplayStrings(ConfigClientGame::getDebugStringIds());
 
