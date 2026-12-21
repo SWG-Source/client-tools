@@ -14,6 +14,20 @@ namespace VisibilityProbe
 	static_assert(historyGate(true, 1000, true) == MeshKind::PoseChanged, "stale pose");
 	static_assert(historyGate(true, 1000, false) == MeshKind::Direct, "stationary");
 
+	// An uncached object must also have a matching observation in a
+	// preceding sample of this registration. Times are unsigned tick deltas.
+	constexpr bool confirmedStatic(bool cached, bool observed, unsigned elapsed)
+	{
+		return cached || (observed && elapsed >= 1000 && elapsed <= 3000);
+	}
+	static_assert(confirmedStatic(true, false, 0), "cached path");
+	static_assert(!confirmedStatic(false, false, 1000), "first observation");
+	static_assert(!confirmedStatic(false, true, 0), "same frame");
+	static_assert(!confirmedStatic(false, true, 999), "too soon");
+	static_assert(confirmedStatic(false, true, 1000), "next sample");
+	static_assert(!confirmedStatic(false, true, 3001), "stale observation");
+	static_assert(confirmedStatic(false, true, 500u - 4294966796u), "tick wrap");
+
 	constexpr bool acceptsMesh(MeshKind kind, bool parent)
 	{
 		return parent ? kind == MeshKind::CurrentDetail : kind == MeshKind::Direct;

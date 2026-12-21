@@ -79,10 +79,12 @@ void StaticObject::endBaselines ()
 #if defined(SWG_VISIBILITY_COMPARE)
 namespace VisibilityProbe
 {
-	MeshKind classifyScenery(Object const &owner)
+	MeshKind classifyScenery(Object const &owner, bool &cached)
 	{
 		ClientObject const *client = owner.asClientObject();
-		if (!client || !client->asStaticObject())
+		if (!client)
+			return MeshKind::NonClient;
+		if (!client->asStaticObject())
 			return MeshKind::NonStatic;
 		if (owner.getAttachedTo())
 			return MeshKind::Attached;
@@ -96,9 +98,10 @@ namespace VisibilityProbe
 		{
 			if (typeid(*controller) != typeid(ClientController))
 				return MeshKind::Controller;
-			if (!client->isClientCached() || !client->isInitialized())
-				return MeshKind::Uncached;
 		}
+		if (!client->isInitialized())
+			return MeshKind::Uninitialized;
+		cached = client->isClientCached();
 		if (owner.getNumberOfChildObjects())
 			return MeshKind::Children;
 		char const *name = owner.getObjectTemplateName();

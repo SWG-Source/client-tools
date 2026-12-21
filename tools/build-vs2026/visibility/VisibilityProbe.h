@@ -29,8 +29,9 @@ namespace VisibilityProbe
 		void const *vertices, unsigned vertexCount, int const *indices, unsigned indexCount, bool terrain = false);
 	bool staticTrialEnabled();
 	enum class MeshKind { Direct, CurrentDetail, Fade, NonStatic, Attached, Portal, Moving, Children, Template, OtherDetail,
-		Controller, Uncached, MissingHistory, RecentWrite, PoseChanged, Count };
-	MeshKind checkStaticHistory(Frame *, void const *instance, void const *owner, Matrix const &pose);
+		Controller, Uninitialized, MissingHistory, RecentWrite, PoseChanged, NonClient,
+		AwaitingRepeat, DetailParent, DetailWrite, DetailLevel, Count };
+	MeshKind checkStaticHistory(Frame *, void const *instance, void const *owner, Matrix const &pose, bool cached);
 	bool skipStaticDraw(Frame *, void const *instance, MeshKind kind = MeshKind::Direct);
 	void finish(Frame *);
 }

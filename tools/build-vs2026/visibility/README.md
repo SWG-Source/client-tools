@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v14.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v15.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -99,7 +99,7 @@ Keep architecture changes separate.
 
 ## Depth disagreements by appearance class
 
-The v14 CSV retains the v6 by_class field. Each pipe-separated entry has the form
+The v15 CSV retains the v6 by_class field. Each pipe-separated entry has the form
 `Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining:transforms:different:different_miss:rays:blocked:adjusted_different:scale_resolved:corners_blocked:all_blocked`. Class names come from C++
 RTTI. No player names, asset paths or pointer values are logged. These are
 report counts, so one object can appear in multiple samples.
@@ -168,7 +168,7 @@ coverage. Different triangles can block different rays.
 
 ## Skeletal pose diagnostics
 
-The v14 pose fields cover bounded skeletal reports in the camera cell where
+The v15 pose fields cover bounded skeletal reports in the camera cell where
 the dPVS camera transform differs from the engine pose at notification scale.
 Position, normalized axis direction (rotation), and axis length (scale) are
 overlapping counts. Invalid includes nonfinite or degenerate axes. Small
@@ -246,7 +246,7 @@ Zero mismatches alone cannot verify appearance or lifecycle correctness.
 
 ## Camera-frustum comparison
 
-The v14 probe preserves the original portal_or_frustum_misses count. It
+The v15 probe preserves the original portal_or_frustum_misses count. It
 rechecks only camera-cell rejections against the screen expanded by two
 viewport pixels per side. This tolerance is experimental. The normalized
 expansion is 4 / viewport_w horizontally and 4 / viewport_h vertically.
@@ -306,12 +306,12 @@ frame. Five rays are a diagnostic cross-check and cannot prove full coverage.
 ## Identifying eligible meshes
 
 A detail selector owns each active level's mesh and sets itself as its dPVS
-visibility parent. The v14 trial accepts the current level only if the parent
+visibility parent. The v15 trial accepts the current level only if the parent
 points back to the owner's selector in the same cell and has no parent, write
 model or unbounded flag. The active level must resolve to this exact mesh.
 Direct meshes still require no visibility parent. Alpha fades are excluded.
 
-The first fifteen mesh columns count submissions at MeshAppearance::render with
+The first twenty mesh columns count submissions at MeshAppearance::render with
 a shader primitive set. A fade is classified first, then the owner and its
 template, then the direct or detail relationship. This is a different count
 from dPVS visibility reports. For each complete valid row check both sums.
@@ -323,22 +323,29 @@ from dPVS visibility reports. For each complete valid row check both sums.
   static_tested. Terrain includes insufficient or mixed depth data when
   the callback arrived. Bounds includes the distance and viewport margins.
 
-## Cached scenery controllers
+## Static scenery and controller history
 
-WorldSnapshot creates a default ClientController even for cached static
-objects. A controller can receive new transforms, so type alone cannot prove
-stability. In the v14 trial, a controlled mesh must pass all existing static
-owner checks and have an initialized, client-cached owner with exactly the
-default controller. Dynamics still disqualify it. An owner without a controller
-continues through the previous checks.
+WorldSnapshot sets the cache flag when it creates objects. GroundScene
+can also instantiate a static template from a network message without that
+flag. Both paths create default controllers. The v15 trial requires an
+initialized StaticObject, with either no controller or exactly ClientController.
+Dynamics, attached objects, children, portals and specialized controllers
+remain excluded. Generic objects such as radial flora stay excluded.
 
-The cached mesh needs a recorded write for this instance and owner at least
-1000 ms old. The last object-to-cell matrix must match the owner's current
-pose within the existing transform tolerances. Collision eviction, recent
-writes and mismatched poses all leave the mesh visible.
+Controlled or uncached meshes require a transform write for this dPVS
+instance and owner at least 1000 ms old. Its matrix must match the owner's
+current cell pose within the existing tolerances. For uncached meshes,
+also require two matching observations of the same registration 1000 to
+3000 ms apart. An update, a mismatched pose, removal or an evicted history
+entry clears confirmation. This is a stability check only. Depth tests
+still use the current frame.
 
-mesh_moving now counts dynamics. mesh_controller counts specialized
-controllers and mesh_uncached includes uninitialized owners. The history
-gate reports mesh_missing_history, mesh_recent_write and mesh_pose_changed.
-cached_stable counts passes before the detail-level check. It overlaps other
-columns. Check static_skipped before drawing conclusions from a visual test.
+mesh_nonclient separates generic owners from mesh_nonstatic client objects.
+mesh_moving counts dynamics, mesh_controller counts specialized controllers,
+and mesh_uninitialized counts unfinished objects. uncached_seen counts the
+uncached subset reaching the history check. cached_stable and uncached_stable
+count history passes before detail selection. These overlap other columns.
+mesh_awaiting_repeat records insufficient observation history.
+mesh_detail_parent, mesh_detail_write and mesh_detail_level identify
+parent linkage, occluder or unbounded parent, and active level exclusions.
+Check static_skipped before drawing conclusions from a visual test.

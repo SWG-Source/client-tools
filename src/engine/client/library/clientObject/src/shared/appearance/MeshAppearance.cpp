@@ -16,7 +16,7 @@
 namespace VisibilityProbe
 {
 	extern Frame *current;
-	MeshKind classifyScenery(Object const &owner);
+	MeshKind classifyScenery(Object const &owner, bool &cached);
 }
 #endif
 #include "clientObject/MeshAppearance.h"
@@ -284,15 +284,16 @@ void MeshAppearance::render() const
 			{
 				using VisibilityProbe::MeshKind;
 				Object const *const candidate = getOwner();
-				MeshKind kind = candidate ? VisibilityProbe::classifyScenery(*candidate) : MeshKind::NonStatic;
-				if (kind == MeshKind::Direct && candidate->getController())
+				bool cached = false;
+				MeshKind kind = candidate ? VisibilityProbe::classifyScenery(*candidate, cached) : MeshKind::NonClient;
+				if (kind == MeshKind::Direct && (!cached || candidate->getController()))
 				{
 					DPVS::Matrix4x4 currentPose;
 					RenderWorld::convertToDpvsTransform(candidate->getTransform_o2c(), candidate->getScale(), currentPose, *candidate);
 					VisibilityProbe::Matrix expected;
 					static_assert(sizeof(expected.m) == sizeof(currentPose.m), "Matrix layout mismatch");
 					memcpy(expected.m, currentPose.m, sizeof(expected.m));
-					kind = VisibilityProbe::checkStaticHistory(VisibilityProbe::current, m_dpvsObject, candidate, expected);
+					kind = VisibilityProbe::checkStaticHistory(VisibilityProbe::current, m_dpvsObject, candidate, expected, cached);
 				}
 				if (kind == MeshKind::Direct && candidate->getAppearance() != this)
 				{
@@ -300,10 +301,14 @@ void MeshAppearance::render() const
 					Appearance const *root = candidate->getAppearance();
 					DetailAppearance const *detail = root ? root->asDetailAppearance() : 0;
 					DPVS::Object const *parent = m_dpvsObject->getVisibilityParent();
-					if (detail && parent && parent->getUserPointer() == root &&
-						parent->getCell() == m_dpvsObject->getCell() && !parent->getVisibilityParent() &&
-						!parent->getWriteModel() && !parent->test(DPVS::Object::UNBOUNDED))
+					if (detail && (!parent || parent->getUserPointer() != root ||
+						parent->getCell() != m_dpvsObject->getCell() || parent->getVisibilityParent()))
+						kind = MeshKind::DetailParent;
+					else if (detail && (parent->getWriteModel() || parent->test(DPVS::Object::UNBOUNDED)))
+						kind = MeshKind::DetailWrite;
+					else if (detail)
 					{
+						kind = MeshKind::DetailLevel;
 						int const level = detail->getCurrentDetailLevel();
 						if (level >= 0 && level < detail->getDetailLevelCount() && detail->getAppearance(level) == this)
 							kind = MeshKind::CurrentDetail;
