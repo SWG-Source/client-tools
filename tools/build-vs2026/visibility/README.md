@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v48.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v49.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v48.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v49.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the

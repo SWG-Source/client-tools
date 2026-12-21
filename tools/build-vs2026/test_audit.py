@@ -82,12 +82,13 @@ class VisibilityProjectTest(unittest.TestCase):
         units = {}
         for unit in tree.iterfind(".//{*}ClCompile[@Include]"):
             name = unit.get("Include").split("\\")[-1]
-            if name in ("RenderWorld.cpp", "DpvsSceneRegistration.cpp"):
+            if name in ("RenderWorld.cpp", "DpvsSceneRegistration.cpp", "DpvsSceneModels.cpp"):
                 self.assertIsNone(unit.get("Condition"))
                 self.assertIsNone(unit.find("{*}ExcludedFromBuild"))
                 units[name] = [(setting.tag, setting.get("Condition"), setting.text)
                                for setting in unit if "SwgVisibility" in setting.get("Condition", "")]
         self.assertTrue(units["RenderWorld.cpp"])
+        self.assertEqual(units["RenderWorld.cpp"], units["DpvsSceneModels.cpp"])
         self.assertEqual(units["RenderWorld.cpp"], units["DpvsSceneRegistration.cpp"])
         for name in ("RenderWorld.cpp", "RenderWorld_CellNotification.cpp"):
             source = (graphics / "src/shared" / name).read_text(encoding="latin1")

@@ -5,6 +5,11 @@
 #include "SceneModel.h"
 #include "SceneInstance.h"
 #include "SceneRegion.h"
+#include "SceneChild.h"
+#if defined(SWG_VISIBILITY_COMPARE)
+#include "VisibilityProbe.h"
+#include <cstring>
+#endif
 
 #include "sharedMath/AxialBox.h"
 #include "sharedMath/Sphere.h"
@@ -405,3 +410,61 @@ void SceneVisibility::Region::reset()
 		m_handle = 0;
 	}
 }
+
+void SceneVisibility::setChildEnabled(DPVS::Object *child, bool enabled)
+{
+	if (child)
+		child->set(DPVS::Object::ENABLED, enabled);
+}
+
+bool SceneVisibility::childEnabled(DPVS::Object const &child)
+{
+	return child.test(DPVS::Object::ENABLED);
+}
+
+#if defined(SWG_VISIBILITY_COMPARE)
+bool SceneVisibility::linkedTo(DPVS::Object const &child, DPVS::Object const *root)
+{
+	return root && child.getVisibilityParent() == root;
+}
+
+void SceneVisibility::comparisonPose(Object const &owner, VisibilityProbe::Matrix &pose)
+{
+	DPVS::Matrix4x4 currentPose;
+	RenderWorld::convertToDpvsTransform(owner.getTransform_o2c(), owner.getScale(), currentPose, owner);
+	static_assert(sizeof(pose.m) == sizeof(currentPose.m), "Matrix layout mismatch");
+	std::memcpy(pose.m, currentPose.m, sizeof(pose.m));
+}
+
+bool SceneVisibility::acceptsParent(DPVS::Object const &child, Appearance const &root, VisibilityProbe::ParentReason &reason)
+{
+	using VisibilityProbe::ParentReason;
+	DPVS::Object const *parent = child.getVisibilityParent();
+	if (!parent)
+		reason = ParentReason::Missing;
+	else if (parent->getUserPointer() != &root)
+		reason = parent->getUserPointer() ? ParentReason::OtherRoot : ParentReason::NoRoot;
+	else if (parent->getCell() != child.getCell())
+		reason = ParentReason::Cell;
+	else if (parent->getVisibilityParent())
+		reason = ParentReason::Nested;
+	else if (parent->getWriteModel())
+		reason = ParentReason::Writer;
+	else if (parent->test(DPVS::Object::UNBOUNDED))
+		reason = ParentReason::Unbounded;
+	else
+		return true;
+	return false;
+}
+
+void SceneVisibility::inspectMissingParent(VisibilityProbe::Frame *frame, DPVS::Object const *child, DPVS::Object const *expected,
+	Appearance const *appearance, Appearance const *root, Object const *owner, bool levelZero, bool stable)
+{
+	bool const owned = expected && expected != child && expected->getUserPointer() == root &&
+		root->getOwner() == owner && child->getUserPointer() == appearance;
+	bool const sameCell = owned && expected->getCell() && expected->getCell() == child->getCell();
+	bool const safeRoot = sameCell && !expected->getVisibilityParent() && !expected->getWriteModel() &&
+		!expected->test(DPVS::Object::UNBOUNDED) && childEnabled(*expected);
+	VisibilityProbe::inspectMissingParent(frame, child, levelZero, stable, owned, sameCell, safeRoot);
+}
+#endif

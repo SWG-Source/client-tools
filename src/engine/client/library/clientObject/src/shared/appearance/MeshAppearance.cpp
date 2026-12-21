@@ -10,7 +10,7 @@
 #include "clientObject/FirstClientObject.h"
 #if defined(SWG_VISIBILITY_COMPARE)
 #include "VisibilityProbe.h"
-#include <cstring>
+#include "clientGraphics/SceneChild.h"
 #include "DetailAppearance.h"
 #include "sharedObject/Object.h"
 namespace VisibilityProbe
@@ -23,7 +23,6 @@ namespace VisibilityProbe
 
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DebugPrimitive.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderPrimitiveSet.h"
 #include "clientGraphics/ShaderPrimitiveSetTemplate.h"
@@ -46,8 +45,6 @@ namespace VisibilityProbe
 #include "sharedMath/Plane.h"
 #include "sharedObject/AlterResult.h"
 #include "sharedObject/CustomizationData.h"
-
-#include "dpvsObject.hpp"
 
 #include <stdio.h>
 #include <string>
@@ -284,11 +281,8 @@ void MeshAppearance::render() const
 				MeshKind kind = candidate ? VisibilityProbe::classifyScenery(*candidate, cached) : MeshKind::NonClient;
 				if (kind == MeshKind::Direct && (!cached || candidate->getController()))
 				{
-					DPVS::Matrix4x4 currentPose;
-					RenderWorld::convertToDpvsTransform(candidate->getTransform_o2c(), candidate->getScale(), currentPose, *candidate);
 					VisibilityProbe::Matrix expected;
-					static_assert(sizeof(expected.m) == sizeof(currentPose.m), "Matrix layout mismatch");
-					memcpy(expected.m, currentPose.m, sizeof(expected.m));
+					SceneVisibility::comparisonPose(*candidate, expected);
 					kind = VisibilityProbe::checkStaticHistory(VisibilityProbe::current, handle, candidate, expected, cached);
 				}
 				if (kind == MeshKind::Direct && candidate->getAppearance() != this)
@@ -296,34 +290,16 @@ void MeshAppearance::render() const
 					kind = MeshKind::OtherDetail;
 					Appearance const *root = candidate->getAppearance();
 					DetailAppearance const *detail = root ? root->asDetailAppearance() : 0;
-					DPVS::Object const *parent = handle->getVisibilityParent();
-					if (detail && !parent)
+					ParentReason reason;
+					if (detail && !SceneVisibility::acceptsParent(*handle, *root, reason))
 					{
 						bool const active = detail->isCurrentLoadedChild(this);
-						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Missing, active);
-						// Level zero is created before the root dPVS object exists.
-						// Inspect the engine's root independently. Never relink or omit this child.
-						DPVS::Object const *const expected = detail->visibilityRootForComparison();
-						bool const owned = expected && expected != handle && expected->getUserPointer() == root &&
-							root->getOwner() == candidate && handle->getUserPointer() == this;
-						bool const sameCell = owned && expected->getCell() && expected->getCell() == handle->getCell();
-						bool const safeRoot = sameCell && !expected->getVisibilityParent() && !expected->getWriteModel() &&
-							!expected->test(DPVS::Object::UNBOUNDED) && expected->test(DPVS::Object::ENABLED);
-						VisibilityProbe::inspectMissingParent(VisibilityProbe::current, handle,
-							active && detail->getCurrentDetailLevel() == 0, active && !detail->hasPendingDetailChange(),
-							owned, sameCell, safeRoot);
+						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, reason, active);
+						// Level zero can predate its root. Inspect only, never relink or omit it.
+						if (reason == ParentReason::Missing)
+							SceneVisibility::inspectMissingParent(VisibilityProbe::current, handle, detail->visibilityRootForComparison(),
+								this, root, candidate, active && detail->getCurrentDetailLevel() == 0, active && !detail->hasPendingDetailChange());
 					}
-					else if (detail && parent->getUserPointer() != root)
-						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, parent->getUserPointer() ? ParentReason::OtherRoot : ParentReason::NoRoot,
-							detail->isCurrentLoadedChild(this));
-					else if (detail && parent->getCell() != handle->getCell())
-						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Cell, detail->isCurrentLoadedChild(this));
-					else if (detail && parent->getVisibilityParent())
-						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Nested, detail->isCurrentLoadedChild(this));
-					else if (detail && parent->getWriteModel())
-						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Writer, detail->isCurrentLoadedChild(this));
-					else if (detail && parent->test(DPVS::Object::UNBOUNDED))
-						kind = VisibilityProbe::rejectParent(VisibilityProbe::current, ParentReason::Unbounded, detail->isCurrentLoadedChild(this));
 					else if (detail)
 					{
 						kind = MeshKind::DetailLevel;

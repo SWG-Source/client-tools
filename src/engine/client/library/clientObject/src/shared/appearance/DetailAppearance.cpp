@@ -40,7 +40,7 @@
 #include "sharedObject/CellProperty.h"
 #include "sharedUtility/LocalMachineOptionManager.h"
 
-#include "dpvsObject.hpp"
+#include "clientGraphics/SceneChild.h"
 
 #include <algorithm>
 #include <vector>
@@ -360,9 +360,9 @@ Appearance* DetailAppearance::_getAppearance(int detailLevel)
 			m_visibility.linkChild(*dpvsObject);
 #if defined(SWG_VISIBILITY_COMPARE)
 			if (detailLevel == 0 && VisibilityProbe::parentFirstEnabled())
-				VisibilityProbe::recordInitialLink(!m_visibility.empty() && dpvsObject->getVisibilityParent() == m_visibility.borrow());
+				VisibilityProbe::recordInitialLink(SceneVisibility::linkedTo(*dpvsObject, m_visibility.borrow()));
 #endif
-			dpvsObject->set(DPVS::Object::ENABLED, false);
+			SceneVisibility::setChildEnabled(dpvsObject, false);
 		}
 
 		//-- Set customization data for newly created detail level appearance.
@@ -559,9 +559,7 @@ void DetailAppearance::addToWorld()
 		if (appearance)
 		{
 			appearance->addToWorld();
-			DPVS::Object *dpvsObject = appearance->getDpvsObject();
-			if (dpvsObject)
-				dpvsObject->set(DPVS::Object::ENABLED, false);
+			SceneVisibility::setChildEnabled(appearance->getDpvsObject(), false);
 		}
 	}
 }
@@ -577,9 +575,7 @@ void DetailAppearance::removeFromWorld()
 		Appearance *appearance = m_appearanceList [i];
 		if (appearance)
 		{
-			DPVS::Object * const dpvsObject = appearance->getDpvsObject();
-			if (dpvsObject)
-				dpvsObject->set(DPVS::Object::ENABLED, false);
+			SceneVisibility::setChildEnabled(appearance->getDpvsObject(), false);
 			appearance->removeFromWorld();
 		}
 	}
@@ -884,11 +880,7 @@ void DetailAppearance::_alterBeginFade()
 {
 	const Appearance *const nextAppearance = m_appearanceList[m_nextDetailLevel];
 
-	DPVS::Object *const dpvsObject = nextAppearance->getDpvsObject();
-	if (dpvsObject)
-	{
-		dpvsObject->set(DPVS::Object::ENABLED, true);
-	}
+	SceneVisibility::setChildEnabled(nextAppearance->getDpvsObject(), true);
 }
 
 // ----------------------------------------------------------------------
@@ -904,11 +896,7 @@ void DetailAppearance::_alterFinishFade()
 
 void DetailAppearance::_endAppearanceFade(Appearance *const appearance, bool enabled)
 {
-	DPVS::Object *const dpvsObject = appearance->getDpvsObject();
-	if (dpvsObject)
-	{
-		dpvsObject->set(DPVS::Object::ENABLED, enabled);
-	}
+	SceneVisibility::setChildEnabled(appearance->getDpvsObject(), enabled);
 	appearance->setAlpha(false, 0.0f, false, 0.0f);
 }
 
@@ -949,7 +937,7 @@ void DetailAppearance::_checkState()
 			DPVS::Object * const dpvsObject = appearance->getDpvsObject();
 			if (dpvsObject)
 			{
-				bool enabled = dpvsObject->test(DPVS::Object::ENABLED);
+				bool enabled = SceneVisibility::childEnabled(*dpvsObject);
 				DEBUG_FATAL(enabled && i != m_currentDetailLevel && i != m_nextDetailLevel, ("Incorrect detail level enabled %d != %d | %d", i, m_currentDetailLevel, m_nextDetailLevel));
 				DEBUG_FATAL(!enabled && (i == m_currentDetailLevel || i == m_nextDetailLevel), ("Proper detail level not enabled %d = %d | %d", i, m_currentDetailLevel, m_nextDetailLevel));
 				DEBUG_FATAL(i == m_currentDetailLevel && !appearance->isLoaded(), ("current detail level isn't loaded"));
