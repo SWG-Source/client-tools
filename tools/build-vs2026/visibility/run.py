@@ -44,7 +44,7 @@ def check_probe(flags, library):
     with tempfile.TemporaryDirectory(dir=WORK, ignore_cleanup_errors=True) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare-v17.csv"
+        log = directory / "visibility-compare-v18.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -59,8 +59,8 @@ def check_probe(flags, library):
         with log.open(newline="") as stream:
             rows = list(csv.DictReader(stream))
         expected = dict(valid=1, interior=0, cells=2, open=1, closed=1, cell_reports=3,
-                        cell_misses=1, cell_not_captured=1, pad2_valid=1, pad2_cells=0, pad2_objects=0,
-                        pad8_valid=1, pad8_cells=0, pad8_objects=0, visible_reports=16, unbounded=2, unbounded_outside=1,
+                        cell_misses=1, cell_not_captured=1, pad2_valid=1, pad2_cells_kept=0, pad2_objects_kept=1,
+                        pad8_valid=1, pad8_cells=0, pad8_objects=0, visible_reports=17, unbounded=2, unbounded_outside=1,
                         write_models=1, terrain_attempts=1, terrain_meshes=1, unmapped=1, uncertain=1,
                         portal_or_frustum_misses=4, other_cell_misses=1, neighbor_classes="Unknown=0:0:0:0:1:0", behind_near=1, edge_kept=1,
                         beyond_edge=1, guarded_misses=3, screen_classes="Unknown=3:1", meshes=1, triangles=2, depth_tests=7, depth_misses=5,

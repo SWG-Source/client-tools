@@ -81,6 +81,9 @@ int main(int argc, char **)
 	reportObject(f, cells, m, {0,0,2}, .2f);
 	reportObject(f, cells, m, {0,0,.9f}, .2f);
 	reportObject(f, cells+1, m, {-4,0,8}, .2f);
+	// Left edge falls just over one pixel to the right of the opening.
+	static_assert(-.76f / 7.8f > -.1f && -.76f / 7.8f < -.1f + 4.f / 1024, "portal margin fixture");
+	reportObject(f, cells+1, m, {-.56f,0,8}, .2f);
 	reportObject(f, cells+1, m, {4,0,8}, .2f);
 	reportObject(f, cells+2, m, {0,0,8}, .2f);
 	reportObject(f, cells, m, {8.21f,0,8}, .1f);

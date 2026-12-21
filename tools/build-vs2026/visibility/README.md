@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v17.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v18.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -357,14 +357,19 @@ mesh_detail_parent, mesh_detail_write and mesh_detail_level identify
 parent linkage, occluder or unbounded parent, and active level exclusions.
 Check static_skipped before drawing conclusions from a visual test.
 
-## Portal clipping retries (v17)
+## Portal clipping (v18)
 
-On a mapped cell or neighboring object miss, repeat the depth-free traversal
-with each finite opening expanded by 2 and 8 viewport pixels per side.
-Each trial starts from the original snapshot. Only read pad2_cells and
-pad2_objects when pad2_valid is 1 (likewise for pad8). Counts are baseline
-misses recovered at that width and overlap between trials. A zero valid
-flag means skipped or unavailable. cell_not_captured counts reported cells
-absent from the snapshot, including routes discarded before traversal.
-These cannot be recovered by widening captured openings. Neither retry
-changes object bounds, visibility decisions, or the baseline counts.
+The comparison uses a two-pixel margin on each side of every finite,
+reliable portal opening in the captured graph. The viewport and object
+bounds stay fixed. Both strict and padded queries must succeed for a valid
+sample. pad2_cells_kept and pad2_objects_kept count reports recovered
+relative to the strict query. Add them to cell_misses and other_cell_misses
+respectively to reconstruct the strict counts. All miss classifications
+describe the remaining disagreements after padding.
+
+On a remaining mapped cell or neighboring object miss, pad8_cells and
+pad8_objects count additional recoveries at eight pixels total when
+pad8_valid is 1. A zero flag means skipped or unavailable. cell_not_captured
+counts reported cells absent from the snapshot, including routes discarded
+before traversal. Widening captured openings cannot recover those cells.
+Neither query changes dPVS rendering or the static draw safeguards.
