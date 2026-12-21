@@ -12,7 +12,6 @@
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderTemplateList.h"
 #include "clientGraphics/ShaderPrimitive.h"
@@ -32,8 +31,6 @@
 #include "sharedImage/ImageFormatList.h"
 #include "sharedMath/Sphere.h"
 #include "sharedRandom/RandomGenerator.h"
-
-#include "dpvsObject.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -161,8 +158,8 @@ namespace StarAppearanceNamespace
 	{
 		float const z = randomGenerator.randomReal(-1.f, 1.f);
 		float const t = randomGenerator.randomReal(0.f, PI_TIMES_2);
-		float const r = sqrt(1.f - sqr(z));
-		return Vector(r * cos(t), r * sin(t), z);
+		float const r = static_cast<float>(sqrt(1.f - sqr(z)));
+		return Vector(static_cast<real>(r * cos(t)), static_cast<real>(r * sin(t)), z);
 	}
 
 	// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -360,13 +357,13 @@ void StarAppearance::LocalShaderPrimitive::draw() const
 
 StarAppearance::StarAppearance(char const * const starColorRampFileName, int const numberOfStars, bool const allowRotate, float const /*initialAlpha*/) : 
 	Appearance(0),
-	m_dpvsObject(NULL),
+	m_visibility(),
 	m_shader(ShaderTemplateList::fetchModifiableShader("shader/stars.sht")),
 	m_localShaderPrimitiveList(new LocalShaderPrimitiveList),
 	m_allowRotate(allowRotate),
 	m_lastColor(0)
 {
-	m_dpvsObject = RenderWorld::createUnboundedObject(this);
+	m_visibility.createUnbounded(*this);
 
 	typedef std::pair<Vector, uint32> Point;
 	typedef std::vector<Point> PointList;
@@ -442,7 +439,7 @@ StarAppearance::StarAppearance(char const * const starColorRampFileName, int con
 
 StarAppearance::~StarAppearance()
 {
-	m_dpvsObject->release();
+	m_visibility.reset();
 
 	m_shader->release();
 
@@ -466,7 +463,7 @@ StarAppearance::~StarAppearance()
 
 DPVS::Object * StarAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------

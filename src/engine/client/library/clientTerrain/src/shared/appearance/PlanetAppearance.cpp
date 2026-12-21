@@ -10,7 +10,6 @@
 
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderCapability.h"
 #include "clientGraphics/ShaderPrimitive.h"
@@ -19,8 +18,6 @@
 #include "clientTerrain/PlanetAppearanceTemplate.h"
 #include "sharedFoundation/PointerDeleter.h"
 #include "sharedObject/AlterResult.h"
-
-#include "dpvsObject.hpp"
 
 #include <vector>
 #include <algorithm>
@@ -232,7 +229,7 @@ void PlanetAppearance::LocalShaderPrimitiveHalo::prepareToDraw () const
 
 	if (sphereDistance > 0.01f)
 	{
-		float const horizonEdgeDistance = sqrt(sqr(sphereDistance) - sqr(sphereRadius));
+		float const horizonEdgeDistance = static_cast<float>(sqrt(sqr(sphereDistance) - sqr(sphereRadius)));
 		horizonRadius = horizonEdgeDistance * (sphereRadius / sphereDistance);
 		float const horizonCenterDistance = sqr(horizonEdgeDistance) / sphereDistance;
 
@@ -281,7 +278,7 @@ PlanetAppearance::PlanetAppearance(PlanetAppearanceTemplate const * const planet
 	m_haloVertexBuffer(0),
 	m_localShaderPrimitiveHalo(0),
 	m_sphere(planetAppearanceTemplate->getSphere()),
-	m_dpvsObject(0)
+	m_visibility()
 {
 	{
 		createVertexBuffers(planetAppearanceTemplate->getSurfaceRadius(), planetAppearanceTemplate->getSurfaceUScaleMAIN(), planetAppearanceTemplate->getSurfaceVScaleMAIN(), planetAppearanceTemplate->getSurfaceUScaleDETA(), planetAppearanceTemplate->getSurfaceVScaleDETA(), m_surfaceVertexBufferList);
@@ -349,7 +346,7 @@ PlanetAppearance::PlanetAppearance(PlanetAppearanceTemplate const * const planet
 
 	}
 
-	m_dpvsObject = RenderWorld::createObject(this, m_sphere.getRadius());
+	m_visibility.createOriginSphere(*this, m_sphere.getRadius());
 }
 
 // ----------------------------------------------------------------------
@@ -396,7 +393,7 @@ PlanetAppearance::~PlanetAppearance ()
 		m_localShaderPrimitiveHalo = 0;
 	}
 
-	IGNORE_RETURN(m_dpvsObject->release());
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -439,8 +436,8 @@ void PlanetAppearance::createVertexBuffers (float const radius, float const uSca
 		const float vertAngleTopRad    = r * vertDeltaRad;
 		const float vertAngleBottomRad = (r + 1) * vertDeltaRad;
 
-		const float yTopU    = cos (vertAngleTopRad);
-		const float yBottomU = cos (vertAngleBottomRad);
+		const float yTopU    = static_cast<float>(cos (vertAngleTopRad));
+		const float yBottomU = static_cast<float>(cos (vertAngleBottomRad));
 
 		const float vTop     = vertAngleTopRad / PI;
 		const float vBottom  = vertAngleBottomRad / PI;
@@ -470,10 +467,10 @@ void PlanetAppearance::createVertexBuffers (float const radius, float const uSca
 			for (j = 0; j <= numberOfLongitudeLines; ++j)
 			{
 				float const horzAngleRad = j * horzDeltaRad;
-				float const xTopU = sin(vertAngleTopRad) * sin(horzAngleRad);
-				float const zTopU = sin(vertAngleTopRad) * cos(horzAngleRad);
-				float const xBottomU = sin(vertAngleBottomRad) * sin(horzAngleRad);
-				float const zBottomU = sin(vertAngleBottomRad) * cos(horzAngleRad);
+				float const xTopU = static_cast<float>(sin(vertAngleTopRad) * sin(horzAngleRad));
+				float const zTopU = static_cast<float>(sin(vertAngleTopRad) * cos(horzAngleRad));
+				float const xBottomU = static_cast<float>(sin(vertAngleBottomRad) * sin(horzAngleRad));
+				float const zBottomU = static_cast<float>(sin(vertAngleBottomRad) * cos(horzAngleRad));
 				float const u = 1.f - horzAngleRad / PI_TIMES_2;
 
 				rv0.setPosition (xTopU * radius, yTopU * radius, zTopU * radius);
@@ -522,7 +519,7 @@ void PlanetAppearance::createVertexBuffers (float const radius, float const uSca
 
 DPVS::Object *PlanetAppearance::getDpvsObject () const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------

@@ -12,6 +12,7 @@
 
 //===================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedTerrain/ServerProceduralTerrainAppearance.h"
 
 namespace DPVS
@@ -52,7 +53,7 @@ private:
 
 	Light*        m_ambientLight;
 	Light*        m_parallelLight;
-	DPVS::Object* m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 #if _DEBUG
 	bool          m_noRenderTerrain;

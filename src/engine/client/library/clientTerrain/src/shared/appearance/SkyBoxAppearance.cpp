@@ -11,7 +11,6 @@
 
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderCapability.h"
 #include "clientGraphics/ShaderTemplateList.h"
@@ -24,8 +23,6 @@
 #include "sharedDebug/DebugFlags.h"
 #include "sharedFoundation/ExitChain.h"
 #include "sharedFoundation/Tag.h"
-
-#include "dpvsObject.hpp"
 
 // ======================================================================
 // SkyBoxAppearanceNamespace
@@ -275,11 +272,11 @@ void SkyBoxAppearanceNamespace::remove ()
 SkyBoxAppearance::SkyBoxAppearance(char const * const shaderTemplateName, float const alpha) : 
 	Appearance (0),
 	m_localShaderPrimitive (0),
-	m_dpvsObject (0),
+	m_visibility(),
 	m_alpha(alpha)
 {
 	m_localShaderPrimitive = new LocalShaderPrimitive (*this, shaderTemplateName);
-	m_dpvsObject = RenderWorld::createUnboundedObject (this);
+	m_visibility.createUnbounded(*this);
 }
 
 // ----------------------------------------------------------------------
@@ -287,11 +284,11 @@ SkyBoxAppearance::SkyBoxAppearance(char const * const shaderTemplateName, float 
 SkyBoxAppearance::SkyBoxAppearance(Texture const * const texture, float const alpha) :
 	Appearance (0),
 	m_localShaderPrimitive (0),
-	m_dpvsObject (0),
+	m_visibility(),
 	m_alpha (alpha)
 {
 	m_localShaderPrimitive = new LocalShaderPrimitive (*this, texture);
-	m_dpvsObject = RenderWorld::createUnboundedObject (this);
+	m_visibility.createUnbounded(*this);
 }
 
 // ----------------------------------------------------------------------
@@ -299,7 +296,7 @@ SkyBoxAppearance::SkyBoxAppearance(Texture const * const texture, float const al
 SkyBoxAppearance::~SkyBoxAppearance ()
 {
 	delete m_localShaderPrimitive;
-	IGNORE_RETURN(m_dpvsObject->release());
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -313,7 +310,7 @@ const char* SkyBoxAppearance::getName () const
 
 DPVS::Object* SkyBoxAppearance::getDpvsObject () const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------

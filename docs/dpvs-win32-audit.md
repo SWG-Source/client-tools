@@ -252,3 +252,18 @@ During normal play, check blade ignition, movement trails, particles and
 lightning where available. Check that effects stop when the action ends
 and that weapons remain visible when turning the camera. These are visual
 checks. The comparison log alone cannot confirm them.
+
+## Win32 v45 sky and terrain roots
+
+V44 closed after the dragon combat playtest with 1,447 samples, no observed
+visible candidates rejected and no new client dump. The player reported no
+visual issues. The log does not establish coverage of every combat effect.
+
+The client wrapper now owns the unbounded instances for stars, skyboxes,
+gradient sky, celestial objects, clouds and the three terrain roots. Planets
+retain their origin-centered visibility sphere. Individual terrain chunks
+still manage their own box, optional occluder mesh and world membership.
+No texture assets, shaders or terrain geometry changed.
+
+Check the horizon and sky while moving and rotating the camera. Verify
+space skyboxes and planetary transitions separately when space is available.

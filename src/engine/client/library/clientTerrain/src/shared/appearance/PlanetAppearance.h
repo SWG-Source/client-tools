@@ -10,6 +10,7 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 #include "sharedMath/Sphere.h"
 #include "sharedMath/Transform.h"
@@ -72,7 +73,7 @@ private:
 
 	Sphere m_sphere;
 
-	DPVS::Object * m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 };
 
 // ======================================================================

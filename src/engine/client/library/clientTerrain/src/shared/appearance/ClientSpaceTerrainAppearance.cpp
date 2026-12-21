@@ -10,12 +10,9 @@
 #include "clientTerrain/FirstClientTerrain.h"
 #include "clientTerrain/ClientSpaceTerrainAppearance.h"
 
-#include "clientGraphics/RenderWorld.h"
 #include "clientTerrain/ClientSpaceTerrainAppearanceTemplate.h"
 #include "clientTerrain/SpaceEnvironment.h"
 #include "sharedObject/AlterResult.h"
-
-#include "dpvsObject.hpp"
 
 // ======================================================================
 // PUBLIC ClientSpaceTerrainAppearance
@@ -24,11 +21,11 @@
 ClientSpaceTerrainAppearance::ClientSpaceTerrainAppearance(ClientSpaceTerrainAppearanceTemplate const * const clientSpaceTerrainAppearanceTemplate) :
 	SpaceTerrainAppearance(clientSpaceTerrainAppearanceTemplate),
 	m_spaceEnvironment(0),
-	m_dpvsObject(0)
+	m_visibility()
 {
 	m_spaceEnvironment = new SpaceEnvironment(*this);
 
-	m_dpvsObject = RenderWorld::createUnboundedObject(this);
+	m_visibility.createUnbounded(*this);
 }
 
 // ----------------------------------------------------------------------
@@ -38,8 +35,7 @@ ClientSpaceTerrainAppearance::~ClientSpaceTerrainAppearance()
 	delete m_spaceEnvironment;
 	m_spaceEnvironment = 0;
 
-	IGNORE_RETURN(m_dpvsObject->release());
-	m_dpvsObject = 0;
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -86,7 +82,7 @@ SpaceEnvironment & ClientSpaceTerrainAppearance::getSpaceEnvironment()
 
 DPVS::Object * ClientSpaceTerrainAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ======================================================================

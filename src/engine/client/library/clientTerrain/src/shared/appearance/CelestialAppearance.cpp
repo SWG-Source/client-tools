@@ -11,7 +11,6 @@
 
 #include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -20,8 +19,6 @@
 #include "sharedMath/Transform.h"
 #include "sharedObject/AlterResult.h"
 #include "sharedObject/Object.h"
-
-#include "dpvsObject.hpp"
 
 // ----------------------------------------------------------------------
 
@@ -204,10 +201,10 @@ void CelestialAppearance::LocalShaderPrimitive::setAlpha(float newAlpha)
 CelestialAppearance::CelestialAppearance(float newWidth, float newHeight, float newRoll, const char* shaderTemplateName, const VectorArgb &newColor)
 : Appearance(0),
 	m_localShaderPrimitive(NULL),
-	m_dpvsObject(NULL)
+	m_visibility()
 {
 	m_localShaderPrimitive = new LocalShaderPrimitive(*this, newWidth, newHeight, newRoll, shaderTemplateName, newColor);
-	m_dpvsObject = RenderWorld::createUnboundedObject(this);
+	m_visibility.createUnbounded(*this);
 }
 
 // ----------------------------------------------------------------------
@@ -215,14 +212,14 @@ CelestialAppearance::CelestialAppearance(float newWidth, float newHeight, float 
 CelestialAppearance::~CelestialAppearance()
 {
 	delete m_localShaderPrimitive;
-	m_dpvsObject->release();
+	m_visibility.reset();
 }
 
 //-------------------------------------------------------------------
 
 DPVS::Object* CelestialAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 //-------------------------------------------------------------------

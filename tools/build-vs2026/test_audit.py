@@ -176,6 +176,23 @@ class VisibilityProjectTest(unittest.TestCase):
         self.assertEqual(saber.count("m_visibility.linkChild("), 2)
         self.assertIn("m_visibility.setTestBox(m_boxExtent.getBox())", saber)
 
+    def test_environment_root_visibility_bounds(self):
+        folder = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientTerrain/src/shared/appearance"
+        for name in ("Star", "SkyBox", "SkyBox6Sided", "Celestial", "CloudLayer",
+                     "GradientSky", "ClientSpaceTerrain", "ClientServerProceduralTerrain",
+                     "ClientProceduralTerrain", "Planet"):
+            with self.subTest(name=name):
+                source = (folder / (name + "Appearance.cpp")).read_text(encoding="latin1")
+                self.assertNotIn("m_dpvsObject", source)
+                self.assertEqual(source.count("m_visibility.reset();"), 1)
+                self.assertIn("return m_visibility.borrow();", source)
+                if name == "Planet":
+                    self.assertIn("m_visibility.createOriginSphere(*this, m_sphere.getRadius());", source)
+                    self.assertNotIn("createUnbounded", source)
+                else:
+                    self.assertEqual(source.count("m_visibility.createUnbounded(*this);"),
+                                     2 if name == "SkyBox" else 1)
+
     def test_detail_write_model_stays_separate_from_test_bounds(self):
         folder = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientObject/src/shared/appearance"
         template = (folder / "DetailAppearanceTemplate.cpp").read_text(encoding="latin1")

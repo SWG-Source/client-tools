@@ -11,6 +11,7 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 
 class Shader;
@@ -42,7 +43,7 @@ private:
 
 private:
 
-	DPVS::Object * m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 	typedef std::pair<Sphere, SystemVertexBuffer *> Section;
 	Section * m_sections[4][4][4];

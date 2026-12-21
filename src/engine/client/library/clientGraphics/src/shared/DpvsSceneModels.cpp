@@ -106,6 +106,12 @@ void SceneVisibility::Instance::create(Appearance &owner)
 	m_handle = RenderWorld::createObjectWithDefaultModel(&owner);
 }
 
+void SceneVisibility::Instance::createUnbounded(Appearance &owner)
+{
+	IS_NULL(m_handle);
+	m_handle = RenderWorld::createUnboundedObject(&owner);
+}
+
 void SceneVisibility::Instance::create(Appearance &owner, Model const &initial)
 {
 	IS_NULL(m_handle);

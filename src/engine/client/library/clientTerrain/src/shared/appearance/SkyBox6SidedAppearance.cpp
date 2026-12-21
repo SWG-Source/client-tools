@@ -12,7 +12,6 @@
 
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderTemplateList.h"
 #include "clientGraphics/ShaderPrimitive.h"
@@ -23,8 +22,6 @@
 #include "clientGraphics/TextureList.h"
 #include "sharedFoundation/PointerDeleter.h"
 #include "sharedFoundation/Tag.h"
-
-#include "dpvsObject.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -199,7 +196,7 @@ void SkyBox6SidedAppearance::LocalShaderPrimitive::init(Vector const * const ver
 SkyBox6SidedAppearance::SkyBox6SidedAppearance(char const * textureNameMask) : 
 	Appearance(0),
 	m_localShaderPrimitiveList(new LocalShaderPrimitiveList),
-	m_dpvsObject(0)
+	m_visibility()
 {
 	Vector const vertices[6][4] =
 	{
@@ -274,7 +271,7 @@ SkyBox6SidedAppearance::SkyBox6SidedAppearance(char const * textureNameMask) :
 		texture->release();
 	}
 
-	m_dpvsObject = RenderWorld::createUnboundedObject(this);
+	m_visibility.createUnbounded(*this);
 }
 
 // ----------------------------------------------------------------------
@@ -283,15 +280,14 @@ SkyBox6SidedAppearance::~SkyBox6SidedAppearance()
 {
 	std::for_each(m_localShaderPrimitiveList->begin(), m_localShaderPrimitiveList->end(), PointerDeleter());
 	delete m_localShaderPrimitiveList;
-	IGNORE_RETURN(m_dpvsObject->release());
-	m_dpvsObject = 0;
+	m_visibility.reset();
 }
 
 // ----------------------------------------------------------------------
 
 DPVS::Object * SkyBox6SidedAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 // ----------------------------------------------------------------------

@@ -10,6 +10,7 @@
 
 //-------------------------------------------------------------------
 
+#include "clientGraphics/SceneInstance.h"
 #include "clientTerrain/ClientRadialFloraManager.h"
 #include "sharedMath/Transform.h"
 #include "sharedMath/Volume.h"
@@ -287,7 +288,7 @@ private:
 #endif // RIBBON_DEBUG_FEELERS
 
 	//-- misc
-	DPVS::Object*                    m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 	Radar*                           m_radar;
 	Radar*                           m_surveyRadar;
 

@@ -21,6 +21,7 @@ namespace SceneVisibility
 
 		bool empty() const { return !m_handle; }
 		void create(Appearance &owner);
+		void createUnbounded(Appearance &owner);
 		void create(Appearance &owner, Model const &initial);
 		void createSphere(Appearance &owner, Sphere const &sphere);
 		void createOriginSphere(Appearance &owner, float radius);

@@ -14,7 +14,6 @@
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/Graphics.h"
 #include "clientGraphics/GraphicsOptionTags.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -32,8 +31,6 @@
 #include "sharedObject/AlterResult.h"
 #include "sharedObject/Object.h"
 #include "sharedUtility/FileName.h"
-
-#include "dpvsObject.hpp"
 
 //===================================================================
 
@@ -365,9 +362,9 @@ void CloudLayerAppearance::setDay (bool const day)
 CloudLayerAppearance::CloudLayerAppearance (const char* shaderTemplateName, float shaderSize, float velocity) :
 	Appearance (0),
 	m_localShaderPrimitive (new LocalShaderPrimitive (shaderTemplateName, shaderSize, velocity)),
-	m_dpvsObject(NULL)
+	m_visibility()
 {
-	m_dpvsObject = RenderWorld::createUnboundedObject(this);
+	m_visibility.createUnbounded(*this);
 }
 
 //-------------------------------------------------------------------
@@ -375,7 +372,7 @@ CloudLayerAppearance::CloudLayerAppearance (const char* shaderTemplateName, floa
 CloudLayerAppearance::~CloudLayerAppearance ()
 {
 	delete m_localShaderPrimitive;
-	m_dpvsObject->release();
+	m_visibility.reset();
 }
 	
 //-------------------------------------------------------------------
@@ -389,7 +386,7 @@ const char* CloudLayerAppearance::getName () const
 
 DPVS::Object* CloudLayerAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 //-------------------------------------------------------------------

@@ -13,7 +13,6 @@
 
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/ShaderCapability.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSet.h"
@@ -39,8 +38,6 @@
 #include "sharedObject/Object.h"
 #include "sharedRandom/Random.h"
 #include "sharedUtility/FileName.h"
-
-#include "dpvsObject.hpp"
 
 //===================================================================
 
@@ -310,9 +307,9 @@ void GradientSkyAppearanceNamespace::remove ()
 GradientSkyAppearance::GradientSkyAppearance (const char* shaderTemplateName) :
 	Appearance (0),
 	m_localShaderPrimitive (0),
-	m_dpvsObject(0)
+	m_visibility()
 {
-	m_dpvsObject = RenderWorld::createUnboundedObject (this);
+	m_visibility.createUnbounded(*this);
 
 	if (Graphics::getShaderCapability () >= ShaderCapability (1,1))
 		m_localShaderPrimitive = new LocalShaderPrimitive (shaderTemplateName);
@@ -323,7 +320,7 @@ GradientSkyAppearance::GradientSkyAppearance (const char* shaderTemplateName) :
 GradientSkyAppearance::~GradientSkyAppearance ()
 {
 	delete m_localShaderPrimitive;
-	m_dpvsObject->release();
+	m_visibility.reset();
 }
 	
 //-------------------------------------------------------------------
@@ -337,7 +334,7 @@ const char* GradientSkyAppearance::getName () const
 
 DPVS::Object* GradientSkyAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 //-------------------------------------------------------------------

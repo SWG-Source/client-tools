@@ -15,7 +15,6 @@
 #include "clientGraphics/DynamicVertexBuffer.h"
 #include "clientGraphics/Graphics.h"
 #include "clientGraphics/Light.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/ShaderPrimitive.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
 #include "clientGraphics/ShaderTemplateList.h"
@@ -26,8 +25,6 @@
 #include "sharedFoundation/MemoryBlockManager.h"
 #include "sharedTerrain/ProceduralTerrainAppearanceTemplate.h"
 #include "sharedTerrain/TerrainQuadTree.h"
-
-#include "dpvsObject.hpp"
 
 #include <map>
 #include <stack>
@@ -321,7 +318,7 @@ ClientServerProceduralTerrainAppearance::ClientServerProceduralTerrainAppearance
 	ServerProceduralTerrainAppearance (appearanceTemplate),
 	m_ambientLight (0),
 	m_parallelLight (0),
-	m_dpvsObject (0)
+	m_visibility()
 
 #if _DEBUG
 	, m_noRenderTerrain (false)
@@ -338,7 +335,7 @@ ClientServerProceduralTerrainAppearance::ClientServerProceduralTerrainAppearance
 	m_parallelLight->setDebugName ("parallel light");
 	m_parallelLight->addToWorld ();
 
-	m_dpvsObject = RenderWorld::createUnboundedObject (this);
+	m_visibility.createUnbounded(*this);
 
 #if _DEBUG
 	DebugFlags::registerFlag (m_noRenderTerrain, "ClientTerrain", "noRenderTerrain");
@@ -357,8 +354,7 @@ ClientServerProceduralTerrainAppearance::~ClientServerProceduralTerrainAppearanc
 	delete m_parallelLight;
 	m_parallelLight = 0;
 
-	m_dpvsObject->release ();
-	m_dpvsObject = 0;
+	m_visibility.reset();
 
 #if _DEBUG
 	DebugFlags::unregisterFlag (m_noRenderTerrain);
@@ -369,7 +365,7 @@ ClientServerProceduralTerrainAppearance::~ClientServerProceduralTerrainAppearanc
 
 DPVS::Object* ClientServerProceduralTerrainAppearance::getDpvsObject () const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 //-------------------------------------------------------------------

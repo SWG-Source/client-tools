@@ -12,6 +12,7 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneInstance.h"
 #include "sharedTerrain/SpaceTerrainAppearance.h"
 
 class ClientSpaceTerrainAppearanceTemplate;
@@ -46,7 +47,7 @@ private:
 
 	SpaceEnvironment * m_spaceEnvironment;
 
-	DPVS::Object * m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 };
 
 // ======================================================================

@@ -14,7 +14,6 @@
 #include "clientGraphics/DebugPrimitive.h"
 #include "clientGraphics/Graphics.h"
 #include "clientGraphics/GraphicsOptionTags.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/Shader.h"
 #include "clientGraphics/ShaderCapability.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -55,8 +54,6 @@
 #include "sharedThread/RunThread.h"
 #include "sharedUtility/FileName.h"
 #include "sharedUtility/LocalMachineOptionManager.h"
-
-#include "dpvsObject.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -379,7 +376,7 @@ ClientProceduralTerrainAppearance::ClientProceduralTerrainAppearance (const Proc
 	m_debugRibbonPanelVerts (),
 #endif // RIBBON_DEBUG_FEELERS
 	
-	m_dpvsObject(NULL),
+	m_visibility(),
 	m_radar (0),
 	m_surveyRadar (0)
 {
@@ -507,7 +504,7 @@ ClientProceduralTerrainAppearance::ClientProceduralTerrainAppearance (const Proc
 
 	m_levelOfDetail = new LevelOfDetail (*this);
 
-	m_dpvsObject = RenderWorld::createUnboundedObject(this);
+	m_visibility.createUnbounded(*this);
 }  //lint !e429  //-- memberFunction has not been freed or returned
 
 //-------------------------------------------------------------------
@@ -567,8 +564,7 @@ ClientProceduralTerrainAppearance::~ClientProceduralTerrainAppearance ()
 
 	delete m_completedChunkRequestInfoList;
 
-	IGNORE_RETURN (m_dpvsObject->release());
-	m_dpvsObject = NULL;
+	m_visibility.reset();
 
 	delete m_invalidateChunkRequestInfoList;
 	delete m_invalidateRegionList;
@@ -1071,7 +1067,7 @@ void ClientProceduralTerrainAppearance::preRender (const Camera* camera) const
 
 DPVS::Object* ClientProceduralTerrainAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 //-------------------------------------------------------------------
@@ -1498,12 +1494,12 @@ void ClientProceduralTerrainAppearance::buildLocalWaterTable (const TerrainGener
 				// endcap
 				if(affector->getCapWidth() > 0)
 				{
-					std::vector<Vector2d> vertices;
-					vertices.reserve (static_cast<uint> (affector->getEndCapPointList ().getNumberOfElements ()));
+					std::vector<Vector2d> endCapVertices;
+					endCapVertices.reserve (static_cast<uint> (affector->getEndCapPointList ().getNumberOfElements ()));
 					int j;
 					for(j = 0; j < affector->getEndCapPointList().getNumberOfElements (); ++j)
 					{
-						vertices.push_back(affector->getEndCapPointList()[j]);
+						endCapVertices.push_back(affector->getEndCapPointList()[j]);
 					}
 
 
@@ -1512,7 +1508,7 @@ void ClientProceduralTerrainAppearance::buildLocalWaterTable (const TerrainGener
 						affector->getName(),
 						FileName (FileName::P_shader, affector->getRibbonWaterShaderTemplateName ()),
 						affector->getWaterShaderSize(),
-						vertices,
+						endCapVertices,
 						affector->getHeightList ()[0], 
 						direction, 
 						0.f,
