@@ -17,7 +17,11 @@
 #include "sharedMath/IndexedTriangleList.h"
 #include "sharedObject/Appearance.h"
 #include "sharedObject/Object.h"
+#ifdef SWG_NATIVE_SCENE
+#include "NativeSceneHandles.h"
+#else
 #include "dpvs.hpp"
+#endif
 #include <vector>
 
 namespace

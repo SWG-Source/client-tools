@@ -17,7 +17,6 @@
 #include "sharedCollision/ExtentList.h"
 #include "sharedObject/AlterResult.h"
 
-#include "dpvsObject.hpp"
 
 #include <stdio.h>
 #include <string>

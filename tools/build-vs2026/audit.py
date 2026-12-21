@@ -1,4 +1,4 @@
-"""Check tracked Release inputs and direct imports of the six Win32 outputs."""
+"""Check tracked Release inputs and direct imports of the selected Win32 outputs."""
 import re
 import struct
 import subprocess
@@ -86,7 +86,8 @@ def check_dpvs(client_inputs):
     return []
 
 
-def audit():
+def audit(native=False):
+    outputs = {k: v for k, v in OUTPUTS.items() if not native or k != "dpvs.dll"}
     logs = list(BUILD.glob("*/Release/**/*.read.*.tlog"))
     errors = []
     client_inputs = set()
@@ -123,7 +124,7 @@ def audit():
         if match:
             errors.append(f"{log}: possible legacy input {match.group()}")
     print(f"Checked {len(logs)} Release input logs")
-    for name, project in OUTPUTS.items():
+    for name, project in outputs.items():
         folder = BUILD / project / "Release"
         for step in ("cl", "link"):
             if not any(folder in p.parents and p.name.lower().startswith(step + ".read.") for p in logs):
@@ -144,6 +145,8 @@ def audit():
                 errors.append(f"{name}: expected a Win32 x86 image")
         data = binary.read_bytes()
         lower = data.lower()
+        if native and (b"dpvs.dll" in lower or "dpvs.dll".encode("utf-16-le") in lower):
+            errors.append(f"{name}: unexpected dPVS dependency in native build")
         # The compatibility shim resolves this DLL dynamically on older systems.
         if b"unicows.dll" in lower or "unicows.dll".encode("utf-16-le") in lower:
             errors.append(f"{name}: legacy Unicows DLL reference")
@@ -179,7 +182,15 @@ def audit():
             expected = BUILD / "vendor145/prefix/lib" / name
             if str(expected).lower() not in client_inputs:
                 errors.append(f"Missing modern static link input {expected}")
-    if "dpvs.dll" in OUTPUTS and "SwgClient_r.exe" in OUTPUTS:
+    if native:
+        if any(p.replace("\\", "/").split("/")[-1] == "dpvs.lib" for p in client_inputs):
+            errors.append("Native client still links dpvs.lib")
+        library = BUILD / "clientGraphics/Release/clientGraphics.lib"
+        listing = subprocess.check_output(["lib", "/nologo", "/list", library], text=True).lower()
+        if "nativescene.obj" not in listing or any(name in listing for name in
+                ("dpvsvisibilitycamera.obj", "renderworldcommander.obj", "renderworldservices.obj")):
+            errors.append("Expected only the native camera provider")
+    if "dpvs.dll" in outputs and "SwgClient_r.exe" in outputs:
         errors.extend(check_dpvs(client_inputs))
     if errors:
         raise SystemExit("\n".join(errors))
@@ -187,4 +198,7 @@ def audit():
 
 
 if __name__ == "__main__":
-    audit()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--native-scene", action="store_true")
+    audit(native=parser.parse_args().native_scene)

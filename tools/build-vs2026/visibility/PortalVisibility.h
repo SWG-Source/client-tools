@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cfloat>
 #include <vector>
 
 // Independent visibility experiment. Inputs are conservative projected bounds
@@ -38,19 +39,24 @@ namespace Visibility
 		std::vector<Bounds> objects;
 	};
 
+	constexpr bool finiteValue(float value)
+	{
+		return value >= -FLT_MAX && value <= FLT_MAX;
+	}
+
 	inline bool uncertain(Bounds const &b, float nearW)
 	{
 		Rect const &r = b.rect;
-		return !std::isfinite(b.nearestW) || b.nearestW <= nearW ||
-			!std::isfinite(r.left) || !std::isfinite(r.bottom) ||
-			!std::isfinite(r.right) || !std::isfinite(r.top) ||
+		return !finiteValue(b.nearestW) || b.nearestW <= nearW ||
+			!finiteValue(r.left) || !finiteValue(r.bottom) ||
+			!finiteValue(r.right) || !finiteValue(r.top) ||
 			r.left >= r.right || r.bottom >= r.top;
 	}
 
 	constexpr bool intersect(Rect const &a, Rect const &b, Rect &out)
 	{
-		out = {std::max(a.left, b.left), std::max(a.bottom, b.bottom),
-			std::min(a.right, b.right), std::min(a.top, b.top)};
+		out = {a.left > b.left ? a.left : b.left, a.bottom > b.bottom ? a.bottom : b.bottom,
+			a.right < b.right ? a.right : b.right, a.top < b.top ? a.top : b.top};
 		return out.left < out.right && out.bottom < out.top;
 	}
 
@@ -86,6 +92,13 @@ namespace Visibility
 		return a.left <= b.left && a.bottom <= b.bottom && a.right >= b.right && a.top >= b.top;
 	}
 
+	inline bool covered(std::vector<Rect> const &windows, Rect const &next)
+	{
+		for (auto const &r : windows)
+			if (contains(r, next)) return true;
+		return false;
+	}
+
 	// Request exits only when a path first reaches a room. A second window
 	// through that room reuses its exits, even after a different route failed.
 	class PortalWalk
@@ -96,7 +109,7 @@ namespace Visibility
 		template<class Pad>
 		Result next(std::vector<Cell> const &cells, float nearW, Pad pad, size_t &source, size_t budget = 4096)
 		{
-			if (!budget || cells.empty() || !(nearW > 0) || !std::isfinite(nearW))
+			if (!budget || cells.empty() || !(nearW > 0) || !finiteValue(nearW))
 				return Result::Invalid;
 			paths.resize(cells.size());
 			loaded.resize(cells.size());
@@ -131,7 +144,7 @@ namespace Visibility
 					if (!uncertain(exit.opening, nearW) && !intersect(visit.window, pad(exit.opening.rect), window))
 						continue;
 					auto &seen = paths[exit.target];
-					if (std::any_of(seen.begin(), seen.end(), [&](Rect const &r) { return contains(r, window); }))
+					if (covered(seen, window))
 						continue;
 					if (queue.size() >= budget)
 						return Result::Invalid;
@@ -159,13 +172,13 @@ namespace Visibility
 		result.clear();
 		if (paths)
 			paths->clear();
-		if (!budget || cameraCell >= cells.size() || !std::isfinite(nearW) || nearW <= 0)
+		if (!budget || cameraCell >= cells.size() || !finiteValue(nearW) || nearW <= 0)
 			return false;
 		Candidates candidates;
 		for (auto const &cell : cells)
-			candidates.emplace_back(cell.objects.size(), false);
+			candidates.push_back(std::vector<bool>(cell.objects.size(), false));
 		std::vector<std::vector<Rect>> windows(cells.size());
-		std::vector<Visit> queue = {{cameraCell, {-1,-1,1,1}, 0}};
+		std::vector<Visit> queue(1, Visit{cameraCell, {-1,-1,1,1}, 0});
 		windows[cameraCell].push_back(queue.front().window);
 		for (size_t head = 0; head < queue.size(); ++head)
 		{
@@ -191,7 +204,7 @@ namespace Visibility
 				if (!uncertain(exit.opening, nearW) && !intersect(current.window, exit.opening.rect, next))
 					continue;
 				auto &seen = windows[exit.target];
-				if (std::any_of(seen.begin(), seen.end(), [&](Rect const &r) { return contains(r, next); }))
+				if (covered(seen, next))
 					continue;
 				if (queue.size() >= budget)
 					return false;

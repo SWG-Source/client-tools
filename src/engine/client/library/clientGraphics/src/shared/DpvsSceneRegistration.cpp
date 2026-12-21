@@ -9,7 +9,11 @@
 #include "sharedObject/CellProperty.h"
 #include "sharedObject/Object.h"
 #include "sharedObject/Portal.h"
+#ifdef SWG_NATIVE_SCENE
+#include "NativeSceneHandles.h"
+#else
 #include "dpvs.hpp"
+#endif
 
 #if defined(SWG_VISIBILITY_COMPARE)
 #include "VisibilityProbe.h"
@@ -114,7 +118,9 @@ void DpvsSceneRegistration::detach(DPVS::Object *dpvsObject)
 DPVS::Cell *DpvsSceneRegistration::createCell(CellProperty *owner)
 {
 	DPVS::Cell *dpvsCell = DPVS::Cell::create();
+#ifndef SWG_NATIVE_SCENE
 	dpvsCell->set(DPVS::Cell::REPORT_IMMEDIATELY, true);
+#endif
 	dpvsCell->setUserPointer(owner);
 	return dpvsCell;
 }
@@ -135,6 +141,12 @@ DPVS::Object *DpvsSceneRegistration::createPortal(Portal *portal)
 	// @todo these need to be shared as well
 	// create the target model
 	DPVS::MeshModel *dpvsPortalModel = RenderWorld::fetchMeshModel(portalGeometry, portal->isGeometryWindingOrderClockwise());
+#ifdef SWG_NATIVE_SCENE
+	// The native walk reads the engine's doorway geometry and neighbor directly.
+	auto *door = new DPVS::Object(dpvsPortalModel, DPVS::Object::Door);
+	dpvsPortalModel->release();
+	return door;
+#else
 	dpvsPortalModel->set(DPVS::Model::BACKFACE_CULLABLE, true);
 
 	// get the target cell in dpvs
@@ -165,6 +177,7 @@ DPVS::Object *DpvsSceneRegistration::createPortal(Portal *portal)
 	dpvsPortal->set(DPVS::Object::INFORM_PORTAL_PRE_EXIT, true);
 
 	return dpvsPortal;
+#endif
 }
 
 // ----------------------------------------------------------------------

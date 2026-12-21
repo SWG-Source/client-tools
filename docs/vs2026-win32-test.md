@@ -1,5 +1,7 @@
 # Test the VS2026 Win32 client
 
+For the opt-in five-file build without dPVS, use [the native Win32 guide](win32-native.md).
+
 This branch builds the Release game client and its dependencies. The solution still defaults to v120 for legacy builds. Use the Python driver below for VS2026. Editors, Debug, Optimized and x64 are outside this test.
 
 ## Build on a clean Windows machine

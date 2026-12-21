@@ -6,7 +6,6 @@
 #include "clientGraphics/ShaderPrimitiveSorter.h"
 #include "sharedObject/AlterResult.h"
 
-#include "dpvsObject.hpp"
 
 // ----------------------------------------------------------------------
 

@@ -34,14 +34,22 @@
 #include "SceneVisibility.h"
 #include "SceneVisibilityCallbacks.h"
 #include "DpvsSceneRegistration.h"
+#ifdef SWG_NATIVE_SCENE
+#include "NativeSceneHandles.h"
+#else
 #include "dpvsObject.hpp"
+#endif
 #include "DpvsSceneModels.h"
 
 #include <vector>
 
 namespace SceneVisibility
 {
+#ifdef SWG_NATIVE_SCENE
+	Camera *createNativeCamera(Callbacks &callbacks);
+#else
 	Camera *createDpvsCamera(Callbacks &callbacks);
+#endif
 }
 
 #if defined(SWG_VISIBILITY_COMPARE)
@@ -289,9 +297,15 @@ void RenderWorld::install()
 #endif
 
 	// install dpvs
+#ifndef SWG_NATIVE_SCENE
 	DpvsRuntime::install();
+#endif
 	ms_callbacks = new SceneVisibility::Callbacks(&RenderWorld::cellVisible);
+#ifdef SWG_NATIVE_SCENE
+	ms_visibilityCamera = SceneVisibility::createNativeCamera(*ms_callbacks);
+#else
 	ms_visibilityCamera = SceneVisibility::createDpvsCamera(*ms_callbacks);
+#endif
 
 	// add debugging stuff
 #ifdef _DEBUG
@@ -343,7 +357,9 @@ void RenderWorld::remove()
 	delete ms_callbacks;
 	ms_callbacks = 0;
 
+#ifndef SWG_NATIVE_SCENE
 	DpvsRuntime::remove();
+#endif
 
 	ms_installed = false;
 }

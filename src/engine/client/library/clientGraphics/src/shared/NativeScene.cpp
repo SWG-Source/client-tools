@@ -1,0 +1,234 @@
+#include "clientGraphics/FirstClientGraphics.h"
+#include "NativeSceneHandles.h"
+#include "SceneVisibility.h"
+#include "SceneVisibilityCallbacks.h"
+#include "clientGraphics/RenderWorldCamera.h"
+#include "sharedObject/Appearance.h"
+#include "sharedObject/CellProperty.h"
+#include "sharedObject/Object.h"
+#include "sharedObject/Portal.h"
+#include "sharedObject/PortalProperty.h"
+#include "sharedMath/IndexedTriangleList.h"
+#include "FrustumChecks.h"
+#include <map>
+#include <cfloat>
+
+namespace SceneVisibility
+{
+	namespace
+	{
+		using Handle = DPVS::Object;
+		using Token = DPVS::Link<Handle>;
+		using CellToken = DPVS::Link<DPVS::Cell>;
+		using Visibility::Rect;
+
+		class NativeCamera final : public Camera
+		{
+			Callbacks &callbacks;
+			CellToken origin;
+			Transform camera;
+			View view;
+			int x = 0, y = 0;
+
+			Visibility::Bounds opening(Portal const &door, Object const &owner) const
+			{
+				Visibility::Bounds bounds = {{FLT_MAX,FLT_MAX,-FLT_MAX,-FLT_MAX},FLT_MAX};
+				float farthest = -FLT_MAX;
+				auto const &vertices = door.getGeometry().getVertices();
+				if (vertices.empty()) return {};
+				for (auto const &vertex : vertices)
+				{
+					Vector const v = camera.rotateTranslate_p2l(owner.rotateTranslate_o2w(vertex));
+					if (!Visibility::finiteValue(v.x) || !Visibility::finiteValue(v.y) || !Visibility::finiteValue(v.z)) return {};
+					bounds.nearestW = (std::min)(bounds.nearestW, v.z);
+					farthest = (std::max)(farthest, v.z);
+					if (v.z <= view.nearZ) continue;
+					float const u = (2*view.nearZ*v.x/v.z - view.right - view.left)/(view.right-view.left);
+					float const t = (2*view.nearZ*v.y/v.z - view.top - view.bottom)/(view.top-view.bottom);
+					bounds.rect.left = (std::min)(bounds.rect.left, u);
+					bounds.rect.right = (std::max)(bounds.rect.right, u);
+					bounds.rect.bottom = (std::min)(bounds.rect.bottom, t);
+					bounds.rect.top = (std::max)(bounds.rect.top, t);
+				}
+				if (farthest < -view.nearZ) return {{2,2,3,3},view.nearZ+1};
+				return bounds;
+			}
+
+			bool candidate(Handle const &item, DPVS::Cell const &cell, std::vector<Rect> const &windows) const
+			{
+				if (!item.getUserPointer() || !item.enabled() || item.getCell() != &cell) return false;
+				if (!view.viewport.frustum || item.test(Handle::UNBOUNDED) || !item.model) return true;
+				DPVS::Vector3 local;
+				float radius;
+				item.getSphere(local, radius);
+				auto const world = cell.pose.point(local);
+				Vector const center = camera.rotateTranslate_p2l(Vector(world.v[0],world.v[1],world.v[2]));
+				if (!Visibility::finiteValue(radius) || !Visibility::finiteValue(center.x) || !Visibility::finiteValue(center.y) ||
+					!Visibility::finiteValue(center.z) || radius <= 0) return true;
+				for (Rect const &w : windows)
+				{
+					float const dx = .5f*(view.right-view.left), dy = .5f*(view.top-view.bottom);
+					VisibilityProbe::Projection const frustum = {
+						view.left+(1+w.left)*dx, view.bottom+(1+w.bottom)*dy,
+						view.left+(1+w.right)*dx, view.bottom+(1+w.top)*dy,
+						view.nearZ, view.viewport.width, view.viewport.height};
+					if (VisibilityProbe::worldCandidate({center.x,center.y,center.z},radius,frustum,view.farZ)) return true;
+				}
+				return false;
+			}
+
+			void collect(size_t source, std::vector<CellToken> &cells, std::vector<Visibility::Cell> &graph,
+				std::map<DPVS::Cell *,size_t> &ids, std::vector<Token> &doors)
+			{
+				auto const &cell = *static_cast<CellProperty const *>((*cells[source])->getUserPointer());
+				for (int i = 0; i < cell.getNumberOfPortalObjects(); ++i)
+				{
+					auto const &entry = cell.getPortalObject(i);
+					if (!entry.portalList || !entry.portalProperty) continue;
+					auto const &owner = entry.attached ? entry.portalProperty->getOwner() : cell.getOwner();
+					for (Portal *door : *entry.portalList)
+					{
+						if (!door || door->isDisabled() || door->isClosed() || !door->getNeighbor()) continue;
+						auto const *target = door->getNeighbor()->getParentCell();
+						auto *next = target ? target->getDpvsCell() : nullptr;
+						if (!next) continue;
+						auto const b = opening(*door, owner);
+						if (!Visibility::uncertain(b,view.nearZ) &&
+							!VisibilityProbe::overlapsPaddedViewport(b.rect,view.viewport.width,view.viewport.height))
+							continue;
+						auto const added = ids.insert(std::make_pair(next,cells.size()));
+						if (added.second)
+						{
+							cells.push_back(next->life);
+							graph.push_back(Visibility::Cell());
+						}
+						graph[source].exits.push_back({added.first->second,b,true});
+						auto *handle = door->getDpvsObject();
+						if (handle && handle->test(Handle::REPORT_IMMEDIATELY) && added.second)
+							doors.push_back(handle->life);
+					}
+				}
+			}
+
+			static CellProperty const *property(CellToken const &cell)
+			{
+				return *cell ? static_cast<CellProperty const *>((*cell)->getUserPointer()) : nullptr;
+			}
+
+			void prepare(CellToken const &cell, std::vector<Rect> const &windows)
+			{
+				auto const *room = property(cell);
+				if (!room) return;
+				callbacks.cellVisible(*room);
+				if (!*cell) return;
+				std::vector<Token> immediate;
+				for (Handle *item : (*cell)->members)
+					if (item->kind == Handle::Draw && item->test(Handle::REPORT_IMMEDIATELY) &&
+						candidate(*item, **cell, windows))
+						immediate.push_back(item->life);
+				for (auto const &token : immediate)
+					if (*token && *cell && (*token)->getCell() == *cell && (*token)->enabled())
+						callbacks.immediate(*static_cast<Appearance const *>((*token)->getUserPointer()));
+			}
+
+			// Both sphere centers are in the current cell. Keep unbounded regions
+			// active for every draw and scope local lights, reticles and shadows.
+			static bool overlaps(Handle const &a, Handle const &b)
+			{
+				if (a.test(Handle::UNBOUNDED) || b.test(Handle::UNBOUNDED) || !a.model || !b.model)
+					return true;
+				DPVS::Vector3 ca, cb;
+				float ra, rb;
+				a.getSphere(ca, ra);
+				b.getSphere(cb, rb);
+				float const dx = ca.v[0]-cb.v[0], dy = ca.v[1]-cb.v[1], dz = ca.v[2]-cb.v[2];
+				return dx*dx + dy*dy + dz*dz <= (ra+rb)*(ra+rb);
+			}
+
+			void submit(CellToken const &cell, std::vector<Rect> const &windows, bool nested)
+			{
+				auto const *room = property(cell);
+				if (!room) return;
+				std::vector<Token> regions, draws;
+				for (Handle *item : (*cell)->members)
+				{
+					if (item->kind == Handle::Door || !item->test(Handle::INFORM_VISIBLE) ||
+						!candidate(*item,**cell,windows)) continue;
+					(item->kind == Handle::Region ? regions : draws).push_back(item->life);
+				}
+				if (nested) callbacks.enterPortal(*room);
+				std::vector<bool> active(regions.size(), false);
+				for (auto const &token : draws)
+				{
+					Handle const *item = *token;
+					if (!item || !*cell || item->getCell() != *cell || !item->enabled() || !item->getUserPointer())
+						continue;
+					for (size_t i = 0; i < regions.size(); ++i)
+					{
+						auto *region = *regions[i];
+						if (!region || !region->getUserPointer()) continue;
+						bool const needed = region->getCell() == *cell && region->enabled() && overlaps(*region,*item);
+						if (needed != active[i])
+						{
+							callbacks.region(*static_cast<Object const *>(region->getUserPointer()),needed);
+							active[i] = needed;
+						}
+					}
+					if (*token && *cell && (*token)->getCell() == *cell)
+						callbacks.visible(*static_cast<Appearance const *>((*token)->getUserPointer()));
+				}
+				for (size_t i = 0; i < regions.size(); ++i)
+					if (active[i] && *regions[i] && (*regions[i])->getUserPointer())
+						callbacks.region(*static_cast<Object const *>((*regions[i])->getUserPointer()),false);
+				if (nested) callbacks.leavePortal();
+			}
+
+		public:
+			explicit NativeCamera(Callbacks &c) : callbacks(c), view() {}
+			void configure(RenderWorldCamera const &source, CellProperty const &cell,
+				Transform const &pose, View const &settings) override
+			{
+				origin = cell.getDpvsCell()->life;
+				x = source.getViewportX0();
+				y = source.getViewportY0();
+				camera = pose;
+				view = settings;
+			}
+
+			void resolve() override
+			{
+				if (!*origin || view.viewport.width <= 0 || view.viewport.height <= 0) return;
+				std::vector<CellToken> cells(1,origin);
+				std::vector<Visibility::Cell> graph(1);
+				std::map<DPVS::Cell *,size_t> ids;
+				ids[*origin] = 0;
+				std::vector<Token> doors;
+				Visibility::PortalWalk walk;
+				auto pad = [&](Rect r) { return VisibilityProbe::widenPortal(r,2,view.viewport.width,view.viewport.height); };
+				size_t source = 0;
+				using Result = Visibility::PortalWalk::Result;
+				Result status;
+				while ((status = walk.next(graph,view.nearZ,pad,source)) == Result::NeedExits)
+					if (view.portalDepth) collect(source,cells,graph,ids,doors);
+				if (status == Result::Invalid)
+					walk.paths.assign(cells.size(),std::vector<Rect>(1,Rect{-1,-1,1,1}));
+				for (auto const &token : doors)
+					if (*token && (*token)->getUserPointer())
+						callbacks.immediate(*static_cast<Appearance const *>((*token)->getUserPointer()));
+				for (size_t i = 0; i < cells.size(); ++i)
+					if (!walk.paths[i].empty()) prepare(cells[i],walk.paths[i]);
+				if (!property(origin)) return;
+				callbacks.begin(*property(origin),x,y);
+				callbacks.setScissor(0,0,view.viewport.width,view.viewport.height);
+				for (size_t i = 0; i < cells.size(); ++i)
+					if (!walk.paths[i].empty()) submit(cells[i],walk.paths[i],i != 0);
+				callbacks.end();
+			}
+		};
+	}
+
+	Camera *createNativeCamera(Callbacks &callbacks)
+	{
+		return new NativeCamera(callbacks);
+	}
+}

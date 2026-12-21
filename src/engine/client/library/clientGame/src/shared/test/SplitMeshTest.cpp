@@ -24,8 +24,6 @@
 #include "clientGraphics/StaticVertexBuffer.h"
 #include "clientObject/DetailAppearance.h"
 #include "clientObject/MeshAppearance.h"
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 #include "sharedCollision/Extent.h"
 #include "sharedCollision/ExtentList.h"
 #include "sharedDebug/PerformanceTimer.h"
