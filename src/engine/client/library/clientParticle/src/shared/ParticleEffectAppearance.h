@@ -12,6 +12,7 @@
 #include "sharedCollision/BoxExtent.h"
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/MemoryBlockManagerMacros.h"
 #include "sharedMath/VectorArgb.h"
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 
 class Iff;
@@ -129,7 +130,7 @@ private:
 	int                                     m_accumulatedSmallerRadiusChanges;
 	bool                                    m_autoDelete;
 	bool                                    m_unBounded;
-	DPVS::Object *                          m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 	mutable Vector                          m_currentCameraPosition_w;
 	bool const                              m_infiniteLooping;
 	VectorArgb                              m_colorModifier;

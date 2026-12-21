@@ -23,8 +23,6 @@
 #include "clientParticle/ParticleManager.h"
 #include "clientParticle/ParticleTexture.h"
 #include "clientParticle/SetupClientParticle.h"
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 #include "sharedDebug/Profiler.h"
 #include "sharedFoundation/Misc.h"
 #include "sharedObject/AlterResult.h"
@@ -246,7 +244,7 @@ LightningAppearance::LightningAppearance(LightningAppearanceTemplate const *ligh
  , m_extent_w()
  , m_accumulatedSmallerRadiusChanges(0)
  , m_unBounded(false)
- , m_dpvsObject(NULL)
+ , m_visibility()
  , m_currentCameraPosition_w()
  , m_hasBeenAltered(false)
  , m_activeBoltCount(0)
@@ -266,7 +264,7 @@ LightningAppearance::LightningAppearance(LightningAppearanceTemplate const *ligh
 	m_extent_w.setMin(Vector::zero);
 	m_extent_w.setMax(Vector::zero);
 
-	m_dpvsObject = RenderWorld::createObject(this, m_extent_w.getBox());
+	m_visibility.createOrUpdateBox(*this, m_extent_w.getBox());
 }
 
 //--------------------------------------------------------------------------
@@ -281,14 +279,13 @@ LightningAppearance::~LightningAppearance()
 	--m_globalCount;
 #endif // _DEBUG
 
-	IGNORE_RETURN(m_dpvsObject->release());
-	m_dpvsObject = NULL;
+	m_visibility.reset();
 }
 
 //--------------------------------------------------------------------------
 DPVS::Object * LightningAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 //--------------------------------------------------------------------------
@@ -754,11 +751,7 @@ float LightningAppearance::alter(float deltaTime)
 			{
 				Sphere sphere(getOwner()->rotateTranslate_w2o(Sphere(newBox.getCenter(), newBox.getRadius())));
 			
-				{
-					DPVS::SphereModel *const model = RenderWorld::fetchSphereModel(sphere);
-					m_dpvsObject->setTestModel(model);
-					IGNORE_RETURN(model->release());
-				}
+				m_visibility.setTestSphere(sphere);
 			}
 		}
 
@@ -925,7 +918,7 @@ void LightningAppearance::setPaused(bool const paused)
 void LightningAppearance::setUnBounded(bool const unBounded)
 {
 	m_unBounded = unBounded;
-	m_dpvsObject->set(DPVS::Object::UNBOUNDED, m_unBounded);
+	m_visibility.setUnbounded(m_unBounded);
 }
 
 //--------------------------------------------------------------------------
@@ -1003,15 +996,15 @@ void LightningAppearance::setPosition_w(int const index, Vector const &startPosi
 			float const largeBoltPercent = m_lightningAppearanceTemplate->getLargeBoltPercent();
 			float currentPercent = 0.0f;
 			
-			for (unsigned int index = 0; index < static_cast<unsigned int>(m_activeBoltCount); ++index)
+			for (unsigned int boltIndex = 0; boltIndex < static_cast<unsigned int>(m_activeBoltCount); ++boltIndex)
 			{
 				if (currentPercent < largeBoltPercent)
 				{
-					m_lightningBoltDataList[index].m_largeBolt = true;
+					m_lightningBoltDataList[boltIndex].m_largeBolt = true;
 				}
 				else
 				{
-					m_lightningBoltDataList[index].m_largeBolt = false;
+					m_lightningBoltDataList[boltIndex].m_largeBolt = false;
 				}
 				
 				currentPercent += 1.0f / static_cast<float>(m_activeBoltCount);

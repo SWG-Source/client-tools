@@ -9,15 +9,12 @@
 #include "clientParticle/ParticleEffectAppearance.h"
 
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
 #include "clientGraphics/ShaderTemplateList.h"
 #include "clientParticle/ConfigClientParticle.h"
 #include "clientParticle/ParticleEffectAppearanceTemplate.h"
 #include "clientParticle/ParticleEmitterGroup.h"
 #include "clientParticle/ParticleManager.h"
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 #include "sharedCollision/Distance3d.h"
 #include "sharedCollision/CollideParameters.h"
 #include "sharedDebug/Profiler.h"
@@ -143,7 +140,7 @@ ParticleEffectAppearance::ParticleEffectAppearance(ParticleEffectAppearanceTempl
  , m_accumulatedSmallerRadiusChanges(0)
  , m_autoDelete(true)
  , m_unBounded(false)
- , m_dpvsObject(NULL)
+ , m_visibility()
  , m_currentCameraPosition_w()
  , m_infiniteLooping(m_particleEffectAppearanceTemplate->isInfiniteLooping())
  , m_colorModifier(VectorArgb::solidWhite)
@@ -181,7 +178,7 @@ ParticleEffectAppearance::ParticleEffectAppearance(ParticleEffectAppearanceTempl
 		m_particleEmitterGroups->push_back(particleEmitterGroup);
 	}
 
-	m_dpvsObject = RenderWorld::createObject(this, m_extent.getBox());
+	m_visibility.createOrUpdateBox(*this, m_extent.getBox());
 
 #ifdef _DEBUG
 	m_originIcon = AppearanceTemplateList::createAppearance("appearance/godclient_particle_handle.apt");
@@ -209,8 +206,7 @@ ParticleEffectAppearance::~ParticleEffectAppearance()
 	m_parentParticleEffectAppearance = NULL;
 	m_particleEffectAppearanceTemplate = NULL;
 
-	IGNORE_RETURN(m_dpvsObject->release());
-	m_dpvsObject = NULL;
+	m_visibility.reset();
 
 #ifdef _DEBUG
 	delete m_originIcon;
@@ -226,7 +222,7 @@ ParticleEffectAppearance::~ParticleEffectAppearance()
 
 DPVS::Object * ParticleEffectAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 }
 
 //--------------------------------------------------------------------------
@@ -415,19 +411,11 @@ float ParticleEffectAppearance::alter(float deltaTime)
 			if (sphere.getRadius() > 500.0f)
 			{
 				//DEBUG_REPORT_LOG(true, ("ParticleEffectAppearance: name(%s) m_scale_w(%f) m_extent.getRadius(%f) min(%f, %f, %f) max(%f, %f, %f)  sphere(%f, %f, %f, %f)\n", getAppearanceTemplate()->getName(), m_scale_w, m_extent.getRadius(), m_extent.getMin().x, m_extent.getMin().y, m_extent.getMin().z, m_extent.getMax().x, m_extent.getMax().y, m_extent.getMax().z, sphere.getCenter().x, sphere.getCenter().y, sphere.getCenter().z, sphere.getRadius()));
-				m_dpvsObject->set(DPVS::Object::UNBOUNDED, true);
-				{
-					DPVS::Model *const model = RenderWorld::fetchDefaultModel();
-					m_dpvsObject->setTestModel(model);
-					IGNORE_RETURN(model->release());
-				}
+				m_visibility.setUnbounded(true);
+				m_visibility.useDefaultTestModel();
 			}
 			else
-			{
-				DPVS::SphereModel *const model = RenderWorld::fetchSphereModel(sphere);
-				m_dpvsObject->setTestModel(model);
-				IGNORE_RETURN(model->release());
-			}
+				m_visibility.setTestSphere(sphere);
 		}
 
 		// Update the age last because some internal values are calculated based on the age
@@ -631,7 +619,7 @@ void ParticleEffectAppearance::setAutoDelete(bool const autoDelete)
 void ParticleEffectAppearance::setUnBounded(bool const unBounded)
 {
 	m_unBounded = unBounded;
-	m_dpvsObject->set(DPVS::Object::UNBOUNDED, m_unBounded);
+	m_visibility.setUnbounded(m_unBounded);
 }
 
 //--------------------------------------------------------------------------

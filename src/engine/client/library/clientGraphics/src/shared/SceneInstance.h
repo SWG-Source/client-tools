@@ -25,6 +25,10 @@ namespace SceneVisibility
 		void createSphere(Appearance &owner, Sphere const &sphere);
 		void createOriginSphere(Appearance &owner, float radius);
 		void reset();
+		void setEnabled(bool enabled) const;
+		void setUnbounded(bool unbounded) const;
+		void useDefaultTestModel() const;
+		void setTestSphere(Sphere const &sphere) const;
 		void setTestBox(AxialBox const &box) const;
 		void createOrUpdateBox(Appearance &owner, AxialBox const &box);
 		void setTestModel(Model const &model) const;

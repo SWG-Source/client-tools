@@ -23,8 +23,6 @@
 #include "clientParticle/ParticleTexture.h"
 #include "clientParticle/SetupClientParticle.h"
 #include "clientParticle/SwooshAppearanceTemplate.h"
-#include "dpvsObject.hpp"
-#include "dpvsModel.hpp"
 #include "sharedDebug/Profiler.h"
 #include "sharedFoundation/Misc.h"
 #include "sharedFoundation/Os.h"
@@ -227,7 +225,7 @@ SwooshAppearance::SwooshAppearance(SwooshAppearanceTemplate const *swooshAppeara
  , m_extent_w()
  , m_accumulatedSmallerRadiusChanges(0)
  , m_unBounded(false)
- , m_dpvsObject(NULL)
+ , m_visibility()
  , m_positionList(new PositionData[swooshAppearanceTemplate->getSamplePositionCount()])
  , m_positionIndex(0)
  , m_startObject(NULL)
@@ -267,12 +265,8 @@ SwooshAppearance::SwooshAppearance(SwooshAppearanceTemplate const *swooshAppeara
 	m_extent_w.setMin(Vector::zero);
 	m_extent_w.setMax(Vector::zero);
 
-	{
-		DPVS::Model *const model = RenderWorld::fetchDefaultModel();
-		m_dpvsObject = RenderWorld::createObject(this, model);
-		IGNORE_RETURN(model->release());
-	}
-	m_dpvsObject->set(DPVS::Object::ENABLED, false);
+	m_visibility.create(*this);
+	m_visibility.setEnabled(false);
 
 	useRenderEffectsFlag(true);
 }
@@ -286,7 +280,7 @@ SwooshAppearance::SwooshAppearance(SwooshAppearanceTemplate const *swooshAppeara
  , m_extent_w()
  , m_accumulatedSmallerRadiusChanges(0)
  , m_unBounded(false)
- , m_dpvsObject(NULL)
+ , m_visibility()
  , m_positionList(new PositionData[swooshAppearanceTemplate->getSamplePositionCount()])
  , m_positionIndex(0)
  , m_startObject(NULL)
@@ -326,12 +320,8 @@ SwooshAppearance::SwooshAppearance(SwooshAppearanceTemplate const *swooshAppeara
 	m_extent_w.setMin(Vector::zero);
 	m_extent_w.setMax(Vector::zero);
 
-	{
-		DPVS::Model *const model = RenderWorld::fetchDefaultModel();
-		m_dpvsObject = RenderWorld::createObject(this, model);
-		IGNORE_RETURN(model->release());
-	}
-	m_dpvsObject->set(DPVS::Object::ENABLED, false);
+	m_visibility.create(*this);
+	m_visibility.setEnabled(false);
 
 	useRenderEffectsFlag(true);
 }
@@ -345,7 +335,7 @@ SwooshAppearance::SwooshAppearance(SwooshAppearanceTemplate const *swooshAppeara
  , m_extent_w()
  , m_accumulatedSmallerRadiusChanges(0)
  , m_unBounded(false)
- , m_dpvsObject(NULL)
+ , m_visibility()
  , m_positionList(new PositionData[swooshAppearanceTemplate->getSamplePositionCount()])
  , m_positionIndex(0)
  , m_startObject(NULL)
@@ -387,12 +377,8 @@ SwooshAppearance::SwooshAppearance(SwooshAppearanceTemplate const *swooshAppeara
 	m_extent_w.setMin(Vector::zero);
 	m_extent_w.setMax(Vector::zero);
 
-	{
-		DPVS::Model *const model = RenderWorld::fetchDefaultModel();
-		m_dpvsObject = RenderWorld::createObject(this, model);
-		IGNORE_RETURN(model->release());
-	}
-	m_dpvsObject->set(DPVS::Object::ENABLED, false);
+	m_visibility.create(*this);
+	m_visibility.setEnabled(false);
 
 	useRenderEffectsFlag(true);
 }
@@ -406,7 +392,7 @@ SwooshAppearance::SwooshAppearance(SwooshAppearanceTemplate const *swooshAppeara
  , m_extent_w()
  , m_accumulatedSmallerRadiusChanges(0)
  , m_unBounded(false)
- , m_dpvsObject(NULL)
+ , m_visibility()
  , m_positionList(new PositionData[swooshAppearanceTemplate->getSamplePositionCount()])
  , m_positionIndex(0)
  , m_startObject(NULL)
@@ -448,12 +434,8 @@ SwooshAppearance::SwooshAppearance(SwooshAppearanceTemplate const *swooshAppeara
 	m_extent_w.setMin(Vector::zero);
 	m_extent_w.setMax(Vector::zero);
 
-	{
-		DPVS::Model *const model = RenderWorld::fetchDefaultModel();
-		m_dpvsObject = RenderWorld::createObject(this, model);
-		IGNORE_RETURN(model->release());
-	}
-	m_dpvsObject->set(DPVS::Object::ENABLED, false);
+	m_visibility.create(*this);
+	m_visibility.setEnabled(false);
 
 	useRenderEffectsFlag(true);
 }
@@ -470,8 +452,7 @@ SwooshAppearance::~SwooshAppearance()
 	--s_globalCount;
 #endif // _DEBUG
 
-	IGNORE_RETURN(m_dpvsObject->release());
-	m_dpvsObject = NULL;
+	m_visibility.reset();
 
 	delete m_startObject.getPointer();
 	m_startObject = NULL;
@@ -485,7 +466,7 @@ SwooshAppearance::~SwooshAppearance()
 //--------------------------------------------------------------------------
 DPVS::Object * SwooshAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 } //lint !e1763 //const method indirectly modifies object
 
 //--------------------------------------------------------------------------
@@ -987,7 +968,7 @@ float SwooshAppearance::alter(float deltaTime)
 
 		if (m_sampledPositionCount > 1)
 		{
-			m_dpvsObject->set(DPVS::Object::ENABLED, true);
+			m_visibility.setEnabled(true);
 
 			AxialBox newBox;
 
@@ -1048,16 +1029,12 @@ float SwooshAppearance::alter(float deltaTime)
 			{
 				Sphere sphere(getOwner()->rotateTranslate_w2o(Sphere(newBox.getCenter(), newBox.getRadius())));
 
-				{
-					DPVS::SphereModel *const model = RenderWorld::fetchSphereModel(sphere);
-					m_dpvsObject->setTestModel(model);
-					IGNORE_RETURN(model->release());
-				}
+				m_visibility.setTestSphere(sphere);
 			}
 		}
 		else
 		{
-			m_dpvsObject->set(DPVS::Object::ENABLED, false);
+			m_visibility.setEnabled(false);
 		}
 	}
 
@@ -1180,7 +1157,7 @@ Sphere const &SwooshAppearance::getSphere() const
 void SwooshAppearance::setUnBounded(bool const unBounded)
 {
 	m_unBounded = unBounded;
-	m_dpvsObject->set(DPVS::Object::UNBOUNDED, m_unBounded);
+	m_visibility.setUnbounded(m_unBounded);
 }
 
 //--------------------------------------------------------------------------

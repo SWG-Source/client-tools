@@ -20,6 +20,7 @@ class Segment3d;
 #include "sharedCollision/BoxExtent.h"
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/MemoryBlockManagerMacros.h"
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/Watcher.h"
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 #include "sharedObject/Object.h"
 #include <vector>
@@ -119,7 +120,7 @@ private:
 	bool mutable          m_extentUpdateRequired;	
 	bool mutable          m_doObjectHardpointLookup;
 
-	DPVS::Object         *m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 
 	ConstWatcher<Object>  m_soundAndEventTarget;
 	Watcher<Object>       m_lightWatcher;

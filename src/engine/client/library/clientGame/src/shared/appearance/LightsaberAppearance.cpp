@@ -37,8 +37,6 @@
 #include "sharedObject/Object.h"
 #include "sharedObject/PaletteColorCustomizationVariable.h"
 
-#include "dpvsModel.hpp"
-#include "dpvsObject.hpp"
 
 #include <algorithm>
 #include <string>
@@ -154,8 +152,7 @@ LightsaberAppearance::~LightsaberAppearance()
 	m_bladeObjects.clear();
 	m_bladeAppearances.clear();
 	
-	IGNORE_RETURN(m_dpvsObject->release());
-	m_dpvsObject = 0;
+	m_visibility.reset();
 
 	if (m_customizationData)
 	{
@@ -243,13 +240,7 @@ const Extent *LightsaberAppearance::getExtent() const
 		if (owner)
 			owner->extentChanged();
 
-		// Fix up DPVS test object.
-		{
-			DPVS::Model *const testModel = RenderWorld::fetchBoxModel(m_boxExtent.getBox());
-			NOT_NULL(testModel);
-			m_dpvsObject->setTestModel(testModel);
-			IGNORE_RETURN(testModel->release());
-		}
+		m_visibility.setTestBox(m_boxExtent.getBox());
 	}
 
 	return &m_boxExtent;
@@ -899,26 +890,20 @@ LightsaberAppearance::LightsaberAppearance(LightsaberAppearanceTemplate const &a
 	m_boxExtent(),
 	m_extentUpdateRequired(true),
 	m_doObjectHardpointLookup(true),
-	m_dpvsObject(0),
+	m_visibility(),
 	m_soundAndEventTarget(0),
 	m_lightWatcher(0),
 	m_customizationData(0),
 	m_alternateShader(0),
 	m_debounceBladeTimer(0.0f)
 {
-	//-- Create the DPVS object.
-	{
-		DPVS::Model *const testModel = RenderWorld::fetchDefaultModel();
-		m_dpvsObject = RenderWorld::createObject(this, testModel);
-		NOT_NULL(m_dpvsObject);
-		IGNORE_RETURN(testModel->release());
-	}
+	m_visibility.create(*this);
 
 	//-- Setup hilt object.
 	m_hiltObject->setAppearance(m_hiltAppearance);
 	{
 		DPVS::Object *dpvsObject = m_hiltAppearance->getDpvsObject();
-		dpvsObject->setVisibilityParent(m_dpvsObject);
+		m_visibility.linkChild(*dpvsObject);
 	}
 	RenderWorld::addObjectNotifications(*m_hiltObject);
 
@@ -933,10 +918,9 @@ LightsaberAppearance::LightsaberAppearance(LightsaberAppearanceTemplate const &a
 		bladeObject->setAppearance(bladeAppearance);
 		RenderWorld::addObjectNotifications(*bladeObject);
 
-		// set the visibility parent and disable the DPVS object
+		// Keep the blade under the same visibility root as the hilt.
 		DPVS::Object *dpvsObject = static_cast<Appearance*>(bladeAppearance)->getDpvsObject();
-		dpvsObject->setVisibilityParent(m_dpvsObject);
-		// dpvsObject->set(DPVS::Object::ENABLED, false);
+		m_visibility.linkChild(*dpvsObject);
 
 		m_bladeObjects[static_cast<ObjectVector::size_type>(i)]             = bladeObject;
 		m_bladeAppearances[static_cast<BeamAppearanceVector::size_type>(i)] = bladeAppearance;
@@ -1017,7 +1001,7 @@ float LightsaberAppearance::getBladeLength(int bladeNumber, float elapsedTime, B
 
 DPVS::Object *LightsaberAppearance::getDpvsObject() const
 {
-	return m_dpvsObject;
+	return m_visibility.borrow();
 } //lint !e1763 // function indirectly modifies class // required by contract.
 
 // ======================================================================

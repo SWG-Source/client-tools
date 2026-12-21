@@ -13,6 +13,7 @@
 #include "sharedCollision/BoxExtent.h"
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/Watcher.h"
 #include "sharedMath/VectorArgb.h"
+#include "clientGraphics/SceneInstance.h"
 #include "sharedObject/Appearance.h"
 #include "sharedObject/MemoryBlockManagedObject.h"
 
@@ -87,7 +88,7 @@ private:
 	BoxExtent                          m_extent_w;
 	int                                m_accumulatedSmallerRadiusChanges;
 	bool                               m_unBounded;
-	DPVS::Object *                     m_dpvsObject;
+	SceneVisibility::Instance m_visibility;
 	mutable Vector                     m_currentCameraPosition_w;
 	void                               drawDebugExtents() const;
 	void                               renderGeometry() const;

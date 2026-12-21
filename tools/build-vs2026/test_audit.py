@@ -153,6 +153,29 @@ class VisibilityProjectTest(unittest.TestCase):
         self.assertNotIn("m_visibility.create", diagnostic)
         self.assertNotIn("m_dpvsObject", diagnostic)
 
+    def test_effect_visibility_transitions(self):
+        library = Path(__file__).resolve().parents[2] / "src/engine/client/library"
+        folder = library / "clientParticle/src/shared"
+        effects = (folder / "ParticleEffectAppearance.cpp").read_text(encoding="latin1")
+        lightning = (folder / "LightningAppearance.cpp").read_text(encoding="latin1")
+        trails = (folder / "SwooshAppearance.cpp").read_text(encoding="latin1")
+        saber = (library / "clientGame/src/shared/appearance/LightsaberAppearance.cpp").read_text(encoding="latin1")
+        for source in (effects, lightning, trails, saber):
+            self.assertNotIn("m_dpvsObject", source)
+            self.assertNotIn("dpvsModel.hpp", source)
+            self.assertIn("m_visibility.reset();", source)
+        for source in (effects, lightning, trails):
+            self.assertIn("m_visibility.setUnbounded(m_unBounded)", source)
+            self.assertIn("m_visibility.setTestSphere(sphere)", source)
+        self.assertRegex(effects, r"(?s)sphere\.getRadius\(\) > 500\.0f.*?setUnbounded\(true\);\s*"
+                                  r"m_visibility\.useDefaultTestModel\(\);\s*}\s*else\s*"
+                                  r"m_visibility\.setTestSphere\(sphere\)")
+        self.assertEqual(trails.count("m_visibility.create(*this);\n\tm_visibility.setEnabled(false);"), 4)
+        self.assertLess(trails.index("m_visibility.setEnabled(true)"), trails.index("m_visibility.setTestSphere"))
+        self.assertGreater(trails.rindex("m_visibility.setEnabled(false)"), trails.index("m_visibility.setTestSphere"))
+        self.assertEqual(saber.count("m_visibility.linkChild("), 2)
+        self.assertIn("m_visibility.setTestBox(m_boxExtent.getBox())", saber)
+
     def test_detail_write_model_stays_separate_from_test_bounds(self):
         folder = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientObject/src/shared/appearance"
         template = (folder / "DetailAppearanceTemplate.cpp").read_text(encoding="latin1")

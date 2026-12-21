@@ -238,3 +238,17 @@ samples including 30 room samples, zero visible candidates rejected and
 zero room cell mismatches. Room candidates covered building shells only.
 This run did not reproduce the fault. Repeat the route during the Phase 1.5
 closeout in vs2026-win32-test.md.
+
+## Win32 v44 combat effects
+
+Particle effects, lightning, swooshes and lightsabers now own client
+visibility instances. Swooshes start disabled in all four constructors.
+Lightning and swooshes still transform their sphere into local coordinates.
+Particle effects keep the existing unbounded fallback above a radius of
+500. The hilt and each blade still use the lightsaber as visibility parent.
+The v43 texture lifetime change remains in both builds.
+
+During normal play, check blade ignition, movement trails, particles and
+lightning where available. Check that effects stop when the action ends
+and that weapons remain visible when turning the camera. These are visual
+checks. The comparison log alone cannot confirm them.

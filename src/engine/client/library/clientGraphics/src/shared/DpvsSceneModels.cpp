@@ -135,6 +135,30 @@ void SceneVisibility::Instance::reset()
 	}
 }
 
+void SceneVisibility::Instance::setEnabled(bool enabled) const
+{
+	m_handle->set(DPVS::Object::ENABLED, enabled);
+}
+
+void SceneVisibility::Instance::setUnbounded(bool unbounded) const
+{
+	m_handle->set(DPVS::Object::UNBOUNDED, unbounded);
+}
+
+void SceneVisibility::Instance::useDefaultTestModel() const
+{
+	DPVS::Model *model = RenderWorld::fetchDefaultModel();
+	m_handle->setTestModel(model);
+	IGNORE_RETURN(model->release());
+}
+
+void SceneVisibility::Instance::setTestSphere(Sphere const &sphere) const
+{
+	Model model;
+	model.setSphere(sphere);
+	setTestModel(model);
+}
+
 void SceneVisibility::Instance::setTestBox(AxialBox const &box) const
 {
 	Model model;
