@@ -103,13 +103,27 @@ class VisibilityProjectTest(unittest.TestCase):
                           "setObjectToCellMatrix("):
                 self.assertNotIn(token, source)
 
+    def test_camera_owns_commander_and_query_context(self):
+        shared = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGraphics/src/shared"
+        world = (shared / "RenderWorld.cpp").read_text(encoding="latin1")
+        self.assertNotIn("ms_commander", world)
+        self.assertIn("createDpvsCamera(*ms_callbacks)", world)
+        camera = (shared / "DpvsVisibilityCamera.cpp").read_text(encoding="latin1")
+        self.assertLess(camera.index("RenderWorldCommander m_commander;"), camera.index("DPVS::Camera *const m_camera;"))
+        self.assertLess(camera.index("m_camera->release()"), camera.index("checkLiveObjects(&m_commander)"))
+        self.assertIn("m_commander.setCamera(", camera)
+        self.assertIn("resolveVisibility(&m_commander,", camera)
+        commander = (shared / "RenderWorldCommander.cpp").read_text(encoding="latin1")
+        self.assertNotIn("ms_camera", commander)
+        self.assertNotIn("ms_numberOf", commander)
+
     def test_runtime_outlives_visibility_resources(self):
         shared = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGraphics/src/shared"
         world = (shared / "RenderWorld.cpp").read_text(encoding="latin1")
         self.assertNotIn("DPVS::Library::", world)
-        order = ["DpvsRuntime::install();", "ms_callbacks = new", "ms_commander = new",
+        order = ["DpvsRuntime::install();", "ms_callbacks = new",
                  "ms_visibilityCamera = SceneVisibility::createDpvsCamera", "delete ms_visibilityCamera;",
-                 "delete ms_commander;", "delete ms_callbacks;", "DpvsRuntime::remove();"]
+                 "delete ms_callbacks;", "DpvsRuntime::remove();"]
         positions = [world.index(step) for step in order]
         self.assertEqual(positions, sorted(positions))
         services = (shared / "RenderWorldServices.cpp").read_text(encoding="latin1")

@@ -141,9 +141,6 @@ namespace VisibilityProbe
 namespace RenderWorldCommanderNamespace
 {
 #ifdef _DEBUG
-	int                       ms_numberOfVisibleObjects;
-	int                       ms_numberOfPortalsCrossed;
-
 	bool                      ms_displayTextMessages;
 	bool                      ms_renderFrames;
 	bool                      ms_renderSpheres;
@@ -152,11 +149,6 @@ namespace RenderWorldCommanderNamespace
 #if COMMANDER_USE_DPVS_TRANSFORMS
 	bool                      ms_useDpvsTransform;
 #endif
-
-	const RenderWorldCamera * ms_camera;
-	CellProperty const *      ms_cameraCell;
-	Transform                 ms_cameraToWorld;
-
 
 #if PRODUCTION == 0
 	ProfilerBlock             ms_reportingProfilerBlock("reporting");
@@ -172,9 +164,9 @@ using namespace RenderWorldCommanderNamespace;
 
 #ifdef _DEBUG
 
-int RenderWorldCommander::getNumberOfVisibleObjects()
+int RenderWorldCommander::getNumberOfVisibleObjects() const
 {
-	return ms_numberOfVisibleObjects;
+	return m_numberOfVisibleObjects;
 }
 
 #endif
@@ -183,24 +175,27 @@ int RenderWorldCommander::getNumberOfVisibleObjects()
 
 #ifdef _DEBUG
 
-int RenderWorldCommander::getNumberOfPortalsCrossed()
+int RenderWorldCommander::getNumberOfPortalsCrossed() const
 {
-	return ms_numberOfPortalsCrossed;
+	return m_numberOfPortalsCrossed;
 }
 
 #endif
 
 void RenderWorldCommander::setCamera(const RenderWorldCamera * camera, CellProperty const * cameraCell, Transform const & cameraToWorld)
 {
-	ms_camera = camera;
-	ms_cameraCell = cameraCell;
-	ms_cameraToWorld = cameraToWorld;
+	m_camera = camera;
+	m_cameraCell = cameraCell;
+	m_cameraToWorld = cameraToWorld;
 }
 
 // ======================================================================
 
 RenderWorldCommander::RenderWorldCommander(SceneVisibility::Callbacks &callbacks)
-: DPVS::Commander(), m_callbacks(callbacks)
+: DPVS::Commander(), m_callbacks(callbacks), m_camera(0), m_cameraCell(0), m_cameraToWorld()
+#ifdef _DEBUG
+, m_numberOfVisibleObjects(0), m_numberOfPortalsCrossed(0)
+#endif
 {
 #ifdef _DEBUG
 	DebugFlags::registerFlag(ms_displayTextMessages,              "ClientGraphics/Dpvs", "displayTextMessages");
@@ -234,7 +229,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 				DPVS::Vector4 color;
 				IGNORE_RETURN(getLine3D(start, end, color));
 				const VectorArgb argb(color.v[0], color.v[1], color.v[2], color.v[3]);
-				ms_camera->addDebugPrimitive(new Line3dDebugPrimitive(UtilityDebugPrimitive::S_none, Transform::identity, V3_TO_VECTOR(start), V3_TO_VECTOR(end), argb));
+				m_camera->addDebugPrimitive(new Line3dDebugPrimitive(UtilityDebugPrimitive::S_none, Transform::identity, V3_TO_VECTOR(start), V3_TO_VECTOR(end), argb));
 			}
 			break;
 
@@ -246,7 +241,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 				IGNORE_RETURN(getLine2D(start, end, color));
 
 				const VectorArgb argb(color.v[0], color.v[1], color.v[2], color.v[3]);
-				ms_camera->addDebugPrimitive(new Line2dDebugPrimitive(UtilityDebugPrimitive::S_none, start.v[0], start.v[1], end.v[0], end.v[1], argb));
+				m_camera->addDebugPrimitive(new Line2dDebugPrimitive(UtilityDebugPrimitive::S_none, start.v[0], start.v[1], end.v[0], end.v[1], argb));
 			};
 			break;
 
@@ -281,11 +276,11 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 			NP_PROFILER_BLOCK_ENTER(ms_reportingProfilerBlock);
 
 #ifdef _DEBUG
-			ms_numberOfVisibleObjects = 0;
-			ms_numberOfPortalsCrossed = 0;
+			m_numberOfVisibleObjects = 0;
+			m_numberOfPortalsCrossed = 0;
 #endif
 
-			m_callbacks.begin(*ms_cameraCell, RenderWorld::getViewportX0(), RenderWorld::getViewportY0());
+			m_callbacks.begin(*m_cameraCell, RenderWorld::getViewportX0(), RenderWorld::getViewportY0());
 		} break;
 
 			////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -301,7 +296,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 		case PORTAL_ENTER:
 		{
 #ifdef _DEBUG
-				++ms_numberOfPortalsCrossed;
+				++m_numberOfPortalsCrossed;
 #endif
 
 				DPVS::Object *o = getInstance()->getObject();
@@ -381,7 +376,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 #endif
 
 #ifdef _DEBUG
-				++ms_numberOfVisibleObjects;
+				++m_numberOfVisibleObjects;
 #endif
 
 				DPVS::Object * dpvsObject = getInstance()->getObject();
@@ -395,7 +390,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 					getInstance()->getObjectToCameraMatrix(matrix);
 					Transform local(Transform::IF_none);
 					RenderWorld::convertToTransform(matrix, local);
-					world.multiply(ms_cameraToWorld, local);
+					world.multiply(m_cameraToWorld, local);
 					pose = &world;
 				}
 #endif
@@ -428,7 +423,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 				{
 					DPVS::Matrix4x4 matrix;
 					getInstance()->getObjectToCameraMatrix(matrix);
-					VisibilityProbe::visible(*dpvsObject, *ourAppearance, matrix, ms_cameraToWorld);
+					VisibilityProbe::visible(*dpvsObject, *ourAppearance, matrix, m_cameraToWorld);
 				}
 #endif
 				Transform const *pose = 0;
@@ -440,7 +435,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 					getInstance()->getObjectToCameraMatrix(matrix);
 					Transform local(Transform::IF_none);
 					RenderWorld::convertToTransform(matrix, local);
-					world.multiply(ms_cameraToWorld, local);
+					world.multiply(m_cameraToWorld, local);
 					pose = &world;
 				}
 #endif
@@ -454,9 +449,9 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 				}
 
 #ifdef _DEBUG
-				++ms_numberOfVisibleObjects;
+				++m_numberOfVisibleObjects;
 				if (ms_renderFrames)
-					ms_camera->addDebugPrimitive(new FrameDebugPrimitive(UtilityDebugPrimitive::S_none, ourAppearance->getTransform_w(), 1.0f));
+					m_camera->addDebugPrimitive(new FrameDebugPrimitive(UtilityDebugPrimitive::S_none, ourAppearance->getTransform_w(), 1.0f));
 
 				if (ms_renderSpheres)
 				{
@@ -474,7 +469,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 						Transform cellTransform(Transform::IF_none);
 						RenderWorld::convertToTransform(dpvsCellTransform, cellTransform);
 
-						ms_camera->addDebugPrimitive(new SphereDebugPrimitive(UtilityDebugPrimitive::S_none, cellTransform, V3_TO_VECTOR(center), radius, 10, 50));
+						m_camera->addDebugPrimitive(new SphereDebugPrimitive(UtilityDebugPrimitive::S_none, cellTransform, V3_TO_VECTOR(center), radius, 10, 50));
 					}
 				}
 #endif

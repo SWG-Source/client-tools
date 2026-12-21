@@ -13,7 +13,7 @@
 
 class CellProperty;
 namespace SceneVisibility { class Callbacks; }
-class Transform;
+#include "sharedMath/Transform.h"
 class RenderWorldCamera;
 
 #include "dpvsCommander.hpp"
@@ -25,11 +25,11 @@ class RenderWorldCommander : public DPVS::Commander
 public:
 
 #ifdef _DEBUG
-	static int getNumberOfVisibleObjects();
-	static int getNumberOfPortalsCrossed();
+	int getNumberOfVisibleObjects() const;
+	int getNumberOfPortalsCrossed() const;
 #endif
 
-	static void setCamera(const RenderWorldCamera * camera, CellProperty const * cameraCell, Transform const & cameraToWorld);
+	void setCamera(const RenderWorldCamera * camera, CellProperty const * cameraCell, Transform const & cameraToWorld);
 
 public:
 
@@ -40,6 +40,14 @@ public:
 private:
 
 	SceneVisibility::Callbacks &m_callbacks;
+	RenderWorldCamera const *m_camera;
+	CellProperty const *m_cameraCell;
+	Transform m_cameraToWorld;
+#ifdef _DEBUG
+	int m_numberOfVisibleObjects;
+	int m_numberOfPortalsCrossed;
+#endif
+
 	RenderWorldCommander(const RenderWorldCommander &);
 	RenderWorldCommander &operator =(const RenderWorldCommander &);
 };

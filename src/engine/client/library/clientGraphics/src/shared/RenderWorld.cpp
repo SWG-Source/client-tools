@@ -13,7 +13,6 @@
 #include "clientGraphics/DebugPrimitive.h"
 #include "clientGraphics/Graphics.h"
 #include "clientGraphics/RenderWorldCamera.h"
-#include "clientGraphics/RenderWorldCommander.h"
 #include "DpvsRuntime.h"
 #include "clientGraphics/RenderWorld_CellNotification.h"
 #include "clientGraphics/RenderWorld_OcclusionNotification.h"
@@ -42,7 +41,7 @@
 
 namespace SceneVisibility
 {
-	Camera *createDpvsCamera(RenderWorldCommander &commander);
+	Camera *createDpvsCamera(Callbacks &callbacks);
 }
 
 #if defined(SWG_VISIBILITY_COMPARE)
@@ -173,7 +172,6 @@ namespace RenderWorldNamespace
 	RenderWorld::CellNotification                ms_cellNotification;
 	RenderWorld::OcclusionNotification           ms_occlusionNotification;
 	SceneVisibility::Callbacks *                 ms_callbacks;
-	RenderWorldCommander *                       ms_commander;
 
 	const Camera *                               ms_camera;
 	const CellProperty *                         ms_cameraCell;
@@ -284,11 +282,7 @@ void RenderWorld::install()
 	// install dpvs
 	DpvsRuntime::install();
 	ms_callbacks = new SceneVisibility::Callbacks(&RenderWorld::cellVisible);
-	ms_commander = new RenderWorldCommander(*ms_callbacks);
-	DpvsRuntime::reportVersion();
-
-	// create the camera
-	ms_visibilityCamera = SceneVisibility::createDpvsCamera(*ms_commander);
+	ms_visibilityCamera = SceneVisibility::createDpvsCamera(*ms_callbacks);
 
 	// add debugging stuff
 #ifdef _DEBUG
@@ -337,12 +331,6 @@ void RenderWorld::remove()
 	delete ms_visibilityCamera;
 	ms_visibilityCamera = 0;
 
-#ifdef _DEBUG
-	DpvsRuntime::checkLiveObjects(ms_commander);
-#endif
-
-	delete ms_commander;
-	ms_commander = 0;
 	delete ms_callbacks;
 	ms_callbacks = 0;
 
@@ -833,7 +821,8 @@ bool RenderWorld::wasObjectRenderedThisFrame(NetworkId const & id)
 
 void RenderWorldNamespace::reportMetrics()
 {
-	DpvsRuntime::reportMetrics(RenderWorldCommander::getNumberOfVisibleObjects(), RenderWorldCommander::getNumberOfPortalsCrossed());
+	if (ms_visibilityCamera)
+		ms_visibilityCamera->reportMetrics();
 }
 
 #endif

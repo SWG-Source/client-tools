@@ -65,5 +65,8 @@ namespace SceneVisibility
 		virtual ~Camera() {}
 		virtual void configure(RenderWorldCamera const &, CellProperty const &, Transform const &, View const &) = 0;
 		virtual void resolve() = 0;
+#ifdef _DEBUG
+		virtual void reportMetrics() const = 0;
+#endif
 	};
 }

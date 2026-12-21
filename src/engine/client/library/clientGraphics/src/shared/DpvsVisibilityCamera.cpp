@@ -1,5 +1,6 @@
 #include "clientGraphics/FirstClientGraphics.h"
 #include "SceneVisibility.h"
+#include "DpvsRuntime.h"
 
 #include "clientGraphics/ConfigClientGraphics.h"
 #include "clientGraphics/RenderWorld.h"
@@ -15,8 +16,8 @@ namespace SceneVisibility
 		class DpvsCamera final : public SceneVisibility::Camera
 		{
 		public:
-			explicit DpvsCamera(RenderWorldCommander &commander)
-			: m_commander(commander), m_camera(DPVS::Camera::create()), m_last(), m_configured(false), m_portalDepth(0)
+			explicit DpvsCamera(Callbacks &callbacks)
+			: m_commander(callbacks), m_camera(createCamera()), m_last(), m_configured(false), m_portalDepth(0)
 			{
 				m_camera->setPixelCenter(0.f, 0.f);
 				applyCoverage(true);
@@ -25,12 +26,15 @@ namespace SceneVisibility
 			~DpvsCamera() override
 			{
 				IGNORE_RETURN(m_camera->release());
+#ifdef _DEBUG
+				DpvsRuntime::checkLiveObjects(&m_commander);
+#endif
 			}
 
 			void configure(RenderWorldCamera const &camera, CellProperty const &cell,
 				Transform const &cameraToWorld, View const &view) override
 			{
-				RenderWorldCommander::setCamera(&camera, &cell, cameraToWorld);
+				m_commander.setCamera(&camera, &cell, cameraToWorld);
 				m_camera->setCell(cell.getDpvsCell());
 				DPVS::Matrix4x4 transform;
 				RenderWorld::convertToDpvsTransform(camera.getTransform_o2c(), Vector::xyz111, transform, camera);
@@ -65,7 +69,20 @@ namespace SceneVisibility
 				m_camera->resolveVisibility(&m_commander, m_portalDepth, 0.f);
 			}
 
+#ifdef _DEBUG
+			void reportMetrics() const override
+			{
+				DpvsRuntime::reportMetrics(m_commander.getNumberOfVisibleObjects(), m_commander.getNumberOfPortalsCrossed());
+			}
+#endif
+
 		private:
+			static DPVS::Camera *createCamera()
+			{
+				DpvsRuntime::reportVersion();
+				return DPVS::Camera::create();
+			}
+
 			void applyCoverage(bool enabled)
 			{
 				if (enabled)
@@ -77,7 +94,8 @@ namespace SceneVisibility
 
 			DpvsCamera(DpvsCamera const &) = delete;
 			DpvsCamera &operator=(DpvsCamera const &) = delete;
-			RenderWorldCommander &m_commander;
+			// The commander must exist before camera creation and through release.
+			RenderWorldCommander m_commander;
 			DPVS::Camera *const m_camera;
 			Viewport m_last;
 			bool m_configured;
@@ -85,8 +103,8 @@ namespace SceneVisibility
 		};
 	}
 
-	Camera *createDpvsCamera(RenderWorldCommander &commander)
+	Camera *createDpvsCamera(Callbacks &callbacks)
 	{
-		return new DpvsCamera(commander);
+		return new DpvsCamera(callbacks);
 	}
 }
