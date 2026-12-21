@@ -1,3 +1,4 @@
+#include "DepthChecks.h"
 #include "VisibilityProbe.h"
 #include "FrustumChecks.h"
 #include "StaticTrial.h"
@@ -5,6 +6,9 @@
 namespace
 {
 	using namespace VisibilityProbe;
+	static_assert(!availableAtReport(0, 0), "empty history");
+	static_assert(availableAtReport(2, 3), "last earlier mesh");
+	static_assert(!availableAtReport(3, 3), "first later mesh");
 	// 1024 x 512 gives exact binary boundaries at 1 + 2 pixels.
 	constexpr auto padded = widenPortal({0,0,.5f,.5f}, 2, 1024, 512);
 	static_assert(padded.left == -1.f/256 && padded.bottom == -1.f/128, "two pixels per side");

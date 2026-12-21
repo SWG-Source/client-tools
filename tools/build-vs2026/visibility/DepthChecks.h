@@ -50,6 +50,13 @@ namespace VisibilityProbe
 		return false;
 	}
 
+	// Mesh indices are zero-based. The target's own submission comes
+	// after its report and is also excluded by instance in terrainHits.
+	constexpr bool availableAtReport(unsigned meshIndex, unsigned submitted)
+	{
+		return meshIndex < submitted;
+	}
+
 	// Evaluate triangle coverage on a single NDC ray without the rasterizer.
 	// Vertices have positive W. Barycentric weights in the sheared plane
 	// (X - xW, Y - yW) interpolate camera depth directly.

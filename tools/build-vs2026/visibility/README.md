@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v18.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v19.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -373,3 +373,15 @@ pad8_valid is 1. A zero flag means skipped or unavailable. cell_not_captured
 counts reported cells absent from the snapshot, including routes discarded
 before traversal. Widening captured openings cannot recover those cells.
 Neither query changes dPVS rendering or the static draw safeguards.
+
+## Terrain submission order (v19)
+
+For conservative depth disagreements, terrain_timing groups target appearance
+classes as `Class=tested:earlier:later:unchecked`. The probe casts five
+rays through the expanded rectangle at the biased depth, excluding the
+target instance. Earlier means previously submitted terrain blocked all
+five. Later means all five were blocked only after adding terrain submitted
+after the report. Subtract both counts from tested for incomplete coverage.
+Unchecked includes missing instance identity and the independent limits
+of eight tests per class and 327680 ray-triangle checks per sample.
+Five hits cannot prove full coverage. This comparison never skips a draw.
