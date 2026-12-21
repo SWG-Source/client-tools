@@ -39,6 +39,22 @@ namespace VisibilityProbe
 	{
 		unsigned id = 0, next = 1;
 		unsigned previous = 0, mask = 0;
+		unsigned lastFrame = 0;
+		bool sampled = false;
+
+		// Group three samples into one burst. Duplicate views cannot advance it.
+		constexpr bool due(unsigned frame, unsigned elapsed, unsigned interval)
+		{
+			if (sampled && frame == lastFrame)
+				return false;
+			if (next > 1 && (!sampled || frame - lastFrame != 1u || elapsed >= interval))
+				next = 1;
+			if (sampled && next == 1 && elapsed < 3u * interval)
+				return false;
+			sampled = true;
+			lastFrame = frame;
+			return true;
+		}
 		struct Identity { unsigned long long owner, child; };
 		Identity slots[roomBatchLimit] = {};
 

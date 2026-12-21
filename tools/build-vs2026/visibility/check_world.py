@@ -158,6 +158,7 @@ def summarize(rows):
     counts = Counter()
     previous_visit = previous_step = previous_mask = 0
     previous_multi = False
+    previous_burst = previous_frame = 0
     for line, row in enumerate(rows, 2):
         if None in row or None in row.values():
             raise ValueError(f"row {line} has inconsistent column count")
@@ -173,6 +174,18 @@ def summarize(rows):
         if (("room_pre_mask" in row) != ("room_pre_unmatched" in row)
                 or not 0 <= mask <= 7 or unmatched < 0 or (not visit and (mask or unmatched))):
             raise ValueError(f"invalid room mask at row {line}")
+        burst = int(row.get("room_pre_burst", 0))
+        frame = int(row.get("room_pre_frame", 0))
+        if (("room_pre_frame" in row) != ("room_pre_burst" in row)
+                or burst not in (0, 1) or not 0 <= frame <= 0xffffffff
+                or (burst and (not visit or row["interior"] != "1" or "room_pre_mask" not in row))
+                or (step > 1 and (burst != previous_burst
+                                 or (burst and frame != (previous_frame + 1) % (1 << 32))))):
+            raise ValueError(f"invalid room frame sequence at row {line}")
+        previous_burst, previous_frame = burst, frame
+        if burst:
+            counts["room_pre_burst_controls"] += int(step == 1)
+            counts["room_pre_burst_pairs"] += int(step == 3)
         if visit:
             control = int(row.get("room_pre_control", 0))
             live = int(row.get("room_pre_excluded", 0))

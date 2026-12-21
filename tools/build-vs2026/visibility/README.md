@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v62.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v63.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v62.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v63.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -667,7 +667,7 @@ the eligible subset predicted outside before traversal. Neither counter
 authorizes a skip. Compare them with room_local_outside_reported to see
 whether any predicted rejection even reached the callback.
 
-## Before-query indoor trial (v62)
+## Before-query indoor trial (v63)
 
 In a separate comparison client, add visibility-room-prequery.enabled
 beside visibility-compare.enabled and visibility-room.enabled. Remove the
@@ -705,7 +705,7 @@ room_pre_visit is a process-local visit number. No cell addresses are logged.
 room_pre_step is zero without a selection, one for a control and two or
 three for live samples. The checker counts complete pairs in room_pre_live_pairs
 and pairs with multiple exclusions in both samples in room_pre_multi_pairs.
-The samples can span multiple rendered frames.
+By default the samples can span multiple rendered frames.
 
 Starting in v62, visit trials assign each control owner and mesh handle
 a slot. Live selections must still pass all current checks and match a
@@ -716,3 +716,18 @@ both addresses. room_pre_mask records the selected slots as bits 0 to 2.
 room_pre_unmatched counts otherwise eligible candidates left enabled
 because they did not match. The checker sums third-step selections in
 room_pre_matched_twice, counting occurrences across completed sequences.
+
+With the visit trial enabled, visibility-room-frames.enabled groups indoor
+samples into bursts of up to three consecutive graphics updates. The first
+query is a control. Each of the next two updates can temporarily exclude
+matching meshes. Restoration still happens before returning from each query.
+A duplicate view cannot advance the sequence. A frame gap, cell change,
+empty selection or delay of a full sample interval ends it. After the last
+sample, wait three sample intervals before a new indoor control. Outdoor
+queries retain their ordinary cadence. Remove the frames marker and restart
+to restore v62 timing.
+
+room_pre_burst marks indoor burst samples. room_pre_frame is the unsigned
+graphics update counter. The checker verifies frame adjacency including
+wraparound and reports room_pre_burst_controls and room_pre_burst_pairs.
+Frame numbers indicate graphics updates and do not prove screen presentation.

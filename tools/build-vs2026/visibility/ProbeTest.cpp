@@ -138,6 +138,24 @@ namespace
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, true, true), "one per sample");
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, false, false), "cooldown");
 
+	constexpr bool testRoomFrames()
+	{
+		RoomVisit v;
+		v.enter();
+		if (!v.due(10, 0, 500) || v.select(v.beginSample(), false) || v.due(10, 0, 500) ||
+			!v.due(11, 16, 500) || !v.select(v.beginSample(), false) ||
+			!v.due(12, 17, 500) || !v.select(v.beginSample(), false) || v.due(13, 1499, 500))
+			return false;
+		if (!v.due(100, 1500, 500) || v.select(v.beginSample(), false) || v.due(102, 32, 500) ||
+			v.next != 1 || !v.due(200, 1500, 500) || v.select(v.beginSample(), false))
+			return false;
+		v.enter();
+		if (v.due(201, 16, 500) || !v.due(0xffffffffu, 1500, 500) || v.select(v.beginSample(), false))
+			return false;
+		return v.due(0, 16, 500) && v.select(v.beginSample(), false) && !v.due(1, 500, 500) && v.next == 1;
+	}
+	static_assert(testRoomFrames(), "consecutive graphics frames, cooldown, cell changes and stalls");
+
 	constexpr bool testMatchedRoomVisit()
 	{
 		RoomVisit v;

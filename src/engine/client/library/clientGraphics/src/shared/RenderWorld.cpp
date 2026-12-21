@@ -66,7 +66,8 @@ namespace VisibilityProbe
 		{
 			Projection projection = {view.left, view.bottom, view.right, view.top,
 				view.nearZ, view.viewport.width, view.viewport.height};
-			current = previous ? 0 : begin(origin, origin != CellProperty::getWorldCellProperty(), projection);
+			current = previous ? 0 : begin(origin, origin != CellProperty::getWorldCellProperty(), projection,
+				static_cast<unsigned>(Graphics::getFrameNumber()));
 			if (!current)
 				return;
 			collectStaticOwners(current, origin, camera, view.farZ);

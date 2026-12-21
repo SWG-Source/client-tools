@@ -15,7 +15,7 @@ namespace VisibilityProbe
 	void forgetWrite(void const *instance);
 	struct Projection { float left, bottom, right, top, nearZ; int viewportWidth, viewportHeight; };
 
-	Frame *begin(void const *origin, bool interior, Projection projection);
+	Frame *begin(void const *origin, bool interior, Projection projection, unsigned frameNumber = 0);
 	void beginWorldScan(Frame *, int total, int scanned);
 	void worldOwner(Frame *, void const *owner, Point center, float radius, float farZ);
 	// Object::setParentCell attaches indoor residents to the cell owner as

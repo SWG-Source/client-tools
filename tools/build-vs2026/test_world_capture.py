@@ -177,6 +177,22 @@ class WorldCaptureTest(unittest.TestCase):
         self.assertEqual(counts["room_pre_excluded_seen"], 1)
         self.assertEqual(counts["room_pre_restored"], 1)
 
+    def test_prequery_consecutive_frames(self):
+        control = dict(self.prequery_row(), room_pre_limit="3", room_pre_halted="0",
+                       room_pre_visit="1", room_pre_step="1", room_pre_seen="0",
+                       room_pre_mask="1", room_pre_unmatched="0", room_pre_burst="1",
+                       room_pre_frame="4294967295")
+        live = dict(control, room_pre_control="0", room_pre_excluded="1",
+                    room_pre_restored="1", room_pre_step="2", room_pre_frame="0")
+        second = dict(live, room_pre_step="3", room_pre_frame="1")
+        counts = summarize([control, live, second])
+        self.assertEqual(counts["room_pre_burst_controls"], 1)
+        self.assertEqual(counts["room_pre_burst_pairs"], 1)
+        for change in (dict(room_pre_frame="0"), dict(room_pre_frame="2"),
+                       dict(room_pre_burst="0"), dict(room_pre_frame="-1")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "frame sequence"):
+                summarize([control, live, dict(second, **change)])
+
     def test_prequery_matched_owners(self):
         control = dict(self.prequery_row(), room_pre_limit="3", room_pre_halted="0",
                        room_pre_visit="1", room_pre_step="1", room_pre_seen="0",
