@@ -28,6 +28,11 @@ namespace
 	static_assert(!std::is_trivially_destructible<SceneVisibility::Model>::value,
 		"template destruction must release the cached reference");
 	using namespace VisibilityProbe;
+	static constexpr int testRoomOwner = 1, testOtherOwner = 2;
+	static_assert(roomPropAttachment(&testRoomOwner, &testRoomOwner, false), "direct room resident");
+	static_assert(roomPropAttachment(nullptr, &testRoomOwner, false), "unattached prop");
+	static_assert(!roomPropAttachment(&testOtherOwner, &testRoomOwner, false), "nested attachment");
+	static_assert(!roomPropAttachment(&testRoomOwner, &testRoomOwner, true), "child of cell owner");
 	static_assert(SceneVisibility::sphereRadius(-1.f) == 0.1f &&
 		SceneVisibility::sphereRadius(0.f) == 0.1f &&
 		SceneVisibility::sphereRadius(0.01f) == 0.01f, "only nonpositive radii use a fallback");

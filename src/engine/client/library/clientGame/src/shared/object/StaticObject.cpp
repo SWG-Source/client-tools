@@ -196,7 +196,8 @@ namespace VisibilityProbe
 				ClientObject const *client = object->asClientObject();
 				if (!client || !client->isInitialized() || client->asCreatureObject() ||
 					(!client->asStaticObject() && !client->asTangibleObject()) ||
-					object->getAttachedTo() || object->getDynamics() || object->getPortalProperty())
+					object->getDynamics() || object->getPortalProperty() ||
+					!roomPropAttachment(object->getAttachedTo(), &room->getOwner(), object->isChildObject()))
 					continue;
 				Appearance const *appearance = object->getAppearance();
 				if (appearance)

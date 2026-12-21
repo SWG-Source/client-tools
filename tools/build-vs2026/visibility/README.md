@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v52.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v53.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v52.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v53.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -572,8 +572,13 @@ When the camera is indoors, the client snapshots room shells and eligible
 props in the camera cell and connected interior cells before the dPVS query.
 It scans up to 8192 entries each in the tangible and non-targetable tangible
 lists. Initialized tangible or static objects with appearances qualify.
-Creatures, portal owners, attached objects and objects with dynamics are
-excluded. These lists can include objects outside the v30 static subset.
+Starting with v53, the scan accepts non-child objects attached directly to
+the room owner. Object::setParentCell uses this attachment for ordinary
+indoor residents. Older scans skipped these props even in furnished rooms.
+Creatures, portal owners, child objects, other attachments and objects with
+dynamics stay excluded. These lists can include objects outside the v30
+static subset. Check room_local_owners and room_neighbor_owners separately.
+A zero count gives no visibility evidence for that group.
 
 The scan uses a separate copy of the portal graph with the same two-pixel
 opening margin. Shells follow cell reachability. Prop bounds are projected

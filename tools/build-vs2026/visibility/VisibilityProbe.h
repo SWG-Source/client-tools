@@ -18,6 +18,13 @@ namespace VisibilityProbe
 	Frame *begin(void const *origin, bool interior, Projection projection);
 	void beginWorldScan(Frame *, int total, int scanned);
 	void worldOwner(Frame *, void const *owner, Point center, float radius, float farZ);
+	// Object::setParentCell attaches indoor residents to the cell owner as
+	// non-children. Equipment and other nested attachments are not room props.
+	constexpr bool roomPropAttachment(void const *parent, void const *cellOwner, bool child)
+	{
+		return !child && (!parent || parent == cellOwner);
+	}
+
 	bool beginRooms(Frame *);
 	void const *roomKey(Frame const *, unsigned index);
 	bool hasRoom(Frame const *, void const *cell);

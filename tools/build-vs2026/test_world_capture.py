@@ -52,6 +52,18 @@ class WorldCaptureTest(unittest.TestCase):
         self.assertEqual(counts["room_local_matched"], 4)
         self.assertEqual(counts["room_neighbor_rejected_seen"], 2)
 
+    def test_shell_only_does_not_count_as_prop_coverage(self):
+        shell = self.room_row()
+        shell["room_uncertain"] = "0"
+        for key in shell:
+            if key.startswith(("room_local_", "room_neighbor_")):
+                shell[key] = "0"
+        counts = summarize([shell, dict(shell, room_local_owners="2", room_local_candidates="1")])
+        self.assertEqual(counts["room_shell_samples_with_matches"], 2)
+        self.assertEqual(counts["room_local_samples_with_owners"], 1)
+        self.assertEqual(counts["room_local_samples_with_matches"], 0)
+        self.assertEqual(counts["room_neighbor_samples_with_owners"], 0)
+
     def test_unavailable_room_scan(self):
         counts = summarize([dict(self.room_row(), room_valid="0")])
         self.assertEqual(counts["room_unavailable"], 1)

@@ -29,6 +29,8 @@ def summarize_rooms(row, counts, line):
         owners, candidates, matched, rejected = values
         if min(values) < 0 or matched > candidates or candidates + rejected > owners:
             raise ValueError(f"inconsistent {group} counts at row {line}")
+        counts[prefix + "samples_with_owners"] += int(owners > 0)
+        counts[prefix + "samples_with_matches"] += int(matched > 0)
         if group != "shell":
             props += owners
         for key, value in zip(ROOM_FIELDS, values):
