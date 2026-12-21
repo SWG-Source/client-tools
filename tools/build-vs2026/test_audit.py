@@ -103,6 +103,19 @@ class VisibilityProjectTest(unittest.TestCase):
                           "setObjectToCellMatrix("):
                 self.assertNotIn(token, source)
 
+    def test_runtime_outlives_visibility_resources(self):
+        shared = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGraphics/src/shared"
+        world = (shared / "RenderWorld.cpp").read_text(encoding="latin1")
+        self.assertNotIn("DPVS::Library::", world)
+        order = ["DpvsRuntime::install();", "ms_callbacks = new", "ms_commander = new",
+                 "ms_visibilityCamera = SceneVisibility::createDpvsCamera", "delete ms_visibilityCamera;",
+                 "delete ms_commander;", "delete ms_callbacks;", "DpvsRuntime::remove();"]
+        positions = [world.index(step) for step in order]
+        self.assertEqual(positions, sorted(positions))
+        services = (shared / "RenderWorldServices.cpp").read_text(encoding="latin1")
+        self.assertLess(services.index("ms_services = new"), services.index("DPVS::Library::init("))
+        self.assertLess(services.index("DPVS::Library::exit();"), services.index("delete ms_services;"))
+
     def test_model_factory_is_shared_by_both_clients(self):
         from xml.etree import ElementTree
 

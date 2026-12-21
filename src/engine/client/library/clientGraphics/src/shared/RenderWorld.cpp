@@ -14,7 +14,7 @@
 #include "clientGraphics/Graphics.h"
 #include "clientGraphics/RenderWorldCamera.h"
 #include "clientGraphics/RenderWorldCommander.h"
-#include "clientGraphics/RenderWorldServices.h"
+#include "DpvsRuntime.h"
 #include "clientGraphics/RenderWorld_CellNotification.h"
 #include "clientGraphics/RenderWorld_OcclusionNotification.h"
 #include "clientGraphics/ShaderPrimitiveSorter.h"
@@ -174,7 +174,7 @@ namespace RenderWorldNamespace
 	RenderWorld::OcclusionNotification           ms_occlusionNotification;
 	SceneVisibility::Callbacks *                 ms_callbacks;
 	RenderWorldCommander *                       ms_commander;
-	RenderWorldServices *                        ms_services;
+
 	const Camera *                               ms_camera;
 	const CellProperty *                         ms_cameraCell;
 	Vector                                       ms_cameraFrustum[8];
@@ -282,19 +282,10 @@ void RenderWorld::install()
 #endif
 
 	// install dpvs
-	ms_services = new RenderWorldServices;
-	DPVS::Library::init(DPVS::Library::ROW_MAJOR, ms_services);
+	DpvsRuntime::install();
 	ms_callbacks = new SceneVisibility::Callbacks(&RenderWorld::cellVisible);
 	ms_commander = new RenderWorldCommander(*ms_callbacks);
-	const char *ulv = DPVS::Library::getInfoString(DPVS::Library::VERSION);
-	const char *ulc = DPVS::Library::getInfoString(DPVS::Library::COPYRIGHT);
-	const char *ulb = DPVS::Library::getInfoString(DPVS::Library::BUILD_TIME);
-	const char *ulf = DPVS::Library::getInfoString(DPVS::Library::FUNCTIONALITY);
-	const char *ulr = DPVS::Library::getInfoString(DPVS::Library::CUSTOMER);
-	const char *ulo = DPVS::Library::getInfoString(DPVS::Library::CPU_OPTIMIZATIONS);
-	REPORT_LOG (true, ("+=======================================================================\n"));
-	REPORT_LOG(true, ("%s built %s\n%s\n%s for %s\n%s\n", ulv, ulb, ulc, ulf, ulr, ulo));
-	REPORT_LOG (true, ("+=======================================================================\n"));
+	DpvsRuntime::reportVersion();
 
 	// create the camera
 	ms_visibilityCamera = SceneVisibility::createDpvsCamera(*ms_commander);
@@ -347,18 +338,7 @@ void RenderWorld::remove()
 	ms_visibilityCamera = 0;
 
 #ifdef _DEBUG
-	const int liveObjects         = static_cast<int>(DPVS::Library::getStatistic(DPVS::Library::STAT_LIVEOBJECTS));
-	const int liveCells           = static_cast<int>(DPVS::Library::getStatistic(DPVS::Library::STAT_LIVECELLS));
-	const int livePhysicalPortals = static_cast<int>(DPVS::Library::getStatistic(DPVS::Library::STAT_LIVEPHYSICALPORTALS));
-	const int liveModels          = static_cast<int>(DPVS::Library::getStatistic(DPVS::Library::STAT_LIVEMODELS));
-	const int liveCameras         = static_cast<int>(DPVS::Library::getStatistic(DPVS::Library::STAT_LIVECAMERAS));
-	const int liveRois            = static_cast<int>(DPVS::Library::getStatistic(DPVS::Library::STAT_LIVEREGIONSOFINFLUENCE));
-
-	if (liveObjects || liveCells || livePhysicalPortals || liveModels)
-	{
-		DPVS::Library::suggestGarbageCollect(ms_commander, 0.0f);
-		DEBUG_WARNING(true, ("DPVS items still allocated: %d=objects %d=cells %d=portals %d=models %d=cameras %d=rois", liveObjects, liveCells, livePhysicalPortals, liveModels, liveCameras, liveRois));
-	}
+	DpvsRuntime::checkLiveObjects(ms_commander);
 #endif
 
 	delete ms_commander;
@@ -366,9 +346,7 @@ void RenderWorld::remove()
 	delete ms_callbacks;
 	ms_callbacks = 0;
 
-	DPVS::Library::exit();
-	delete ms_services;
-	ms_services = 0;
+	DpvsRuntime::remove();
 
 	ms_installed = false;
 }
@@ -589,22 +567,13 @@ void RenderWorld::recursivelyDisableDpvsObjectsForThisRender(const Object *objec
 
 void RenderWorld::disableDpvsObjectForThisRender(DPVS::Object *dpvsObject)
 {
-	if (dpvsObject->test(DPVS::Object::ENABLED))
+	if (DpvsSceneModels::disableForRender(*dpvsObject))
 	{
-		dpvsObject->set(DPVS::Object::ENABLED, false);
 		ms_excludedDpvsObjects.push_back(dpvsObject);
 	}
 }
 
 // ----------------------------------------------------------------------
-#ifdef _DEBUG
-#define ENABLE_DPVS_LINE(myFlag, dpvsFlag) \
-if (myFlag) \
-	DPVS::Library::setFlags(DPVS::Library::LINEDRAW, DPVS::Library::dpvsFlag); \
-else \
-	DPVS::Library::clearFlags(DPVS::Library::LINEDRAW, DPVS::Library::dpvsFlag);
-#endif
-
 void RenderWorld::drawScene(const RenderWorldCamera &camera)
 {
 	DEBUG_FATAL(!ms_installed, ("RenderWorld not installed"));
@@ -645,13 +614,8 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 		ms_visibilityCamera->configure(camera, *ms_cameraCell, ms_cameraToWorld, view);
 
 	#ifdef _DEBUG
-		ENABLE_DPVS_LINE(ms_renderAxisAlignedBoundingBoxes,   LINE_RECTANGLES);
-		ENABLE_DPVS_LINE(ms_renderObjectAlignedBoundingBoxes, LINE_OBJECT_BOUNDS);
-		ENABLE_DPVS_LINE(ms_renderPortals,                    LINE_PORTAL_RECTANGLES);
-		ENABLE_DPVS_LINE(ms_renderSilhouettes,                LINE_SILHOUETTES);
-		ENABLE_DPVS_LINE(ms_renderTestSilhouettes,            LINE_TEST_SILHOUETTES);
-		ENABLE_DPVS_LINE(ms_renderVoxels,                     LINE_VOXELS);
-	#undef ENABLE_DPVS_LINE
+		DpvsRuntime::setDebugLines(ms_renderAxisAlignedBoundingBoxes, ms_renderObjectAlignedBoundingBoxes,
+			ms_renderPortals, ms_renderSilhouettes, ms_renderTestSilhouettes, ms_renderVoxels);
 	#endif
 		///////////////////////////////////////////////////////////////////////////////////////
 
@@ -738,7 +702,7 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 	#ifdef _DEBUG
 		if (ms_checkConsistencyBeforeRender)
 		{
-			DPVS::Library::checkConsistency();
+			DpvsRuntime::checkConsistency();
 		}
 	#endif
 	}
@@ -774,7 +738,7 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 		for (DpvsObjects::const_iterator i = ms_excludedDpvsObjects.begin(); i != iEnd; ++i)
 		{
 			DPVS::Object *dpvsObject = *i;
-			dpvsObject->set(DPVS::Object::ENABLED, true);
+			DpvsSceneModels::restoreAfterRender(*dpvsObject);
 		}
 		ms_excludedDpvsObjects.clear();
 		///////////////////////////////////////////////////////////////////////////////////////
@@ -787,17 +751,7 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 
 void RenderWorld::leakedObject(DPVS::Object *object)
 {
-	object->set(DPVS::Object::ENABLED, false);
-	DPVS::Vector3 center;
-	float radius;
-	object->getSphere(center, radius);
-	DEBUG_REPORT_LOG_PRINT(true, ("leaked DPVS object %08x [%f %f %f] %f\n", reinterpret_cast<int>(object),
-		center.v[0], center.v[1], center.v[2], radius));
-
-#ifdef _DEBUG
-	Appearance *const appearance = static_cast<Appearance*>(object->getUserPointer());
-	DEBUG_REPORT_LOG((appearance != NULL) && dynamic_cast<Appearance*>(appearance), ("|^= looks like this came from appearance template [%s], object template [%s].\n", appearance->getAppearanceTemplateName(), appearance->getOwner() ? appearance->getOwner()->getObjectTemplateName() : "<null owner object>"));
-#endif
+	DpvsSceneModels::disableLeakedObject(object);
 
 #if DO_OBJECT_TRACKING
 
@@ -879,17 +833,7 @@ bool RenderWorld::wasObjectRenderedThisFrame(NetworkId const & id)
 
 void RenderWorldNamespace::reportMetrics()
 {
-	DEBUG_REPORT_PRINT(true, ("%4d=o %4d=v %4d=p %4d=lc %4d=lp\n", 
-		static_cast<int>(DPVS::Library::getStatistic(DPVS::Library::STAT_LIVEOBJECTS)),
-		RenderWorldCommander::getNumberOfVisibleObjects(),
-		RenderWorldCommander::getNumberOfPortalsCrossed(),
-		static_cast<int>(DPVS::Library::getStatistic(DPVS::Library::STAT_LIVECELLS)),
-		static_cast<int>(DPVS::Library::getStatistic(DPVS::Library::STAT_LIVEPHYSICALPORTALS))));
-
-	DEBUG_REPORT_PRINT(true, ("%4f=m\n", 
-		DPVS::Library::getStatistic(DPVS::Library::STAT_WRITEQUEUEWRITESPERFORMED)));
-
-	DPVS::Library::resetStatistics();
+	DpvsRuntime::reportMetrics(RenderWorldCommander::getNumberOfVisibleObjects(), RenderWorldCommander::getNumberOfPortalsCrossed());
 }
 
 #endif

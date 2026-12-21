@@ -468,3 +468,32 @@ void SceneVisibility::inspectMissingParent(VisibilityProbe::Frame *frame, DPVS::
 	VisibilityProbe::inspectMissingParent(frame, child, levelZero, stable, owned, sameCell, safeRoot);
 }
 #endif
+
+bool DpvsSceneModels::disableForRender(DPVS::Object &object)
+{
+	// Only restore objects that this render actually disabled.
+	if (!object.test(DPVS::Object::ENABLED))
+		return false;
+	object.set(DPVS::Object::ENABLED, false);
+	return true;
+}
+
+void DpvsSceneModels::restoreAfterRender(DPVS::Object &object)
+{
+	object.set(DPVS::Object::ENABLED, true);
+}
+
+void DpvsSceneModels::disableLeakedObject(DPVS::Object *object)
+{
+	object->set(DPVS::Object::ENABLED, false);
+	DPVS::Vector3 center;
+	float radius;
+	object->getSphere(center, radius);
+	DEBUG_REPORT_LOG_PRINT(true, ("leaked DPVS object %08x [%f %f %f] %f\n", reinterpret_cast<int>(object),
+		center.v[0], center.v[1], center.v[2], radius));
+
+#ifdef _DEBUG
+	Appearance *const appearance = static_cast<Appearance*>(object->getUserPointer());
+	DEBUG_REPORT_LOG((appearance != NULL) && dynamic_cast<Appearance*>(appearance), ("|^= looks like this came from appearance template [%s], object template [%s].\n", appearance->getAppearanceTemplateName(), appearance->getOwner() ? appearance->getOwner()->getObjectTemplateName() : "<null owner object>"));
+#endif
+}
