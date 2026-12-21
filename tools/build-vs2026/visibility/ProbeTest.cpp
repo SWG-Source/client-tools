@@ -22,6 +22,8 @@ int main(int argc, char **)
 	int const indices[] = {0,1,2,0,2,3};
 	if (requestTerrain(f, cells+1) || !requestTerrain(f, cells))
 		return 4;
+	// Deliberately inconsistent bounds to exercise the own-mesh replay.
+	reportObject(f, cells, m, {0,0,8}, .2f, false, false, "class TestChunk", cells);
 	occluder(f, cells, m, wall, 4, indices, 6, true);
 	reportObject(f, cells, m, {20,0,2}, .2f, true);
 	reportObject(f, cells, m, {0,0,8}, .2f, true, true);

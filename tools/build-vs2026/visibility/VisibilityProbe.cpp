@@ -7,6 +7,8 @@
 #include <cfloat>
 #include <cstring>
 #include <memory>
+#include <map>
+#include <string>
 #include <unordered_map>
 
 namespace VisibilityProbe
@@ -31,8 +33,37 @@ namespace VisibilityProbe
 		return r;
 	}
 
+	struct Counts
+	{
+		unsigned tested = 0, missed = 0, contributor = 0, cleared = 0, unchecked = 0;
+	};
+
+	struct Target
+	{
+		Counts *counts;
+		void const *instance;
+	};
+
+	struct Mesh
+	{
+		void const *instance;
+		std::vector<float> vertices;
+		std::vector<unsigned> indices;
+	};
+
+	struct Replay
+	{
+		Target target;
+		Rect rect;
+		float nearest;
+	};
+
 	struct Frame
 	{
+		std::map<std::string, Counts> classes;
+		std::vector<Target> targets;
+		std::vector<Mesh> meshes;
+		void const *source = nullptr;
 		Projection projection;
 		bool interior;
 		bool valid = true;
@@ -107,7 +138,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v2.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v3.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -179,10 +210,12 @@ namespace VisibilityProbe
 		catch (...) { f->valid = false; }
 	}
 
-	void reportObject(Frame *f, void const *cell, Matrix const &m, Point center, float radius, bool unbounded, bool hasWrite)
+	void reportObject(Frame *f, void const *cell, Matrix const &m, Point center, float radius, bool unbounded, bool hasWrite,
+		char const *appearanceClass, void const *instance)
 	{
 		if (!f->valid)
 			return;
+		f->source = instance;
 		if (++f->reported > 65536)
 		{
 			f->valid = false;
@@ -212,7 +245,21 @@ namespace VisibilityProbe
 		}
 		if (uncertain(b, f->projection.nearZ))
 			++f->uncertainObjects;
-		try { f->cells[it->second].objects.push_back(b); }
+		try
+		{
+			f->cells[it->second].objects.push_back(b);
+			if (it->second == 0)
+			{
+				// Copy only the C++ class, never an asset name or instance address.
+				std::string name(appearanceClass);
+				if (name.compare(0, 6, "class ") == 0)
+					name.erase(0, 6);
+				for (char &ch : name)
+					if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')))
+						ch = '_';
+				f->targets.push_back({&f->classes[name], instance});
+			}
+		}
 		catch (...) { f->valid = false; }
 	}
 
@@ -274,6 +321,7 @@ namespace VisibilityProbe
 			}
 			f->depthBuffer->RenderTriangles(xyzw.data(), reinterpret_cast<unsigned const *>(indices),
 				indexCount/3, nullptr, MOC::BACKFACE_NONE);
+			f->meshes.push_back({f->source, std::move(xyzw), std::vector<unsigned>(indices, indices+indexCount)});
 			f->triangles += indexCount/3;
 			++f->submitted;
 			if (terrain)
@@ -291,6 +339,7 @@ namespace VisibilityProbe
 		unsigned portalMiss = 0, depthMiss = 0, cellMiss = 0, tested = 0;
 		try
 		{
+			std::vector<Replay> replays;
 			// An unbounded sentinel records portal reachability independently of objects.
 			for (auto &cell : f->cells)
 				cell.objects.push_back({});
@@ -319,9 +368,38 @@ namespace VisibilityProbe
 							!intersect({-1,-1,1,1}, b.rect, r))
 							continue;
 						++tested;
-						if (f->depthBuffer->TestRect(r.left,r.bottom,r.right,r.top,b.nearestW) == MOC::OCCLUDED)
-							++depthMiss;
+						Target const target = f->targets.at(j);
+						Counts &counts = *target.counts;
+						++counts.tested;
+						if (f->depthBuffer->TestRect(r.left,r.bottom,r.right,r.top,b.nearestW) != MOC::OCCLUDED)
+							continue;
+						++depthMiss;
+						++counts.missed;
+						for (Mesh const &mesh : f->meshes)
+							if (target.instance && mesh.instance == target.instance)
+							{
+								++counts.contributor;
+								if (replays.size() < 4)
+									replays.push_back({target, r, b.nearestW});
+								else
+									++counts.unchecked;
+								break;
+							}
 					}
+
+				// The primary pass is complete. Reuse the buffer, omitting all
+				// triangles supplied by the instance under investigation.
+				for (Replay const &test : replays)
+				{
+					f->depthBuffer->ClearBuffer();
+					for (Mesh const &mesh : f->meshes)
+						if (mesh.instance != test.target.instance)
+							f->depthBuffer->RenderTriangles(mesh.vertices.data(), mesh.indices.data(),
+								static_cast<int>(mesh.indices.size()/3), nullptr, MOC::BACKFACE_NONE);
+					Rect const &r = test.rect;
+					if (f->depthBuffer->TestRect(r.left,r.bottom,r.right,r.top,test.nearest) != MOC::OCCLUDED)
+						++test.target.counts->cleared;
+				}
 			}
 		}
 		catch (...) { f->valid = false; }
@@ -334,15 +412,27 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
-		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u\n",
+		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
 			t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond,int(f->valid),int(f->interior),
 			f->cells.size(),f->open,f->closed,f->reportedCells.size(),cellMiss,
 			f->reported,f->unknown,f->uncertainObjects,portalMiss,f->submitted,f->skipped,
 			f->triangles,tested,depthMiss,snapshot,compare,
 			f->alwaysVisible,f->outside,f->writes,f->terrainAttempts,f->terrainMeshes);
+		bool first = true;
+		for (auto const &entry : f->classes)
+		{
+			Counts const &n = entry.second;
+			if (n.tested)
+			{
+				fprintf(file, "%s%s=%u:%u:%u:%u:%u", first ? "" : "|", entry.first.c_str(),
+					n.tested, n.missed, n.contributor, n.cleared, n.unchecked);
+				first = false;
+			}
+		}
+		fputc('\n', file);
 		fclose(file);
 	}
 }

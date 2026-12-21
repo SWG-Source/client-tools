@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends numeric counts and UTC timestamps to `visibility-compare-v2.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v3.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -96,3 +96,23 @@ game. Check for both interior and exterior samples.
 Future checks include callback order, object lifetimes, zone changes and
 reconnects. Removing dPVS also requires replacing exposed engine types.
 Keep architecture changes separate.
+
+## Depth disagreements by appearance class
+
+The v3 CSV adds a by_class field. Each pipe-separated entry has the form
+`Class=tests:misses:contributors:cleared:unchecked`. Class names come from C++
+RTTI. No player names, asset paths or pointer values are logged. These are
+report counts, so one object can appear in multiple samples.
+
+* Contributors are misses where the same dPVS instance supplied triangles.
+* Up to four per sample are tested again without that instance's triangles.
+  Cleared counts misses that disappear on replay. Unchecked counts misses
+  over the replay budget. Subtract both from contributors to count those
+  still hidden after replay.
+* A miss that persists can involve a different occluder or a projection
+  discrepancy. This probe cannot determine whether a pixel would be visible
+  in the final rendered image.
+
+The v2 log has no class or contributor information. Use a fresh run for
+attribution. Compare only valid rows and check that the class totals match
+depth_tests and depth_misses.

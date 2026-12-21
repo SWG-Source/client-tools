@@ -28,6 +28,7 @@
 
 #if defined(SWG_VISIBILITY_COMPARE)
 #include "VisibilityProbe.h"
+#include <typeinfo>
 #include "sharedMath/IndexedTriangleList.h"
 #include "dpvsModel.hpp"
 #include "../../../clientObject/src/shared/appearance/DetailAppearanceTemplate.h"
@@ -51,7 +52,8 @@ namespace VisibilityProbe
 		model->getSphere(center, radius);
 		DPVS::Model const *write = object.getWriteModel();
 		bool const unbounded = object.test(DPVS::Object::UNBOUNDED);
-		reportObject(current, key, transform, Point{center.v[0],center.v[1],center.v[2]}, radius, unbounded, write != 0);
+		reportObject(current, key, transform, Point{center.v[0],center.v[1],center.v[2]}, radius, unbounded, write != 0,
+			typeid(appearance).name(), &object);
 		if (unbounded)
 			return;
 		if (!write)
