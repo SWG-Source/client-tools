@@ -42,14 +42,17 @@ namespace VisibilityProbe
 		unsigned lastFrame = 0;
 		bool sampled = false;
 
-		// Group three samples into one burst. Duplicate views cannot advance it.
+		static constexpr unsigned longBurst = 9;
+		unsigned length = 3; // Includes the control.
+
+		// Duplicate views cannot advance a burst.
 		constexpr bool due(unsigned frame, unsigned elapsed, unsigned interval)
 		{
 			if (sampled && frame == lastFrame)
 				return false;
 			if (next > 1 && (!sampled || frame - lastFrame != 1u || elapsed >= interval))
 				next = 1;
-			if (sampled && next == 1 && elapsed < 3u * interval)
+			if (sampled && next == 1 && elapsed < length * interval)
 				return false;
 			sampled = true;
 			lastFrame = frame;
@@ -95,7 +98,7 @@ namespace VisibilityProbe
 
 		constexpr bool select(unsigned step, bool failed)
 		{
-			next = failed || step == 3 ? 1 : step + 1;
+			next = failed || step >= length ? 1 : step + 1;
 			return !failed && step > 1;
 		}
 	};

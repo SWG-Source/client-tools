@@ -138,6 +138,22 @@ namespace
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, true, true), "one per sample");
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, false, false), "cooldown");
 
+	constexpr bool testLongRoomBurst()
+	{
+		RoomVisit v;
+		v.length = RoomVisit::longBurst;
+		v.enter();
+		for (unsigned i = 1; i <= 9; ++i)
+		{
+			if (!v.due(i, 16, 500) || v.beginSample() != i ||
+				!v.accept(i, 1, 2) || v.select(i, false) != (i > 1))
+				return false;
+		}
+		return v.next == 1 && !v.due(10, 4499, 500) && v.due(300, 4500, 500) &&
+			!v.select(v.beginSample(), false);
+	}
+	static_assert(testLongRoomBurst(), "one control, eight matched live frames, then cooldown");
+
 	constexpr bool testRoomFrames()
 	{
 		RoomVisit v;

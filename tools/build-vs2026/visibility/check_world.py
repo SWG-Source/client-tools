@@ -159,6 +159,7 @@ def summarize(rows):
     previous_visit = previous_step = previous_mask = 0
     previous_multi = False
     previous_burst = previous_frame = 0
+    previous_length = 3
     for line, row in enumerate(rows, 2):
         if None in row or None in row.values():
             raise ValueError(f"row {line} has inconsistent column count")
@@ -166,8 +167,9 @@ def summarize(rows):
         summarize_prequery(row, counts, line)
         visit = int(row.get("room_pre_visit", 0))
         step = int(row.get("room_pre_step", 0))
+        length = int(row.get("room_pre_length", 3))
         if (("room_pre_visit" in row) != ("room_pre_step" in row)
-                or visit < 0 or step not in (0, 1, 2, 3) or (not visit and step)):
+                or visit < 0 or length not in (3, 9) or not 0 <= step <= length or (not visit and step)):
             raise ValueError(f"invalid room visit at row {line}")
         mask = int(row.get("room_pre_mask", 0))
         unmatched = int(row.get("room_pre_unmatched", 0))
@@ -179,10 +181,11 @@ def summarize(rows):
         if (("room_pre_frame" in row) != ("room_pre_burst" in row)
                 or burst not in (0, 1) or not 0 <= frame <= 0xffffffff
                 or (burst and (not visit or row["interior"] != "1" or "room_pre_mask" not in row))
-                or (step > 1 and (burst != previous_burst
+                or (length == 9 and not burst)
+                or (step > 1 and (burst != previous_burst or length != previous_length
                                  or (burst and frame != (previous_frame + 1) % (1 << 32))))):
             raise ValueError(f"invalid room frame sequence at row {line}")
-        previous_burst, previous_frame = burst, frame
+        previous_burst, previous_frame, previous_length = burst, frame, length
         if burst:
             counts["room_pre_burst_controls"] += int(step == 1)
             counts["room_pre_burst_pairs"] += int(step == 3)
@@ -203,6 +206,11 @@ def summarize(rows):
             counts["room_pre_indoor_visits"] += int(visit != previous_visit and row["interior"] == "1")
             counts["room_pre_live_pairs"] += int(step == 3)
             counts["room_pre_multi_pairs"] += int(step == 3 and previous_multi and live > 1)
+            if length == 9:
+                counts["room_pre_extended_controls"] += int(step == 1)
+                counts["room_pre_extended_complete"] += int(step == length)
+                counts["room_pre_extended_multi"] += int(step == length and live > 1)
+                counts["room_pre_matched_eight"] += live if step == length else 0
             previous_multi = live > 1
         previous_visit, previous_step, previous_mask = visit, step, mask
         if row["valid"] != "1" or row["world_valid"] != "1":

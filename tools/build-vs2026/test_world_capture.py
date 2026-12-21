@@ -177,6 +177,22 @@ class WorldCaptureTest(unittest.TestCase):
         self.assertEqual(counts["room_pre_excluded_seen"], 1)
         self.assertEqual(counts["room_pre_restored"], 1)
 
+    def test_extended_room_frames(self):
+        control = dict(self.prequery_row(), room_pre_limit="3", room_pre_halted="0",
+                       room_pre_visit="1", room_pre_step="1", room_pre_seen="0",
+                       room_pre_mask="1", room_pre_unmatched="0", room_pre_burst="1",
+                       room_pre_frame="101", room_pre_length="9")
+        rows = [control] + [dict(control, room_pre_control="0", room_pre_excluded="1",
+                                 room_pre_restored="1", room_pre_step=str(i), room_pre_frame=str(100+i))
+                            for i in range(2, 10)]
+        self.assertEqual(summarize(rows[:-1])["room_pre_extended_complete"], 0)
+        self.assertEqual(summarize(rows)["room_pre_matched_eight"], 1)
+        for i, change in ((1, dict(room_pre_length="3")), (7, dict(room_pre_frame="109")),
+                          (8, dict(room_pre_step="10")), (0, dict(room_pre_burst="0")),
+                          (6, dict(room_pre_mask="2")), (5, dict(room_pre_visit="2"))):
+            with self.subTest(i=i), self.assertRaises(ValueError):
+                summarize(rows[:i] + [dict(rows[i], **change)] + rows[i+1:])
+
     def test_prequery_consecutive_frames(self):
         control = dict(self.prequery_row(), room_pre_limit="3", room_pre_halted="0",
                        room_pre_visit="1", room_pre_step="1", room_pre_seen="0",
