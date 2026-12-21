@@ -28,6 +28,10 @@ int main(int argc, char **)
 	reportObject(f, cells, m, {20,0,2}, .2f, true);
 	reportObject(f, cells, m, {0,0,8}, .2f, true, true);
 	reportObject(f, cells, m, {0,0,8}, .2f);
+	// A narrow depth gap should be rescued by the margin; a deep
+	// skeletal target should be retained only by the animation rule.
+	reportObject(f, cells, m, {0,0,4.5f}, .2f, false, false, "Edge");
+	reportObject(f, cells, m, {0,0,8}, .2f, false, false, "Actor", nullptr, true);
 	reportObject(f, cells, m, {0,0,2}, .2f);
 	reportObject(f, cells, m, {0,0,.9f}, .2f);
 	reportObject(f, cells+1, m, {-4,0,8}, .2f);

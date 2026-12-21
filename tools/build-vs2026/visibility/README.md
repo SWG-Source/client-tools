@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v3.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v4.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -99,8 +99,8 @@ Keep architecture changes separate.
 
 ## Depth disagreements by appearance class
 
-The v3 CSV adds a by_class field. Each pipe-separated entry has the form
-`Class=tests:misses:contributors:cleared:unchecked`. Class names come from C++
+The v4 CSV extends the v3 by_class field. Each pipe-separated entry has the form
+`Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining`. Class names come from C++
 RTTI. No player names, asset paths or pointer values are logged. These are
 report counts, so one object can appear in multiple samples.
 
@@ -116,3 +116,22 @@ report counts, so one object can appear in multiple samples.
 The v2 log has no class or contributor information. Use a fresh run for
 attribution. Compare only valid rows and check that the class totals match
 depth_tests and depth_misses.
+
+## Conservative comparison
+
+The original depth test and replay counters are unchanged. On the same frame
+and buffer, retry each original miss with two extra pixels per side at 512 by
+256 and bring the nearest depth forward by the greater of 0.5 world units or
+2 percent. These are experimental tolerances. Retain bounds crossing a screen
+edge or near plane after expansion. Count these and other margin recoveries
+in margin_kept.
+
+Retain any remaining skeletal appearances using the engine's skeletal query.
+Count those in skeletal_kept. This deliberate exemption cannot demonstrate
+geometric accuracy. Compare per-class misses before and after the margin to
+assess that separately. The rule covers skeletal appearances including
+non-character models and applies only to the depth comparison.
+
+For every valid row, depth_misses equals margin_kept plus skeletal_kept plus
+conservative_misses. The per-class remaining counts sum to conservative_misses.
+The game continues to draw using dPVS.

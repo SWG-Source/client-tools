@@ -33,14 +33,33 @@ namespace VisibilityProbe
 		return r;
 	}
 
+	constexpr int width = 512, height = 256;
+
+	static bool occludedWithMargin(MOC &buffer, Rect r, float nearest, float nearZ)
+	{
+		// Two extra depth-buffer pixels on each side. Keep uncertain
+		// silhouettes at the viewport edge or crossing the near plane.
+		constexpr float dx = 4.f / width, dy = 4.f / height;
+		r.left -= dx;
+		r.right += dx;
+		r.bottom -= dy;
+		r.top += dy;
+		nearest -= std::max(.5f, nearest * .02f);
+		if (r.left < -1 || r.right > 1 || r.bottom < -1 || r.top > 1 || nearest <= nearZ)
+			return false;
+		return buffer.TestRect(r.left, r.bottom, r.right, r.top, nearest) == MOC::OCCLUDED;
+	}
+
 	struct Counts
 	{
 		unsigned tested = 0, missed = 0, contributor = 0, cleared = 0, unchecked = 0;
+		unsigned marginKept = 0, skeletalKept = 0, remaining = 0;
 	};
 
 	struct Target
 	{
 		Counts *counts;
+		bool skeletal;
 		void const *instance;
 	};
 
@@ -138,7 +157,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v3.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v4.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -211,7 +230,7 @@ namespace VisibilityProbe
 	}
 
 	void reportObject(Frame *f, void const *cell, Matrix const &m, Point center, float radius, bool unbounded, bool hasWrite,
-		char const *appearanceClass, void const *instance)
+		char const *appearanceClass, void const *instance, bool skeletal)
 	{
 		if (!f->valid)
 			return;
@@ -257,7 +276,7 @@ namespace VisibilityProbe
 				for (char &ch : name)
 					if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')))
 						ch = '_';
-				f->targets.push_back({&f->classes[name], instance});
+				f->targets.push_back({&f->classes[name], skeletal, instance});
 			}
 		}
 		catch (...) { f->valid = false; }
@@ -315,7 +334,7 @@ namespace VisibilityProbe
 					f->valid = false;
 					return;
 				}
-				f->depthBuffer->SetResolution(512,256);
+				f->depthBuffer->SetResolution(width, height);
 				f->depthBuffer->SetNearClipPlane(f->projection.nearZ);
 				f->depthBuffer->ClearBuffer();
 			}
@@ -336,6 +355,7 @@ namespace VisibilityProbe
 		if (!f)
 			return;
 		Clock const comparisonStart = tick();
+		unsigned marginKept = 0, skeletalKept = 0;
 		unsigned portalMiss = 0, depthMiss = 0, cellMiss = 0, tested = 0;
 		try
 		{
@@ -375,6 +395,19 @@ namespace VisibilityProbe
 							continue;
 						++depthMiss;
 						++counts.missed;
+						// Preserve the original decision and replay statistics for comparison.
+						if (!occludedWithMargin(*f->depthBuffer, r, b.nearestW, f->projection.nearZ))
+						{
+							++counts.marginKept;
+							++marginKept;
+						}
+						else if (target.skeletal)
+						{
+							++counts.skeletalKept;
+							++skeletalKept;
+						}
+						else
+							++counts.remaining;
 						for (Mesh const &mesh : f->meshes)
 							if (target.instance && mesh.instance == target.instance)
 							{
@@ -412,7 +445,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -421,14 +454,16 @@ namespace VisibilityProbe
 			f->reported,f->unknown,f->uncertainObjects,portalMiss,f->submitted,f->skipped,
 			f->triangles,tested,depthMiss,snapshot,compare,
 			f->alwaysVisible,f->outside,f->writes,f->terrainAttempts,f->terrainMeshes);
+		fprintf(file, "%u,%u,%u,", marginKept, skeletalKept, depthMiss - marginKept - skeletalKept);
 		bool first = true;
 		for (auto const &entry : f->classes)
 		{
 			Counts const &n = entry.second;
 			if (n.tested)
 			{
-				fprintf(file, "%s%s=%u:%u:%u:%u:%u", first ? "" : "|", entry.first.c_str(),
-					n.tested, n.missed, n.contributor, n.cleared, n.unchecked);
+				fprintf(file, "%s%s=%u:%u:%u:%u:%u:%u:%u:%u", first ? "" : "|", entry.first.c_str(),
+					n.tested, n.missed, n.contributor, n.cleared, n.unchecked,
+					n.marginKept, n.skeletalKept, n.remaining);
 				first = false;
 			}
 		}

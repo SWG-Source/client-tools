@@ -14,7 +14,7 @@ namespace VisibilityProbe
 	void portal(Frame *, void const *target, Point const *points, unsigned count, bool closed);
 	void reportCell(Frame *, void const *cell);
 	void reportObject(Frame *, void const *cell, Matrix const &toCamera, Point center, float radius, bool unbounded = false, bool hasWrite = false,
-		char const *appearanceClass = "Unknown", void const *instance = nullptr);
+		char const *appearanceClass = "Unknown", void const *instance = nullptr, bool skeletal = false);
 	// Submit any occluder immediately after its reportObject, before the next instance.
 	bool requestTerrain(Frame *, void const *cell);
 	void occluder(Frame *, void const *cell, Matrix const &toCamera,
