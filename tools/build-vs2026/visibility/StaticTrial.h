@@ -46,9 +46,31 @@ namespace VisibilityProbe
 		return skipped == 0 && retries < 2 && terrain > 0 && terrain == submitted;
 	}
 
-	constexpr bool allowStaticSkip(bool enabled, unsigned hits, float nearest)
+	// The original five positions are already checked before this pass.
+	constexpr bool extraGridPoint(unsigned x, unsigned y)
 	{
-		return enabled && hits == 5 && nearest >= 64.f;
+		return !((x == 2 && y == 2) || ((x == 0 || x == 4) && (y == 0 || y == 4)));
+	}
+
+	constexpr double gridPosition(double low, double high, unsigned index)
+	{
+		return low + (high - low) * (index * .25);
+	}
+
+	constexpr unsigned extraPointCount()
+	{
+		unsigned count = 0;
+		for (unsigned i = 0; i < 25; ++i)
+			if (extraGridPoint(i % 5, i / 5))
+				++count;
+		return count;
+	}
+
+	static_assert(extraPointCount() == 20, "complete 5x5 grid");
+
+	constexpr bool allowStaticSkip(bool enabled, unsigned hits, unsigned extra, float nearest)
+	{
+		return enabled && hits == 5 && extra == extraPointCount() && nearest >= 64.f;
 	}
 
 	static_assert(canTestStatic(0, 0, 1, 1), "terrain only");
@@ -56,8 +78,9 @@ namespace VisibilityProbe
 	static_assert(!canTestStatic(0, 2, 1, 1), "bounded ray work");
 	static_assert(!canTestStatic(0, 0, 0, 0), "no terrain");
 	static_assert(!canTestStatic(0, 0, 1, 2), "mixed occluders");
-	static_assert(!allowStaticSkip(false, 5, 80.f), "marker disabled");
-	static_assert(!allowStaticSkip(true, 4, 80.f), "partial coverage");
-	static_assert(!allowStaticSkip(true, 5, 63.f), "nearby mesh");
-	static_assert(allowStaticSkip(true, 5, 64.f), "distant covered mesh");
+	static_assert(!allowStaticSkip(false, 5, 20, 80.f), "marker disabled");
+	static_assert(!allowStaticSkip(true, 4, 20, 80.f), "partial coverage");
+	static_assert(!allowStaticSkip(true, 5, 20, 63.f), "nearby mesh");
+	static_assert(!allowStaticSkip(true, 5, 19, 80.f), "one clear grid point");
+	static_assert(allowStaticSkip(true, 5, 20, 64.f), "distant covered mesh");
 }

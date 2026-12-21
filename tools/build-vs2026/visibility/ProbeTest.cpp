@@ -6,6 +6,14 @@
 namespace
 {
 	using namespace VisibilityProbe;
+	static_assert(!extraGridPoint(0,4) && !extraGridPoint(2,2), "original samples");
+	static_assert(extraGridPoint(1,1) && extraGridPoint(4,2), "interior and edge");
+	static_assert(gridPosition(-1,1,1) == -.5 && gridPosition(-1,1,4) == 1, "grid spacing");
+	constexpr float a0[] = {-2,-2,0,4}, a1[] = {2,-2,0,4}, a2[] = {-2,2,0,4};
+	static_assert(blocksRay(a0,a1,a2,-.25,-.25,5), "foreground");
+	static_assert(!blocksRay(a0,a1,a2,.25,.25,5), "gap");
+	static_assert(!blocksRay(a0,a1,a2,-.25,-.25,4), "equal depth");
+	static_assert(!blocksRay(a0,a0,a0,0,0,5), "degenerate");
 	static_assert(!availableAtReport(0, 0), "empty history");
 	static_assert(availableAtReport(2, 3), "last earlier mesh");
 	static_assert(!availableAtReport(3, 3), "first later mesh");

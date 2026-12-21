@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v19.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v20.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -295,9 +295,13 @@ child objects, fade passes, mismatched matrices, write models, unverified
 visibility parents, and bounds closer than 64 world units or crossing the screen margin.
 
 The depth buffer must contain only terrain submitted earlier in this query.
-The expanded rectangle must be occluded and all five independent rays must
-hit terrain before the biased nearest depth. No result survives to the next
-frame. Five rays are a diagnostic cross-check and cannot prove full coverage.
+In v20 the expanded rectangle must be occluded and all 25 rays in a 5x5
+grid must hit terrain before the biased nearest depth. Only after the center
+and corners pass are the remaining 20 positions tested. grid_tests counts
+these extra checks and grid_kept counts meshes retained because at least
+one extra position was clear. No decision survives to the next frame.
+Discrete rays cannot prove continuous coverage. The independent five-ray
+terrain_timing diagnostic below remains unchanged.
 
 * static_enabled records the switch. static_candidates counts qualifying
   mesh submissions before depth availability and screen/distance checks.

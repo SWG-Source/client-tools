@@ -60,12 +60,14 @@ namespace VisibilityProbe
 	// Evaluate triangle coverage on a single NDC ray without the rasterizer.
 	// Vertices have positive W. Barycentric weights in the sheared plane
 	// (X - xW, Y - yW) interpolate camera depth directly.
-	inline bool blocksRay(float const *a, float const *b, float const *c, double x, double y, double limit)
+	constexpr double rayEdge(float const *u, float const *v, double x, double y)
 	{
-		auto edge = [=](float const *u, float const *v) {
-			return (u[0]-x*u[3])*(v[1]-y*v[3]) - (u[1]-y*u[3])*(v[0]-x*v[3]);
-		};
-		double const wa = edge(b,c), wb = edge(c,a), wc = edge(a,b);
+		return (u[0]-x*u[3])*(v[1]-y*v[3]) - (u[1]-y*u[3])*(v[0]-x*v[3]);
+	}
+
+	constexpr bool blocksRay(float const *a, float const *b, float const *c, double x, double y, double limit)
+	{
+		double const wa = rayEdge(b,c,x,y), wb = rayEdge(c,a,x,y), wc = rayEdge(a,b,x,y);
 		if (!((wa >= 0 && wb >= 0 && wc >= 0) || (wa <= 0 && wb <= 0 && wc <= 0)))
 			return false;
 		double const sum = wa + wb + wc;
