@@ -44,7 +44,7 @@ def check_probe(flags, library):
     with tempfile.TemporaryDirectory(dir=WORK, ignore_cleanup_errors=True) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare-v28.csv"
+        log = directory / "visibility-compare-v29.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -58,6 +58,9 @@ def check_probe(flags, library):
         subprocess.run([exe, "--enabled", "--wearables", "--static"], cwd=WORK, check=True)
         (directory / "visibility-parent-first.enabled").touch()
         subprocess.run([exe, "--enabled", "--wearables", "--static", "--parent-first"], cwd=WORK, check=True)
+        (directory / "visibility-combined.enabled").touch()
+        subprocess.run([exe, "--enabled", "--wearables", "--static", "--parent-first", "--combined"],
+                       cwd=WORK, check=True)
         with log.open(newline="") as stream:
             rows = list(csv.DictReader(stream))
         expected = dict(valid=1, interior=0, cells=2, open=1, closed=1, cell_reports=3,
@@ -100,7 +103,9 @@ def check_probe(flags, library):
                                   "Unknown=2:1:0:0:0:0:0:1:1:0:0:1:1:0:0:4:1"))
         aux = dict(expected, aux_enabled=1, aux_created=1)
         variants = [expected, expected, aux, dict(aux, static_enabled=1, static_skipped=1, sample_interval_ms=500),
-                    dict(aux, lod_parent_first=1, lod_zero_linked=1, lod_zero_missing=1)]
+                    dict(aux, lod_parent_first=1, lod_zero_linked=1, lod_zero_missing=1),
+                    dict(aux, lod_parent_first=1, lod_zero_linked=1, lod_zero_missing=1,
+                         static_enabled=1, static_skipped=1, sample_interval_ms=500)]
         if len(rows) != len(variants) or any(row[k] != str(value) for row, variant in zip(rows, variants)
                                              for k, value in variant.items()):
             raise RuntimeError(f"Unexpected probe results {rows}")

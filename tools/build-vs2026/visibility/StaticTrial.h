@@ -3,6 +3,20 @@
 
 namespace VisibilityProbe
 {
+	// The v28 marker set remains parent-only until combined testing is requested.
+	constexpr bool liveStaticTrial(bool requested, bool parentFirst, bool combined)
+	{
+		return requested && (!parentFirst || combined);
+	}
+	static_assert(!liveStaticTrial(false, false, false), "diagnostic");
+	static_assert(!liveStaticTrial(false, false, true), "combined marker alone");
+	static_assert(!liveStaticTrial(false, true, true), "static marker required");
+	static_assert(!liveStaticTrial(false, true, false), "parent only");
+	static_assert(!liveStaticTrial(true, true, false), "v28 fallback");
+	static_assert(liveStaticTrial(true, true, true), "combined trial");
+	static_assert(liveStaticTrial(true, false, false), "original static trial");
+	static_assert(liveStaticTrial(true, false, true), "original order restored");
+
 	constexpr unsigned sampleIntervalMs(bool live)
 	{
 		return live ? 500u : 1000u;

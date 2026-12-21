@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v28.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v29.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -487,7 +487,7 @@ With comparison enabled, place `visibility-parent-first.enabled` beside
 the executable before launch to create the default dPVS root before level
 zero and any preloaded children. The final shape is still resolved after
 level zero loads. This affects all DetailAppearance instances in the trial,
-including non-static scenery. The marker disables experimental mesh
+including non-static scenery. By default this disables experimental mesh
 omissions even with the static marker present. Sampling returns to 1 Hz.
 
 lod_parent_first records the switch. lod_zero_linked and lod_zero_missing
@@ -497,3 +497,15 @@ separately at draw time. Watch for disappearing buildings, props and
 characters while changing distance or crossing doorways. Remove the
 parent-first marker and restart to restore the previous construction order
 and static marker settings. No game assets are changed.
+
+## Combined trial (v29)
+
+Keep the comparison, parent-first and static markers in place and add
+`visibility-combined.enabled` before launch. The first valid sample should
+show lod_parent_first=1, static_enabled=1 and sample_interval_ms=500.
+The existing 64-unit minimum, terrain-only depth, 25 sightlines and
+one-second cooldown still apply. Check static_skipped separately from the
+post-query diagnostic grids. Monitor lod_zero_missing and parent_missing
+during outdoor travel and doorway transitions. To restore the v28 trial,
+remove only the combined marker and restart. The combined marker alone
+cannot enable draw suppression.

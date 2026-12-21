@@ -65,7 +65,7 @@ int main(int argc, char **)
 	Frame *f = begin(cells, false, projection);
 	if (argc == 1)
 		return f || useAuxiliaryWearables() ? 1 : 0;
-	if (parentFirstEnabled() != (argc == 5) || staticTrialEnabled() != (argc == 4))
+	if (parentFirstEnabled() != (argc >= 5) || staticTrialEnabled() != (argc == 4 || argc == 6))
 		return 11;
 	if (parentFirstEnabled())
 	{
@@ -111,7 +111,7 @@ int main(int argc, char **)
 	inspectMissingParent(f, cells+2, true, true, true, true, true);
 	if (skipStaticDraw(f, cells+2, rejectParent(f, ParentReason::Missing, true)))
 		return 10;
-	if (skipStaticDraw(f, cells+1) || skipStaticDraw(f, cells+2) != (argc == 4) || skipStaticDraw(f, cells+2))
+	if (skipStaticDraw(f, cells+1) || skipStaticDraw(f, cells+2) != (argc == 4 || argc == 6) || skipStaticDraw(f, cells+2))
 		return 6;
 	Matrix owner = m;
 	owner.m[0][0] = 1.2f;

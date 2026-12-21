@@ -228,7 +228,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v28.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v29.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -278,8 +278,8 @@ namespace VisibilityProbe
 
 	bool staticTrialEnabled()
 	{
-		// Isolate parent ordering from experimental mesh omissions.
-		static bool const active = !parentFirstEnabled() && hasMarker(L"visibility-static.enabled");
+		static bool const active = liveStaticTrial(hasMarker(L"visibility-static.enabled"),
+			parentFirstEnabled(), hasMarker(L"visibility-combined.enabled"));
 		return active;
 	}
 
