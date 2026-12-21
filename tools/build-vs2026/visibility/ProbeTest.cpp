@@ -1,3 +1,4 @@
+#include "../../../src/engine/client/library/clientGraphics/src/shared/SceneRegion.h"
 #include "../../../src/engine/client/library/clientGraphics/src/shared/SceneInstance.h"
 #include "../../../src/engine/client/library/clientGraphics/src/shared/SceneModel.h"
 #include <type_traits>
@@ -11,6 +12,11 @@
 
 namespace
 {
+	static_assert(sizeof(SceneVisibility::Region) == sizeof(void *), "one pointer per region");
+	static_assert(!std::is_copy_constructible<SceneVisibility::Region>::value &&
+		!std::is_copy_assignable<SceneVisibility::Region>::value, "unique region ownership");
+	static_assert(!std::is_trivially_destructible<SceneVisibility::Region>::value,
+		"region cleanup must run on destruction");
 	static_assert(sizeof(SceneVisibility::Instance) == sizeof(void *), "one pointer per instance");
 	static_assert(!std::is_copy_constructible<SceneVisibility::Instance>::value &&
 		!std::is_copy_assignable<SceneVisibility::Instance>::value, "unique instance ownership");

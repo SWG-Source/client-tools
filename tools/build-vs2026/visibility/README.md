@@ -57,6 +57,18 @@ of buildings in the world. No game assets belong in this directory.
   region-of-influence or immediate-report callbacks. A door behind an opening
   can require suppression of a duplicate neighboring door.
 
+## Region ownership (v48)
+
+Lights, ground reticles and blob shadows hold one SceneVisibility::Region
+each. The adapter in DpvsSceneModels.cpp still uses dPVS for the region
+and its callbacks. Register before Object::addToWorld and unregister
+before Object::removeFromWorld. Reticle resizing replaces a detached
+region. Light range changes update the model of the existing region.
+
+For a short smoke test, walk through a lit doorway and back, move a
+ground-targeted ability preview and cancel it, and check blob shadows
+if enabled. The static scenery comparison does not test these effects.
+
 ## Win32 client comparison
 
 Either command above also builds and tests VisibilityProbe.lib. Add
@@ -67,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v47.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v48.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -533,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v47.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v48.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the

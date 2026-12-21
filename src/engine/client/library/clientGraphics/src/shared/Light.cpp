@@ -18,9 +18,6 @@
 #include "sharedObject/AlterResult.h"
 #include "sharedObject/CellProperty.h"
 
-#include "dpvsObject.hpp"
-#include "dpvsModel.hpp"
-
 // ======================================================================
 // Create a new light
 //
@@ -56,7 +53,7 @@ Light::Light(Type newType, const VectorArgb &newColor)
 	m_theta(0),
 	m_phi(0),
 	m_fallOff(0),
-	m_dpvsRegionOfInfluence(0),
+	m_region(),
 	m_ghostLightsDirty(false),
 	m_affectsShadersWithoutPrecalculatedVertexLighting(true),
 	m_affectsShadersWithPrecalculatedVertexLighting(true),
@@ -68,15 +65,15 @@ Light::Light(Type newType, const VectorArgb &newColor)
 	{
 		case T_ambient:
 		case T_parallel:
-			m_dpvsRegionOfInfluence = RenderWorld::createUnboundedRegionOfInfluence(this);
+			m_region.createUnbounded(*this);
 			break;
 
 		case T_point:
-			m_dpvsRegionOfInfluence = RenderWorld::createRegionOfInfluence(this, m_range);
+			m_region.createOriginSphere(*this, m_range);
 			break;
 
 		case T_point_multicell:
-			m_dpvsRegionOfInfluence = RenderWorld::createRegionOfInfluence(this, m_range);
+			m_region.createOriginSphere(*this, m_range);
 			m_ghostLightsDirty = true;
 			scheduleForAlter();
 			break;
@@ -84,9 +81,7 @@ Light::Light(Type newType, const VectorArgb &newColor)
 		case T_spot:
 			{
 				// position the sphere around the center of the light volume.  We should probably have better approximation using a indexed triangle list
-				DPVS::SphereModel *testModel = RenderWorld::fetchSphereModel(Sphere(0, 0, m_range *0.5f, m_range *0.5f));
-				m_dpvsRegionOfInfluence = RenderWorld::createRegionOfInfluence(this, testModel);
-				testModel->release();
+				m_region.createSphere(*this, Sphere(0, 0, m_range *0.5f, m_range *0.5f));
 			}
 			break;
 
@@ -110,10 +105,7 @@ Light::~Light(void)
 
 	m_ghostLights.clear();
 
-	m_dpvsRegionOfInfluence->release();
-#ifdef _DEBUG
-	m_dpvsRegionOfInfluence = NULL;
-#endif
+	m_region.reset();
 }
 
 // ----------------------------------------------------------------------
@@ -144,20 +136,9 @@ void Light::setRange(real range)
 				// fall through to T_point...
 
 			case T_point:
-				{
-					DPVS::SphereModel * testModel = RenderWorld::fetchSphereModel(m_range);
-					m_dpvsRegionOfInfluence->setTestModel(testModel);
-					testModel->release();
-				}
-				break;
-
 			case T_spot:
-				{
-					// position the sphere around the center of the light volume.  We should probably have better approximation though.
-					DPVS::SphereModel * testModel = RenderWorld::fetchSphereModel(m_range);
-					m_dpvsRegionOfInfluence->setTestModel(testModel);
-					testModel->release();
-				}
+				// Preserve the original origin-centered sphere on range changes.
+				m_region.setRadius(m_range);
 				break;
 
 			default:
@@ -263,7 +244,7 @@ float Light::alter(float elapsedTime)
 
 void Light::addToWorld()
 {
-	addDpvsObject(m_dpvsRegionOfInfluence);
+	m_region.addTo(*this);
 	Object::addToWorld();
 }
 
@@ -271,7 +252,7 @@ void Light::addToWorld()
 
 void Light::removeFromWorld()
 {
-	removeDpvsObject(m_dpvsRegionOfInfluence);
+	m_region.removeFrom(*this);
 	Object::removeFromWorld();
 }
 

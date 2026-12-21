@@ -12,14 +12,10 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneRegion.h"
 #include "sharedObject/Object.h"
 
 // ======================================================================
-
-namespace DPVS
-{
-	class RegionOfInfluence;
-};
 
 // ======================================================================
 
@@ -49,7 +45,7 @@ private:
 
 	float const m_radius;
 	bool m_visible;
-	DPVS::RegionOfInfluence* m_dpvsRegionOfInfluence;
+	SceneVisibility::Region m_region;
 };
 
 // ======================================================================

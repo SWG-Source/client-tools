@@ -4,6 +4,7 @@
 #include "SceneBounds.h"
 #include "SceneModel.h"
 #include "SceneInstance.h"
+#include "SceneRegion.h"
 
 #include "sharedMath/AxialBox.h"
 #include "sharedMath/Sphere.h"
@@ -357,4 +358,50 @@ DPVS::RegionOfInfluence *RenderWorld::createUnboundedRegionOfInfluence(Object *o
 	dpvsRoi->set(DPVS::Object::UNBOUNDED, true);
 	testModel->release();
 	return dpvsRoi;
+}
+
+void SceneVisibility::Region::createUnbounded(Object &owner)
+{
+	reset();
+	m_handle = RenderWorld::createUnboundedRegionOfInfluence(&owner);
+}
+
+void SceneVisibility::Region::createSphere(Object &owner, Sphere const &sphere)
+{
+	reset();
+	DPVS::SphereModel *model = RenderWorld::fetchSphereModel(sphere);
+	m_handle = RenderWorld::createRegionOfInfluence(&owner, model);
+	model->release();
+}
+
+void SceneVisibility::Region::createOriginSphere(Object &owner, float radius)
+{
+	reset();
+	m_handle = RenderWorld::createRegionOfInfluence(&owner, radius);
+}
+
+void SceneVisibility::Region::setRadius(float radius)
+{
+	DPVS::SphereModel *model = RenderWorld::fetchSphereModel(radius);
+	m_handle->setTestModel(model);
+	model->release();
+}
+
+void SceneVisibility::Region::addTo(Object &owner) const
+{
+	owner.addDpvsObject(m_handle);
+}
+
+void SceneVisibility::Region::removeFrom(Object &owner) const
+{
+	owner.removeDpvsObject(m_handle);
+}
+
+void SceneVisibility::Region::reset()
+{
+	if (m_handle)
+	{
+		m_handle->release();
+		m_handle = 0;
+	}
 }

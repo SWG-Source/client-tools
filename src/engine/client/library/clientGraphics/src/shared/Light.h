@@ -12,15 +12,11 @@
 
 // ======================================================================
 
+#include "clientGraphics/SceneRegion.h"
 #include "sharedObject/Object.h"
 #include "sharedMath/VectorArgb.h"
 
 #include <vector>
-
-namespace DPVS
-{
-	class RegionOfInfluence;
-};
 
 // ======================================================================
 
@@ -151,7 +147,7 @@ private:
 	real                     m_phi;
 	real                     m_fallOff;
 
-	DPVS::RegionOfInfluence *m_dpvsRegionOfInfluence;
+	SceneVisibility::Region m_region;
 
 	typedef std::vector<Light *> LightVector;
 	LightVector              m_ghostLights;

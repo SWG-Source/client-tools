@@ -13,20 +13,17 @@
 #include "clientGraphics/RenderWorld.h"
 #include "clientObject/ShadowBlobManager.h"
 
-#include "dpvsObject.hpp"
-//#include "dpvsModel.hpp"
-
 // ======================================================================
 
 ShadowBlobObject::ShadowBlobObject (float const radius) : 
 	Object (),
 	m_radius (radius),
 	m_visible(true),
-	m_dpvsRegionOfInfluence (0)
+	m_region()
 {
 	RenderWorld::addObjectNotifications (*this);
 
-	m_dpvsRegionOfInfluence = RenderWorld::createRegionOfInfluence (this, radius);
+	m_region.createOriginSphere(*this, radius);
 }
 
 // ----------------------------------------------------------------------
@@ -36,17 +33,14 @@ ShadowBlobObject::~ShadowBlobObject ()
 	if (isInWorld ())
 		removeFromWorld ();
 
-	m_dpvsRegionOfInfluence->release ();
-#ifdef _DEBUG
-	m_dpvsRegionOfInfluence = NULL;
-#endif
+	m_region.reset();
 }
 
 // ----------------------------------------------------------------------
 
 void ShadowBlobObject::addToWorld ()
 {
-	addDpvsObject (m_dpvsRegionOfInfluence);
+	m_region.addTo(*this);
 	Object::addToWorld ();
 }
 
@@ -54,7 +48,7 @@ void ShadowBlobObject::addToWorld ()
 
 void ShadowBlobObject::removeFromWorld ()
 {
-	removeDpvsObject (m_dpvsRegionOfInfluence);
+	m_region.removeFrom(*this);
 	Object::removeFromWorld ();
 }
 
