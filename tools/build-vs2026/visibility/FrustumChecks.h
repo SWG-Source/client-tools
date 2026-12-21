@@ -34,4 +34,13 @@ namespace VisibilityProbe
 		return retryScreen(r, false, w, h) == ScreenResult::Margin
 			? NeighborMiss::Edge : NeighborMiss::Outside;
 	}
+
+	// NDC spans two units across each dimension of the viewport.
+	constexpr Visibility::Rect widenPortal(Visibility::Rect r, int pixels, int w, int h)
+	{
+		if (w <= 0 || h <= 0 || pixels <= 0)
+			return r;
+		float const x = 2.f * pixels / w, y = 2.f * pixels / h;
+		return {r.left - x, r.bottom - y, r.right + x, r.top + y};
+	}
 }

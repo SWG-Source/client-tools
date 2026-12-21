@@ -6,6 +6,11 @@ namespace
 {
 	using namespace VisibilityProbe;
 	// 1024 x 512 gives exact binary boundaries at 1 + 2 pixels.
+	constexpr auto padded = widenPortal({0,0,.5f,.5f}, 2, 1024, 512);
+	static_assert(padded.left == -1.f/256 && padded.bottom == -1.f/128, "two pixels per side");
+	static_assert(padded.right == .5f+1.f/256 && padded.top == .5f+1.f/128, "asymmetric viewport");
+	static_assert(widenPortal({0,0,1,1},8,1024,512).left == -1.f/64, "eight pixels");
+	static_assert(widenPortal({0,0,1,1},8,0,512).top == 1, "invalid viewport");
 	static_assert(classifyNeighbor(false,{0,0,1,1},false,1024,512) == NeighborMiss::Unreachable, "Unreachable");
 	static_assert(classifyNeighbor(true,{2,2,3,3},true,1024,512) == NeighborMiss::Near, "Near");
 	static_assert(classifyNeighbor(true,{1,0,2,1},false,1024,512) == NeighborMiss::Edge, "Edge");
