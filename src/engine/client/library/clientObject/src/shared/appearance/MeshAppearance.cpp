@@ -10,6 +10,7 @@
 #include "clientObject/FirstClientObject.h"
 #if defined(SWG_VISIBILITY_COMPARE)
 #include "VisibilityProbe.h"
+#include <cstring>
 #include "DetailAppearance.h"
 #include "sharedObject/Object.h"
 namespace VisibilityProbe
@@ -284,6 +285,15 @@ void MeshAppearance::render() const
 				using VisibilityProbe::MeshKind;
 				Object const *const candidate = getOwner();
 				MeshKind kind = candidate ? VisibilityProbe::classifyScenery(*candidate) : MeshKind::NonStatic;
+				if (kind == MeshKind::Direct && candidate->getController())
+				{
+					DPVS::Matrix4x4 currentPose;
+					RenderWorld::convertToDpvsTransform(candidate->getTransform_o2c(), candidate->getScale(), currentPose, *candidate);
+					VisibilityProbe::Matrix expected;
+					static_assert(sizeof(expected.m) == sizeof(currentPose.m), "Matrix layout mismatch");
+					memcpy(expected.m, currentPose.m, sizeof(expected.m));
+					kind = VisibilityProbe::checkStaticHistory(VisibilityProbe::current, m_dpvsObject, candidate, expected);
+				}
 				if (kind == MeshKind::Direct && candidate->getAppearance() != this)
 				{
 					kind = MeshKind::OtherDetail;

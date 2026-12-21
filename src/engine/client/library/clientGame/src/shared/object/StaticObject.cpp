@@ -8,6 +8,8 @@
 #include "clientGame/FirstClientGame.h"
 #if defined(SWG_VISIBILITY_COMPARE)
 #include <cstring>
+#include <typeinfo>
+#include "clientGame/ClientController.h"
 #include "VisibilityProbe.h"
 #endif
 #include "clientGame/StaticObject.h"
@@ -86,8 +88,17 @@ namespace VisibilityProbe
 			return MeshKind::Attached;
 		if (owner.getPortalProperty())
 			return MeshKind::Portal;
-		if (owner.getDynamics() || owner.getController())
+		if (owner.getDynamics())
 			return MeshKind::Moving;
+		// WorldSnapshot installs a default ClientController even on static scenery.
+		// The mesh callback also checks its transform history before accepting it.
+		if (Controller const *controller = owner.getController())
+		{
+			if (typeid(*controller) != typeid(ClientController))
+				return MeshKind::Controller;
+			if (!client->isClientCached() || !client->isInitialized())
+				return MeshKind::Uncached;
+		}
 		if (owner.getNumberOfChildObjects())
 			return MeshKind::Children;
 		char const *name = owner.getObjectTemplateName();

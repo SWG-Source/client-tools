@@ -3,6 +3,17 @@
 
 namespace VisibilityProbe
 {
+	constexpr MeshKind historyGate(bool sameInstanceAndOwner, unsigned ageMs, bool changed)
+	{
+		return !sameInstanceAndOwner ? MeshKind::MissingHistory :
+			ageMs < 1000 ? MeshKind::RecentWrite :
+			changed ? MeshKind::PoseChanged : MeshKind::Direct;
+	}
+	static_assert(historyGate(false, 5000, false) == MeshKind::MissingHistory, "wrong owner or evicted");
+	static_assert(historyGate(true, 999, false) == MeshKind::RecentWrite, "too recent");
+	static_assert(historyGate(true, 1000, true) == MeshKind::PoseChanged, "stale pose");
+	static_assert(historyGate(true, 1000, false) == MeshKind::Direct, "stationary");
+
 	constexpr bool acceptsMesh(MeshKind kind, bool parent)
 	{
 		return parent ? kind == MeshKind::CurrentDetail : kind == MeshKind::Direct;
