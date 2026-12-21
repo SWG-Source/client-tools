@@ -52,10 +52,10 @@ namespace VisibilityProbe
 	class Sample
 	{
 	public:
-		Sample(CellProperty const *origin, Transform const &camera, Vector const &upper, Vector const &lower)
+		Sample(CellProperty const *origin, Transform const &camera, Vector const &upper, Vector const &lower, int width, int height)
 		: previous(current)
 		{
-			Projection projection = {upper.x, lower.y, lower.x, upper.y, upper.z};
+			Projection projection = {upper.x, lower.y, lower.x, upper.y, upper.z, width, height};
 			current = previous ? 0 : begin(origin, origin != CellProperty::getWorldCellProperty(), projection);
 			if (!current)
 				return;
@@ -1124,7 +1124,8 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 		clearVisibleCells();
 #if defined(SWG_VISIBILITY_COMPARE)
 		VisibilityProbe::Sample sample(ms_cameraCell, ms_cameraToWorld,
-			ms_cameraFrustum[Camera::FV_NearUpperLeft], ms_cameraFrustum[Camera::FV_NearLowerRight]);
+			ms_cameraFrustum[Camera::FV_NearUpperLeft], ms_cameraFrustum[Camera::FV_NearLowerRight],
+			ms_cameraViewportWidth, ms_cameraViewportHeight);
 #endif
 		NP_PROFILER_AUTO_BLOCK_DEFINE("resolveVisibility");
 

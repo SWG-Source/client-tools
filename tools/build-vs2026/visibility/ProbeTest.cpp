@@ -1,10 +1,27 @@
 #include "VisibilityProbe.h"
+#include "FrustumChecks.h"
+
+namespace
+{
+	using namespace VisibilityProbe;
+	// 1024 x 512 gives exact binary boundaries at 1 + 2 pixels.
+	static_assert(retryScreen({1,0,2,1},false,1024,512) == ScreenResult::Margin, "touch");
+	static_assert(retryScreen({-2,0,-1.00390625f,1},false,1024,512) == ScreenResult::Margin, "left");
+	static_assert(retryScreen({0,1.0078125f,1,2},false,1024,512) == ScreenResult::Margin, "top");
+	static_assert(retryScreen({0,-2,1,-1.0078125f},false,1024,512) == ScreenResult::Margin, "bottom");
+	static_assert(retryScreen({1.00390625f,1.0078125f,2,2},false,1024,512) == ScreenResult::Margin, "corner");
+	static_assert(retryScreen({1.004f,1.007f,2,2},false,1024,512) == ScreenResult::Outside, "past right");
+	static_assert(retryScreen({1.003f,1.008f,2,2},false,1024,512) == ScreenResult::Outside, "past top");
+	static_assert(retryScreen({1.003f,0,2,1},false,2048,512) == ScreenResult::Outside, "resolution");
+	static_assert(retryScreen({1,0,2,1},true,1024,512) == ScreenResult::BehindNear, "near plane");
+	static_assert(retryScreen({1,0,2,1},false,0,512) == ScreenResult::Outside, "invalid width");
+}
 
 int main(int argc, char **)
 {
 	using namespace VisibilityProbe;
 	int cells[3] = {};
-	Projection const projection = {-1,-1,1,1,1};
+	Projection const projection = {-1,-1,1,1,1,1024,512};
 	Frame *f = begin(cells, false, projection);
 	if (argc == 1)
 		return f || useAuxiliaryWearables() ? 1 : 0;
@@ -53,6 +70,9 @@ int main(int argc, char **)
 	reportObject(f, cells+1, m, {-4,0,8}, .2f);
 	reportObject(f, cells+1, m, {4,0,8}, .2f);
 	reportObject(f, cells+2, m, {0,0,8}, .2f);
+	reportObject(f, cells, m, {8.21f,0,8}, .1f);
+	reportObject(f, cells, m, {12,0,8}, .1f);
+	reportObject(f, cells, m, {0,0,.5f}, .1f);
 	finish(f);
 	return 0;
 }

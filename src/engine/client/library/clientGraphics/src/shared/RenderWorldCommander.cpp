@@ -107,7 +107,7 @@ namespace VisibilityProbe
 			}
 		}
 		reportObject(current, key, transform, Point{center.v[0],center.v[1],center.v[2]}, radius, unbounded, write != 0,
-			typeid(appearance).name(), &object, skeletal, &engine, &notified, skeletal ? &pose : nullptr, &owner);
+			typeid(appearance).name(), &object, skeletal, &engine, &notified, skeletal ? &pose : nullptr, &owner, object.getVisibilityParent() != 0);
 		if (unbounded)
 			return;
 		if (!write)

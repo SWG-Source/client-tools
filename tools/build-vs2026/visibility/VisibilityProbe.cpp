@@ -1,7 +1,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include "DepthChecks.h"
-#include "PortalVisibility.h"
+#include "FrustumChecks.h"
 #include "MaskedOcclusionCulling.h"
 #include <cstdio>
 #include <cfloat>
@@ -55,6 +55,7 @@ namespace VisibilityProbe
 		unsigned tested = 0, missed = 0, contributor = 0, cleared = 0, unchecked = 0;
 		unsigned marginKept = 0, skeletalKept = 0, remaining = 0;
 		unsigned transforms = 0, different = 0, differentMiss = 0, rays = 0, blocked = 0;
+		unsigned screenMiss = 0, screenKept = 0;
 		unsigned adjustedDifferent = 0, scaleResolved = 0, cornersBlocked = 0, allBlocked = 0;
 	};
 
@@ -74,6 +75,7 @@ namespace VisibilityProbe
 		bool worn;
 		bool retest;
 		Bounds alternate;
+		bool behindNear, visibilityParent, engineInside;
 	};
 
 	struct Mesh
@@ -99,6 +101,8 @@ namespace VisibilityProbe
 
 	struct Frame
 	{
+		unsigned otherCellMiss = 0, nearMiss = 0, beyondEdge = 0, edgeKept = 0;
+		unsigned parentMiss = 0, engineInside = 0;
 		SkeletalStats poses;
 		unsigned worn = 0, wornWithoutUpdates = 0, wornMismatch = 0;
 		unsigned wornMismatchWithoutUpdates = 0, otherMismatchWithoutUpdates = 0;
@@ -145,7 +149,7 @@ namespace VisibilityProbe
 				(2*v.nearZ*p.y - (v.top+v.bottom)*p.z)/(v.top-v.bottom), p.z};
 		}
 
-		Bounds project(Point const *points, unsigned count) const
+		Bounds project(Point const *points, unsigned count, bool *behindNear = nullptr) const
 		{
 			Bounds b = {{FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX}, FLT_MAX};
 			float farthest = -FLT_MAX;
@@ -166,7 +170,11 @@ namespace VisibilityProbe
 				b.rect.top = std::max(b.rect.top, p.y/p.z);
 			}
 			if (farthest < projection.nearZ)
+			{
+				if (behindNear)
+					*behindNear = true;
 				return {{2,2,3,3}, projection.nearZ+1};
+			}
 			// Keep near-plane crossings conservative instead of projecting through the eye.
 			return b;
 		}
@@ -183,7 +191,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v10.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v11.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -362,7 +370,7 @@ namespace VisibilityProbe
 	}
 
 	void reportObject(Frame *f, void const *cell, Matrix const &m, Point center, float radius, bool unbounded, bool hasWrite,
-		char const *appearanceClass, void const *instance, bool skeletal, Matrix const *engine, Matrix const *notified, CellPose const *pose, void const *owner)
+		char const *appearanceClass, void const *instance, bool skeletal, Matrix const *engine, Matrix const *notified, CellPose const *pose, void const *owner, bool visibilityParent)
 	{
 		if (!f->valid)
 			return;
@@ -380,14 +388,15 @@ namespace VisibilityProbe
 		}
 		if (hasWrite)
 			++f->writes;
-		auto projectBox = [&](Matrix const &matrix) {
+		auto projectBox = [&](Matrix const &matrix, bool *behind) {
 			Point corners[8];
 			for (int i = 0; i < 8; ++i)
 				corners[i] = transform(matrix, {center.x + (i&1 ? radius : -radius),
 					center.y + (i&2 ? radius : -radius), center.z + (i&4 ? radius : -radius)});
-			return radius > 0 ? f->project(corners, 8) : Bounds{};
+			return radius > 0 ? f->project(corners, 8, behind) : Bounds{};
 		};
-		Bounds const b = projectBox(m);
+		bool behindNear = false;
+		Bounds const b = projectBox(m, &behindNear);
 		// dPVS explicitly ignores the test model on unbounded instances.
 		if (unbounded)
 		{
@@ -450,8 +459,15 @@ namespace VisibilityProbe
 					else if (pose)
 						++s.localMatch;
 				}
+				bool engineInside = false;
+				Rect clipped;
+				if (notified && !uncertain(b, f->projection.nearZ) && !intersect({-1,-1,1,1}, b.rect, clipped))
+				{
+					Bounds const alt = projectBox(*notified, nullptr);
+					engineInside = !uncertain(alt, f->projection.nearZ) && intersect({-1,-1,1,1}, alt.rect, clipped);
+				}
 				f->targets.push_back({&counts, skeletal, different, instance, worn, retest,
-					retest ? projectBox(*notified) : Bounds{}});
+					retest ? projectBox(*notified, nullptr) : Bounds{}, behindNear, visibilityParent, engineInside});
 			}
 		}
 		catch (...) { f->valid = false; }
@@ -590,6 +606,22 @@ namespace VisibilityProbe
 						if (!reached[i][j])
 						{
 							++portalMiss;
+							if (i != 0)
+							{
+								++f->otherCellMiss;
+								continue;
+							}
+							Target const &miss = f->targets.at(j);
+							++miss.counts->screenMiss;
+							f->parentMiss += miss.visibilityParent;
+							f->engineInside += miss.engineInside;
+							switch (retryScreen(f->cells[i].objects[j].rect, miss.behindNear,
+								f->projection.viewportWidth, f->projection.viewportHeight))
+							{
+							case ScreenResult::BehindNear: ++f->nearMiss; break;
+							case ScreenResult::Margin: ++f->edgeKept; ++miss.counts->screenKept; break;
+							case ScreenResult::Outside: ++f->beyondEdge; break;
+							}
 							continue;
 						}
 						Bounds const &b = f->cells[i].objects[j];
@@ -682,7 +714,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,screen_classes,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -704,7 +736,19 @@ namespace VisibilityProbe
 		fprintf(file, "%d,%ld,%ld,%ld,", int(useAuxiliaryWearables()),
 			InterlockedCompareExchange(&auxiliaryCount,0,0), InterlockedCompareExchange(&auxiliaryUnworn,0,0),
 			InterlockedCompareExchange(&auxiliaryWorld,0,0));
+		fprintf(file, "%d,%d,%u,%u,%u,%u,%u,%u,%u,", f->projection.viewportWidth, f->projection.viewportHeight,
+			f->otherCellMiss, f->nearMiss, f->edgeKept, f->beyondEdge, f->parentMiss, f->engineInside,
+			portalMiss - f->edgeKept);
 		bool first = true;
+		for (auto const &entry : f->classes)
+			if (entry.second.screenMiss)
+			{
+				fprintf(file, "%s%s=%u:%u", first ? "" : "|", entry.first.c_str(),
+					entry.second.screenMiss, entry.second.screenKept);
+				first = false;
+			}
+		fputc(',', file);
+		first = true;
 		for (auto const &entry : f->classes)
 		{
 			Counts const &n = entry.second;

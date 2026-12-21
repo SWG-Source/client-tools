@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v10.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v11.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -99,7 +99,7 @@ Keep architecture changes separate.
 
 ## Depth disagreements by appearance class
 
-The v10 CSV retains the v6 by_class field. Each pipe-separated entry has the form
+The v11 CSV retains the v6 by_class field. Each pipe-separated entry has the form
 `Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining:transforms:different:different_miss:rays:blocked:adjusted_different:scale_resolved:corners_blocked:all_blocked`. Class names come from C++
 RTTI. No player names, asset paths or pointer values are logged. These are
 report counts, so one object can appear in multiple samples.
@@ -168,7 +168,7 @@ coverage. Different triangles can block different rays.
 
 ## Skeletal pose diagnostics
 
-The v10 pose fields cover bounded skeletal reports in the camera cell where
+The v11 pose fields cover bounded skeletal reports in the camera cell where
 the dPVS camera transform differs from the engine pose at notification scale.
 Position, normalized axis direction (rotation), and axis length (scale) are
 overlapping counts. Invalid includes nonfinite or degenerate axes. Small
@@ -243,3 +243,31 @@ failures at setup time. Zero creations means the route is untested. Check
 clothing on moving NPCs, near and far detail levels, despawn and return,
 and exit. Compare against a run without the second marker on the same route.
 Zero mismatches alone cannot verify appearance or lifecycle correctness.
+
+## Camera-frustum comparison
+
+The v11 probe preserves the original portal_or_frustum_misses count. It
+rechecks only camera-cell rejections against the screen expanded by two
+viewport pixels per side. This tolerance is experimental. The normalized
+expansion is 4 / viewport_w horizontally and 4 / viewport_h vertically.
+The probe does not widen doorways, change the depth buffer or alter drawing.
+
+For valid rows the raw count equals the sum of these four columns.
+
+* other_cell_misses covers rejected objects in other cells. Their portal
+  windows can also restrict visibility.
+* behind_near means every corner was closer than the near plane. Bounds
+  crossing that plane already stay visible in the original test.
+* edge_kept counts bounds touching or overlapping the expanded screen.
+* beyond_edge counts remaining camera-cell side rejections.
+
+guarded_misses equals the raw count minus edge_kept. screen_classes lists
+camera-cell misses as Class=raw:kept separated by pipes. screen_parent counts
+objects with a dPVS visibility parent. screen_engine_inside counts cases where
+the engine's notification-scale pose produces finite onscreen bounds instead.
+These two diagnostic counts can overlap and do not change the decision.
+
+Use the existing test markers and pan past NPCs and building corners at the
+edges of the view. Cross a doorway, turn back and ride past the same group.
+Check the log even when nothing disappeared. The real renderer still uses
+dPVS. A run with no raw misses cannot validate the margin in gameplay.
