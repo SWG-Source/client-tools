@@ -41,7 +41,6 @@
 #include "sharedUtility/LocalMachineOptionManager.h"
 
 #include "dpvsObject.hpp"
-#include "dpvsModel.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -253,9 +252,7 @@ DetailAppearance::DetailAppearance(const DetailAppearanceTemplate *detailAppeara
 	// test shape still needs level zero, so start with the default model.
 	auto createVisibilityRoot = [this]()
 	{
-		DPVS::Model *const testModel = RenderWorld::fetchDefaultModel();
-		m_dpvsObject = RenderWorld::createObject(this, testModel);
-		IGNORE_RETURN(testModel->release());
+		m_dpvsObject = RenderWorld::createObjectWithDefaultModel(this);
 	};
 #if defined(SWG_VISIBILITY_COMPARE)
 	if (VisibilityProbe::parentFirstEnabled())
@@ -274,9 +271,8 @@ DetailAppearance::DetailAppearance(const DetailAppearanceTemplate *detailAppeara
 
 	// now that we've loaded appearance 0, we will have an appropriate test shape, even for old art.
 	{
-		DPVS::Model *const testModel = fetchDpvsTestShape (detailAppearanceTemplate);
-		m_dpvsObject->setTestModel(testModel);
-		IGNORE_RETURN(testModel->release());
+		ensureTestModel(detailAppearanceTemplate);
+		RenderWorld::setTestModel(*m_dpvsObject, detailAppearanceTemplate->getTestModel());
 	}
 
 	// we need the preRender callback to do LOD selection
@@ -555,7 +551,7 @@ void DetailAppearance::addToWorld()
 	// re-fade in appearances when they have changed owners.  this is common when we cache old appearances to be used later.
 	m_timer = 0.0f;
 	m_currentDetailLevel = -1;
-	m_dpvsObject->setWriteModel(NULL);
+	RenderWorld::clearWriteModel(*m_dpvsObject);
 
 	for (int i = 0; i < m_appearanceListSize; ++i)
 	{
@@ -937,9 +933,7 @@ void DetailAppearance::_updateLodSettings(int lodIndex)
 
 void DetailAppearance::_setDpvsWriteShape()
 {
-	DPVS::Model* dpvsWriteShape = getDetailAppearanceTemplate()->getDpvsWriteShape();
-	if (dpvsWriteShape)
-		m_dpvsObject->setWriteModel(dpvsWriteShape);
+	RenderWorld::setWriteModel(*m_dpvsObject, getDetailAppearanceTemplate()->getWriteModel());
 }
 
 // ----------------------------------------------------------------------
@@ -1205,20 +1199,10 @@ void DetailAppearance::debugDump (std::string &result, const int indentLevel) co
 
 // ----------------------------------------------------------------------
 
-DPVS::Model* DetailAppearance::fetchDpvsTestShape (DetailAppearanceTemplate const *appearanceTemplate)
+void DetailAppearance::ensureTestModel(DetailAppearanceTemplate const *appearanceTemplate)
 {
-	// Nothing to do without an appearance template.
-	if (!appearanceTemplate)
-		return 0;
-
-	//-- Get the appearanceTemplate's model.
-	DPVS::Model* testShape = appearanceTemplate->fetchDpvsTestShape ();
-	if (testShape)
-	{
-		return testShape;
-	}
-
-	// No DetailAppearanceTemplate test shape exists
+	if (!appearanceTemplate->getTestModel().empty())
+		return;
 
 	//-- Get the L0 extent.  We are guaranteed that L0 is already loaded at this time.
 	//   In the event that testShape returns NULL, we force L0 to load synchronously
@@ -1230,7 +1214,7 @@ DPVS::Model* DetailAppearance::fetchDpvsTestShape (DetailAppearanceTemplate cons
 	BoxExtent const * boxExtent = safe_cast<BoxExtent const *> (appearance->getExtent ());
 	if (!boxExtent)
 	{
-		DEBUG_WARNING (true, ("DetailAppearance::fetchDpvsTestShape: [%s] boxExtent is NULL, using default box", appearanceTemplate->getName ()));
+		DEBUG_WARNING (true, ("DetailAppearance::ensureTestModel: [%s] boxExtent is NULL, using default box", appearanceTemplate->getName ()));
 		boxExtent = new BoxExtent (AxialBox (-Vector::xyz111, Vector::xyz111));
 		setExtent (ExtentList::fetch (boxExtent));
 	}
@@ -1238,13 +1222,7 @@ DPVS::Model* DetailAppearance::fetchDpvsTestShape (DetailAppearanceTemplate cons
 	//-- Set DetailAppearanceTemplate's extent to this extent, fetching a new reference to it.
 	const_cast<DetailAppearanceTemplate*> (appearanceTemplate)->setExtent (ExtentList::fetch (boxExtent));
 
-	//-- Create the test shape model.
-	DPVS::Model *const newDpvsModel = RenderWorld::fetchBoxModel(boxExtent->getBox());
-
-	//-- Tell the appearance template about the model so we don't have to do this again.
-	const_cast<DetailAppearanceTemplate*>(appearanceTemplate)->setDpvsTestShape(newDpvsModel);
-
-	return newDpvsModel;
+	const_cast<DetailAppearanceTemplate *>(appearanceTemplate)->setTestBox(boxExtent->getBox());
 }
 
 // ----------------------------------------------------------------------

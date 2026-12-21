@@ -10,7 +10,6 @@
 #include "clientObject/ComponentAppearanceTemplate.h"
 
 #include "clientGraphics/Graphics.h"
-#include "clientGraphics/RenderWorld.h"
 #include "clientObject/ComponentAppearance.h"
 #include "clientObject/MeshAppearanceTemplate.h"
 #include "sharedCollision/BoxExtent.h"
@@ -22,7 +21,6 @@
 #include "sharedObject/AppearanceTemplateList.h"
 #include "sharedUtility/FileName.h"
 
-#include "dpvsModel.hpp"
 
 #include <hash_set>
 
@@ -72,7 +70,7 @@ AppearanceTemplate* ComponentAppearanceTemplate::create (const char* filename, I
 ComponentAppearanceTemplate::ComponentAppearanceTemplate (const char* filename, Iff* iff) : 
 	AppearanceTemplate (filename),
 	m_componentList (NON_NULL (new ComponentList)),
-	m_dpvsTestShape (0),
+	m_testModel(),
 	m_radarShape (0)
 {
 	NOT_NULL(iff);
@@ -91,11 +89,7 @@ ComponentAppearanceTemplate::~ComponentAppearanceTemplate (void)
 	delete m_componentList;
 	m_componentList = 0;
 
-	if (m_dpvsTestShape)
-	{
-		IGNORE_RETURN (m_dpvsTestShape->release ());
-		m_dpvsTestShape = 0;
-	}
+	m_testModel.reset();
 
 	if (m_radarShape)
 	{
@@ -253,7 +247,7 @@ void ComponentAppearanceTemplate::load_0004 ( Iff & iff )
 		AppearanceTemplate::load(iff);
 		loadParts(iff);
 
-		//-- Create the DPVS test shape from the bounding geometry in
+		//-- Create the visibility test shape from the bounding geometry in
 		//   the AppearanceTemplate.  Version 0004 is the first version where
 		//   this data is valid.
 		createTestShapeFromTemplate ();
@@ -306,51 +300,18 @@ const Transform& ComponentAppearanceTemplate::getTransform (int componentIndex) 
 
 // ----------------------------------------------------------------------
 
-DPVS::Model *ComponentAppearanceTemplate::fetchDpvsTestShape() const
-{
-	if (m_dpvsTestShape)
-	{
-		//-- fetch reference for caller.
-		m_dpvsTestShape->addReference();
-	}
-
-	return m_dpvsTestShape;
-}
-
-// ----------------------------------------------------------------------
-
-void ComponentAppearanceTemplate::setDpvsTestShape(DPVS::Model *testShape)
-{
-	//-- Check for assignment to self.
-	if (testShape == m_dpvsTestShape)
-		return;
-
-	//-- Bump up ref count on new test shape.
-	if (testShape)
-		testShape->addReference();
-
-	//-- Reduce ref count on old test shape.
-	if (m_dpvsTestShape)
-		IGNORE_RETURN (m_dpvsTestShape->release());
-
-	//-- Do the assignment.
-	m_dpvsTestShape = testShape;
-}
-
-// ----------------------------------------------------------------------
-
 void ComponentAppearanceTemplate::createTestShapeFromTemplate ()
 {
-	// We should not try to call this function if we've already set the DPVS object.
-	IS_NULL (m_dpvsTestShape);
+	// We should not try to call this function if we've already set the visibility model.
+	DEBUG_FATAL(!m_testModel.empty(), ("test model already initialized"));
 
-	// create the dpvs test shape
+	// create the visibility test shape
 	const Extent *extent = getExtent();
 	if (extent)
 	{
 		const BoxExtent *boxExtent = dynamic_cast<const BoxExtent*>(extent);
 		if (boxExtent)
-			m_dpvsTestShape = RenderWorld::fetchBoxModel(boxExtent->getBox());
+			m_testModel.setBox(boxExtent->getBox());
 	}
 }
 

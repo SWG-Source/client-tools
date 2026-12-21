@@ -18,7 +18,6 @@
 #include "sharedObject/AlterResult.h"
 
 #include "dpvsObject.hpp"
-#include "dpvsModel.hpp"
 
 #include <stdio.h>
 #include <string>
@@ -50,13 +49,9 @@ ComponentAppearance::ComponentAppearance(const ComponentAppearanceTemplate* comp
 		} //lint !e429  //-- object has not been freed or returned
 	}
 
-	//-- create the DPVS object for the component appearance.
-	//   This will calculate extents if necessary.
-	{
-		DPVS::Model *const dpvsTestModel = fetchDpvsTestModel(componentAppearanceTemplate);
-		m_dpvsObject = RenderWorld::createObject(this, dpvsTestModel);
-		IGNORE_RETURN(dpvsTestModel->release());
-	}
+	// Old templates may need the default model until their children finish loading.
+	ensureTestModel(componentAppearanceTemplate);
+	m_dpvsObject = RenderWorld::createObject(this, componentAppearanceTemplate->getTestModel());
 
 	m_dpvsObject->set(DPVS::Object::INFORM_VISIBLE, false);
 
@@ -311,54 +306,23 @@ void ComponentAppearance::calculateExtent()
 		return;
 	}
 
-	//-- Get the appearance template's DPVS object.  If this is non-NULL,
-	//   extents already have been calculated.
-	const ComponentAppearanceTemplate *const appearanceTemplate = getComponentAppearanceTemplate();
+	ComponentAppearanceTemplate const *appearanceTemplate = getComponentAppearanceTemplate();
 	NOT_NULL(appearanceTemplate);
-
-	DPVS::Model* testShape = appearanceTemplate->fetchDpvsTestShape();
-	if (testShape)
+	if (!appearanceTemplate->getTestModel().empty())
 	{
-		// Appearance template's extent has been calculated already by another appearance.
-		const BoxExtent *const extent = safe_cast<const BoxExtent*>(appearanceTemplate->getExtent());
+		// Another instance supplied the extent. Keep the original per-instance box.
+		BoxExtent const *extent = safe_cast<BoxExtent const *>(appearanceTemplate->getExtent());
 		NOT_NULL(extent);
-
-		// Set this DPVS object's model to the given model.
-		{
-			DPVS::OBBModel *const model = RenderWorld::fetchBoxModel(extent->getBox());
-			m_dpvsObject->setTestModel(model);
-			IGNORE_RETURN(model->release());
-		}
-
+		SceneVisibility::Model box;
+		box.setBox(extent->getBox());
+		RenderWorld::setTestModel(*m_dpvsObject, box);
 		m_needExtentCalculated = false;
-
-		IGNORE_RETURN(testShape->release());
 		return;
 	}
 
-	//-- Extent still needs to be calculated.
-	BoxExtent* extent = createExtent();
-	if (!extent)
-	{
-		// Nothing to do yet.
-		return;
-	}
-
-	//-- Set the appearance template's extents so they are correct for all to use.
-	const_cast<ComponentAppearanceTemplate*>(appearanceTemplate)->setExtent(ExtentList::fetch(extent));
-	m_needExtentCalculated = false;
-
-	//-- Create the test shape model.
-	{
-		DPVS::Model *const newDpvsModel = RenderWorld::fetchBoxModel(extent->getBox());
-
-		//-- Tell the appearance template about the model so we don't have to do this again.
-		const_cast<ComponentAppearanceTemplate*>(appearanceTemplate)->setDpvsTestShape(newDpvsModel);
-
-		//-- Set DPVS object's model.
-		m_dpvsObject->setTestModel(newDpvsModel);
-		IGNORE_RETURN(newDpvsModel->release());
-	}
+	ensureTestModel(appearanceTemplate);
+	if (!appearanceTemplate->getTestModel().empty())
+		RenderWorld::setTestModel(*m_dpvsObject, appearanceTemplate->getTestModel());
 }
 
 //-------------------------------------------------------------------
@@ -479,39 +443,19 @@ void ComponentAppearance::debugDump(std::string &result, const int indentLevel) 
 
 // ----------------------------------------------------------------------
 
-DPVS::Model* ComponentAppearance::fetchDpvsTestModel(const ComponentAppearanceTemplate* componentAppearanceTemplate)
+void ComponentAppearance::ensureTestModel(ComponentAppearanceTemplate const *appearanceTemplate)
 {
-	// Nothing to do if there's no appearance template.
-	if (!componentAppearanceTemplate)
-		return 0;
+	if (!appearanceTemplate->getTestModel().empty())
+		return;
 
-	//-- Get the appearance template's test shape.
-	DPVS::Model* dpvsModel = componentAppearanceTemplate->fetchDpvsTestShape();
-	if (dpvsModel)
-		return dpvsModel;
-
-	// Test shape doesn't exist.  This implies the appearance template is old enough that it doesn't contain
-	// valid extents.
-
-	//-- Create the extents.
-	BoxExtent* extent = createExtent();
+	BoxExtent *extent = createExtent();
 	if (!extent)
-	{
-		//-- Use the default test model: this appearance must not be loaded.
-		return RenderWorld::fetchDefaultModel();
-	}
+		return;
 
-	//-- Set the appearance template's extents so they are correct for all to use.
-	const_cast<ComponentAppearanceTemplate*>(componentAppearanceTemplate)->setExtent(ExtentList::fetch(extent));
+	ComponentAppearanceTemplate *target = const_cast<ComponentAppearanceTemplate *>(appearanceTemplate);
+	target->setExtent(ExtentList::fetch(extent));
 	m_needExtentCalculated = false;
-
-	//-- Create the test shape model.
-	DPVS::Model *const newDpvsModel = RenderWorld::fetchBoxModel(extent->getBox());
-
-	//-- Tell the appearance template about the model so we don't have to do this again.
-	const_cast<ComponentAppearanceTemplate*>(componentAppearanceTemplate)->setDpvsTestShape(newDpvsModel);
-
-	return newDpvsModel;
+	target->setTestBox(extent->getBox());
 }
 
 //----------------------------------------------------------------------

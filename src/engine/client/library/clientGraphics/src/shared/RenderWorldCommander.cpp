@@ -113,7 +113,7 @@ namespace VisibilityProbe
 			return;
 		}
 		auto const *detail = dynamic_cast<DetailAppearanceTemplate const *>(appearance.getAppearanceTemplate());
-		if (!detail || detail->getDpvsWriteShape() != write)
+		if (!detail || !RenderWorld::matchesModel(detail->getWriteModel(), write))
 		{
 			sampleTerrain(current, key, transform, appearance);
 			return;

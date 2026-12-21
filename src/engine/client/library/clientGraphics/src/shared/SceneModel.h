@@ -1,6 +1,7 @@
 #pragma once
 
 class AxialBox;
+class IndexedTriangleList;
 class RenderWorld;
 class Sphere;
 namespace DPVS { class Model; }
@@ -19,6 +20,7 @@ namespace SceneVisibility
 
 		bool empty() const { return !m_model; }
 		void reset();
+		void setMesh(IndexedTriangleList const &mesh);
 		void setBox(AxialBox const &box);
 		void setSphere(Sphere const &sphere);
 

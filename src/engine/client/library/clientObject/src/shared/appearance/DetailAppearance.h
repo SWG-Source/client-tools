@@ -15,11 +15,6 @@
 class DetailAppearanceTemplate;
 class IndexedTriangleListShaderPrimitive;
 
-namespace DPVS
-{
-	class Model;
-}
-
 #include "sharedObject/Appearance.h"
 
 // ======================================================================
@@ -156,7 +151,7 @@ private:
 	void _checkState();
 #endif
 
-	DPVS::Model* fetchDpvsTestShape (DetailAppearanceTemplate const *appearanceTemplate);
+	void ensureTestModel(DetailAppearanceTemplate const *appearanceTemplate);
 
 private:
 

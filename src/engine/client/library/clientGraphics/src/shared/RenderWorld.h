@@ -71,6 +71,10 @@ public:
 	static DPVS::MeshModel         *fetchMeshModel(const IndexedTriangleList &indexedTriangleList, bool clockwiseWindingOrder = true);
 
 	static DPVS::Object            *createObjectWithDefaultModel(Appearance *owner);
+	static DPVS::Object            *createObject(Appearance *owner, SceneVisibility::Model const &model);
+	static void                     setWriteModel(DPVS::Object &object, SceneVisibility::Model const &model);
+	static void                     clearWriteModel(DPVS::Object &object);
+	static bool                     matchesModel(SceneVisibility::Model const &model, DPVS::Model const *handle);
 	static void                     setTestModel(DPVS::Object &object, SceneVisibility::Model const &model);
 	static DPVS::Object            *createObject(Appearance *owner, DPVS::Model *testModel);
 	static DPVS::Object            *createObject(Appearance *owner, float testModelSphereRadius);

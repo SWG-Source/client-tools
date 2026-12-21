@@ -12,14 +12,10 @@
 //===================================================================
 
 #include "sharedMath/Transform.h"
+#include "clientGraphics/SceneModel.h"
 #include "sharedObject/AppearanceTemplate.h"
 
 class IndexedTriangleList;
-
-namespace DPVS
-{
-	class Model;
-};
 
 //===================================================================
 
@@ -43,8 +39,8 @@ public:
 	const AppearanceTemplate*  getAppearanceTemplate (int componentIndex) const;
 	const Transform&           getTransform (int componentIndex) const;
 
-	DPVS::Model               *fetchDpvsTestShape() const;
-	void                       setDpvsTestShape(DPVS::Model *testShape);
+	SceneVisibility::Model const &getTestModel() const { return m_testModel; }
+	void setTestBox(AxialBox const &box) { m_testModel.setBox(box); }
 
 	const IndexedTriangleList* getRadarShape () const;
 
@@ -93,7 +89,7 @@ private:
 
 	typedef stdvector<Component>::fwd ComponentList;
 	ComponentList* m_componentList;
-	DPVS::Model*   m_dpvsTestShape;
+	SceneVisibility::Model m_testModel;
 
 	IndexedTriangleList* m_radarShape;
 };

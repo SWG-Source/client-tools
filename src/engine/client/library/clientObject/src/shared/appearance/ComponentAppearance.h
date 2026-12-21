@@ -16,11 +16,6 @@
 class ComponentAppearanceTemplate;
 class ObjectList;
 
-namespace DPVS
-{
-	class Model;
-};
-
 //===================================================================
 
 class ComponentAppearance : public Appearance
@@ -72,7 +67,7 @@ private:
 	BoxExtent*                         createExtent();
 	void                               calculateExtent();
 
-	DPVS::Model*                       fetchDpvsTestModel(const ComponentAppearanceTemplate* componentAppearanceTemplate);
+	void ensureTestModel(ComponentAppearanceTemplate const *appearanceTemplate);
 
 private:
 

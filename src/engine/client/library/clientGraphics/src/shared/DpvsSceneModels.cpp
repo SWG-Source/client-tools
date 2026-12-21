@@ -68,6 +68,32 @@ DPVS::Object *RenderWorld::createObjectWithDefaultModel(Appearance *owner)
 	return object;
 }
 
+void SceneVisibility::Model::setMesh(IndexedTriangleList const &mesh)
+{
+	adopt(RenderWorld::fetchMeshModel(mesh));
+}
+
+DPVS::Object *RenderWorld::createObject(Appearance *owner, SceneVisibility::Model const &model)
+{
+	return model.empty() ? createObjectWithDefaultModel(owner) : createObject(owner, model.m_model);
+}
+
+void RenderWorld::setWriteModel(DPVS::Object &object, SceneVisibility::Model const &model)
+{
+	if (!model.empty())
+		object.setWriteModel(model.m_model);
+}
+
+void RenderWorld::clearWriteModel(DPVS::Object &object)
+{
+	object.setWriteModel(NULL);
+}
+
+bool RenderWorld::matchesModel(SceneVisibility::Model const &model, DPVS::Model const *handle)
+{
+	return model.m_model == handle;
+}
+
 void RenderWorld::setTestModel(DPVS::Object &object, SceneVisibility::Model const &model)
 {
 	object.setTestModel(model.m_model);

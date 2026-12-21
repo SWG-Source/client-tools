@@ -90,14 +90,26 @@ class VisibilityProjectTest(unittest.TestCase):
         for kind in ("SphereModel", "OBBModel", "MeshModel", "Object", "RegionOfInfluence"):
             self.assertNotIn("DPVS::" + kind + "::create(", world)
 
-    def test_static_mesh_template_uses_client_model_cache(self):
+    def test_appearance_templates_use_client_model_cache(self):
         folder = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientObject/src/shared/appearance"
-        for suffix in (".cpp", ".h"):
-            source = (folder / ("MeshAppearanceTemplate" + suffix)).read_text(encoding="latin1")
-            self.assertNotIn("dpvs", source.lower())
-        instance = (folder / "MeshAppearance.cpp").read_text(encoding="latin1")
-        for token in ("DPVS::Model", "->setTestModel(", "fetchDefaultModel("):
-            self.assertNotIn(token, instance)
+        for kind in ("Mesh", "Component", "Detail"):
+            with self.subTest(kind=kind):
+                for suffix in (".cpp", ".h"):
+                    source = (folder / (kind + "AppearanceTemplate" + suffix)).read_text(encoding="latin1")
+                    self.assertNotIn("dpvs", source.lower())
+                instance = (folder / (kind + "Appearance.cpp")).read_text(encoding="latin1")
+                for token in ("DPVS::Model", "->setTestModel(", "->setWriteModel(", "fetchDefaultModel("):
+                    self.assertNotIn(token, instance)
+
+    def test_detail_write_model_stays_separate_from_test_bounds(self):
+        folder = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientObject/src/shared/appearance"
+        template = (folder / "DetailAppearanceTemplate.cpp").read_text(encoding="latin1")
+        self.assertIn("m_writeModel.setMesh(*m_writeShape)", template)
+        self.assertIn("m_testModel.setMesh(*m_testShape)", template)
+        instance = (folder / "DetailAppearance.cpp").read_text(encoding="latin1")
+        self.assertIn("RenderWorld::clearWriteModel(*m_dpvsObject)", instance)
+        self.assertIn("RenderWorld::setWriteModel(*m_dpvsObject, getDetailAppearanceTemplate()->getWriteModel())",
+                      instance)
 
     def test_detail_and_mesh_use_the_same_visibility_switch(self):
         from xml.etree import ElementTree

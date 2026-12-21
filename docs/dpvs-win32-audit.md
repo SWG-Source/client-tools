@@ -156,3 +156,19 @@ model until its template loads. Binding the cached model borrows the reference.
 The adapter still uses dPVS internally. Mesh instances still have dPVS object
 handles. Component and detail templates have separate reference rules and
 continue to manage their own models.
+
+## Win32 v39 component and detail caches
+
+V38 recorded 722 samples and 9,329 scenery candidates with no visible
+candidate rejected. The report contained no room samples.
+
+Component and detail templates now own their cached visibility models.
+A component whose children are still loading starts with the default model
+and retries extent calculation on update. If another instance supplies the
+extent, the waiting instance still binds its own box.
+
+Detail templates keep separate models for visibility testing and occlusion.
+Legacy assets can derive bounds from level zero. The instance clears its
+occluder while fading and restores it only when a write mesh exists.
+The comparison build checks the active write model against the cached one
+before using its geometry. Object handles and traversal still use dPVS.

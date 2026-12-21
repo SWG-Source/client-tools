@@ -12,6 +12,7 @@
 
 //===================================================================
 
+#include "clientGraphics/SceneModel.h"
 #include "sharedObject/AppearanceTemplate.h"
 
 #include <vector>
@@ -19,11 +20,6 @@
 
 class Iff;
 class IndexedTriangleList;
-
-namespace DPVS
-{
-	class Model;
-}
 
 //===================================================================
 
@@ -51,10 +47,10 @@ public:
 	const IndexedTriangleList *getTestShape() const;
 	const IndexedTriangleList *getWriteShape() const;
 
-	DPVS::Model               *fetchDpvsTestShape() const;
-	void                       setDpvsTestShape(DPVS::Model *testShape);
+	SceneVisibility::Model const &getTestModel() const { return m_testModel; }
+	void setTestBox(AxialBox const &box) { m_testModel.setBox(box); }
 
-	DPVS::Model               *getDpvsWriteShape() const;
+	SceneVisibility::Model const &getWriteModel() const { return m_writeModel; }
 
 	bool getUsePivotPoint()                 const { return m_usePivotPoint; }
 	bool getDisableLodCrossFade()           const { return m_disableLodCrossFade; }
@@ -73,7 +69,7 @@ private:
 	void fixNearFarDistance ( void );
 	void computeBetterNearFarDistances ();
 
-	void createDpvsTestShape (bool hasValidBoundingBox);
+	void createTestModel (bool hasValidBoundingBox);
 
 	void debugDump() const;
 
@@ -115,18 +111,11 @@ private:
 	IndexedTriangleList* m_radarShape;
 	IndexedTriangleList* m_testShape;
 	IndexedTriangleList* m_writeShape;
-	DPVS::Model* m_dpvsTestShape;
-	DPVS::Model* m_dpvsWriteShape;
+	SceneVisibility::Model m_testModel;
+	SceneVisibility::Model m_writeModel;
 	bool m_usePivotPoint;
 	bool m_disableLodCrossFade;
 };
-
-//===================================================================
-
-inline DPVS::Model* DetailAppearanceTemplate::getDpvsWriteShape() const
-{
-	return m_dpvsWriteShape;
-}
 
 //===================================================================
 

@@ -10,7 +10,6 @@
 #include "clientObject/FirstClientObject.h"
 #include "clientObject/DetailAppearanceTemplate.h"
 
-#include "clientGraphics/RenderWorld.h"
 #include "clientObject/ConfigClientObject.h"
 #include "clientObject/DetailAppearance.h"
 #include "sharedCollision/BoxExtent.h"
@@ -26,7 +25,6 @@
 #include "sharedUtility/FileName.h"
 #include "sharedMath/IndexedTriangleList.h"
 
-#include "dpvsModel.hpp"
 
 #include <vector>
 #include <algorithm>
@@ -109,8 +107,8 @@ DetailAppearanceTemplate::DetailAppearanceTemplate(const char *newName, Iff *iff
 	m_radarShape (0),
 	m_testShape (0),
 	m_writeShape (0),
-	m_dpvsTestShape (0),
-	m_dpvsWriteShape (0),
+	m_testModel(),
+	m_writeModel(),
 	m_usePivotPoint(false),
 	m_disableLodCrossFade(false)
 {
@@ -138,9 +136,9 @@ DetailAppearanceTemplate::DetailAppearanceTemplate(const char *newName, Iff *iff
 		m_childList->pop_back ();
 	}
 
-	// note: m_dpvsTestShape is now set via load().
+	// note: m_testModel is now set via load().
 	if (m_writeShape)
-		m_dpvsWriteShape = RenderWorld::fetchMeshModel(*m_writeShape);
+		m_writeModel.setMesh(*m_writeShape);
 }
 
 //-------------------------------------------------------------------
@@ -167,20 +165,12 @@ DetailAppearanceTemplate::~DetailAppearanceTemplate(void)
 	if (m_testShape)
 		delete m_testShape;
 
-	if (m_dpvsTestShape)
-	{
-		IGNORE_RETURN(m_dpvsTestShape->release());
-		m_dpvsTestShape = 0;
-	}
+	m_testModel.reset();
 
 	if (m_writeShape)
 		delete m_writeShape;
 
-	if (m_dpvsWriteShape)
-	{
-		IGNORE_RETURN(m_dpvsWriteShape->release());
-		m_dpvsWriteShape = 0;
-	}
+	m_writeModel.reset();
 }
 
 //-------------------------------------------------------------------
@@ -250,7 +240,7 @@ void DetailAppearanceTemplate::createAppearanceTemplate(int detailLevel) const
 	if (!getAppearanceTemplate (detailLevel))
 	{
 		bool reenableAsynchronousLoading = false;
-		if (!m_dpvsTestShape && detailLevel == 0 && AsynchronousLoader::isEnabled())
+		if (m_testModel.empty() && detailLevel == 0 && AsynchronousLoader::isEnabled())
 		{
 			AsynchronousLoader::disable();
 			reenableAsynchronousLoading = true;
@@ -291,37 +281,6 @@ const IndexedTriangleList* DetailAppearanceTemplate::getTestShape () const
 const IndexedTriangleList* DetailAppearanceTemplate::getWriteShape () const
 {
 	return m_writeShape;
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::Model* DetailAppearanceTemplate::fetchDpvsTestShape () const
-{
-	//-- Fetch reference for caller.
-	if (m_dpvsTestShape)
-		m_dpvsTestShape->addReference ();
-
-	return m_dpvsTestShape;
-}
-
-//-------------------------------------------------------------------
-
-void DetailAppearanceTemplate::setDpvsTestShape (DPVS::Model *testShape)
-{
-	//-- Check for assignment to self.
-	if (testShape == m_dpvsTestShape)
-		return;
-
-	//-- Bump up ref count on new test shape.
-	if (testShape)
-		testShape->addReference ();
-
-	//-- Reduce ref count on old test shape.
-	if (m_dpvsTestShape)
-		IGNORE_RETURN (m_dpvsTestShape->release ());
-
-	//-- Do the assignment.
-	m_dpvsTestShape = testShape;
 }
 
 // ----------------------------------------------------------------------
@@ -653,19 +612,19 @@ void DetailAppearanceTemplate::load (Iff& iff)
 #endif
 
 
-	// Create the DPVS test shape if possible.
-	createDpvsTestShape (hasValidBoundingBox);
+	// Create the visibility test shape if possible.
+	createTestModel (hasValidBoundingBox);
 }
 
 // ----------------------------------------------------------------------
 
-void DetailAppearanceTemplate::createDpvsTestShape (bool hasValidBoundingBox)
+void DetailAppearanceTemplate::createTestModel (bool hasValidBoundingBox)
 {
-	//-- If the data specified a test shape, use that test shape to generate the DPVS test shape.
+	//-- If the data specified a test shape, use that test shape to generate the visibility test shape.
 	if (m_testShape && !ConfigClientObject::getDisableMeshTestShapes ())
 	{
-		// Generate the DPVS test shape model based on the data-specified test shape.
-		m_dpvsTestShape = RenderWorld::fetchMeshModel (*m_testShape);
+		// Generate the visibility test shape model based on the data-specified test shape.
+		m_testModel.setMesh(*m_testShape);
 
 		// Generate the bounding box extent based on the test shape if we don't have a valid bounding box extent.
 		if (!hasValidBoundingBox)
@@ -689,15 +648,15 @@ void DetailAppearanceTemplate::createDpvsTestShape (bool hasValidBoundingBox)
 	}
 	else if (hasValidBoundingBox)
 	{
-		// Generate DPVS test shape based on bounding box extent.
+		// Generate visibility test shape based on bounding box extent.
 		BoxExtent const *const boxExtent = safe_cast<BoxExtent const*> (getExtent ());
 		NOT_NULL (boxExtent);
 
-		m_dpvsTestShape = RenderWorld::fetchBoxModel (boxExtent->getBox ());
+		m_testModel.setBox(boxExtent->getBox ());
 	}
 
-	//-- If m_dpvsTestShape is NULL, it is expected that the first DetailAppearance that can
-	//   will calculate its extents, then set the extents and the DPVS test shape for this
+	//-- If m_testModel is empty, it is expected that the first DetailAppearance that can
+	//   will calculate its extents, then set the extents and the visibility test shape for this
 	//   DetailAppearanceTemplate.
 }
 
