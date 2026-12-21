@@ -6,6 +6,11 @@ namespace
 {
 	using namespace VisibilityProbe;
 	// 1024 x 512 gives exact binary boundaries at 1 + 2 pixels.
+	static_assert(classifyNeighbor(false,{0,0,1,1},false,1024,512) == NeighborMiss::Unreachable, "Unreachable");
+	static_assert(classifyNeighbor(true,{2,2,3,3},true,1024,512) == NeighborMiss::Near, "Near");
+	static_assert(classifyNeighbor(true,{1,0,2,1},false,1024,512) == NeighborMiss::Edge, "Edge");
+	static_assert(classifyNeighbor(true,{2,2,3,3},false,1024,512) == NeighborMiss::Outside, "Outside");
+	static_assert(classifyNeighbor(true,{-.5f,0,2,1},false,1024,512) == NeighborMiss::Window, "Window");
 	static_assert(retryScreen({1,0,2,1},false,1024,512) == ScreenResult::Margin, "touch");
 	static_assert(retryScreen({-2,0,-1.00390625f,1},false,1024,512) == ScreenResult::Margin, "left");
 	static_assert(retryScreen({0,1.0078125f,1,2},false,1024,512) == ScreenResult::Margin, "top");

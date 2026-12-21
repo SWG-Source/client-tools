@@ -103,8 +103,22 @@ namespace VisibilityProbe
 		unsigned attached = 0, secondary = 0, during = 0, stored = 0, expected = 0;
 	};
 
+	struct NeighborCounts
+	{
+		unsigned reasons[static_cast<unsigned>(NeighborMiss::Count)] = {};
+		unsigned parent = 0;
+	};
+
+	struct Neighbor
+	{
+		NeighborCounts *counts;
+		bool behindNear, parent;
+	};
+
 	struct Frame
 	{
+		std::map<std::string, NeighborCounts> neighborClasses;
+		std::unordered_map<size_t, std::vector<Neighbor>> neighbors;
 		unsigned otherCellMiss = 0, nearMiss = 0, beyondEdge = 0, edgeKept = 0;
 		unsigned parentMiss = 0, engineInside = 0;
 		unsigned staticCandidates = 0, staticTested = 0, staticRechecks = 0, staticSkipped = 0;
@@ -200,7 +214,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v15.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v16.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -468,15 +482,19 @@ namespace VisibilityProbe
 		try
 		{
 			f->cells[it->second].objects.push_back(b);
-			if (it->second == 0)
+			// Copy only the C++ class, never an asset name or instance address.
+			std::string name(appearanceClass);
+			if (name.compare(0, 6, "class ") == 0)
+				name.erase(0, 6);
+			for (char &ch : name)
+				if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')))
+					ch = '_';
+			if (it->second != 0)
 			{
-				// Copy only the C++ class, never an asset name or instance address.
-				std::string name(appearanceClass);
-				if (name.compare(0, 6, "class ") == 0)
-					name.erase(0, 6);
-				for (char &ch : name)
-					if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')))
-						ch = '_';
+				f->neighbors[it->second].push_back({&f->neighborClasses[name], behindNear, visibilityParent});
+				return;
+			}
+			{
 				Counts &counts = f->classes[name];
 				bool const different = engine && differentTransform(m, *engine);
 				if (engine)
@@ -729,6 +747,11 @@ namespace VisibilityProbe
 							if (i != 0)
 							{
 								++f->otherCellMiss;
+								Neighbor const &item = f->neighbors.at(i).at(j);
+								auto const reason = classifyNeighbor(reached[i].back(), f->cells[i].objects[j].rect,
+									item.behindNear, f->projection.viewportWidth, f->projection.viewportHeight);
+								++item.counts->reasons[static_cast<unsigned>(reason)];
+								item.counts->parent += item.parent;
 								continue;
 							}
 							Target const &miss = f->targets.at(j);
@@ -834,7 +857,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,screen_classes,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,neighbor_classes,screen_classes,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -867,6 +890,21 @@ namespace VisibilityProbe
 		fprintf(file, "%u,%u,", f->uncachedSeen, f->uncachedStable);
 		fprintf(file, "%u,%u,%u,%u,%u,%u,", f->cachedStable, f->meshContext, f->meshGuard, f->meshBudget, f->meshTerrain, f->meshBounds);
 		bool first = true;
+		static_assert(static_cast<unsigned>(NeighborMiss::Count) == 5, "Update neighbor CSV");
+		for (auto const &entry : f->neighborClasses)
+		{
+			auto const &n = entry.second;
+			if (std::any_of(n.reasons, n.reasons + 5, [](unsigned v) { return v != 0; }))
+			{
+				fprintf(file, "%s%s=", first ? "" : "|", entry.first.c_str());
+				for (unsigned value : n.reasons)
+					fprintf(file, "%u:", value);
+				fprintf(file, "%u", n.parent);
+				first = false;
+			}
+		}
+		fputc(',', file);
+		first = true;
 		for (auto const &entry : f->classes)
 			if (entry.second.screenMiss)
 			{

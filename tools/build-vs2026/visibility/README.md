@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v15.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v16.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -255,7 +255,14 @@ The screen margin does not widen doorways, change the depth buffer or alter draw
 For valid rows the raw count equals the sum of these four columns.
 
 * other_cell_misses covers rejected objects in other cells. Their portal
-  windows can also restrict visibility.
+  windows can also restrict visibility. In v16, neighbor_classes groups
+  these reports as `Class=unreachable:near:edge:outside:window:parent`.
+  The first five counts sum across classes to other_cell_misses. In order,
+  they mean no route to the cell, wholly behind the near plane, outside
+  but within two pixels of the viewport, farther outside, or on screen
+  but missing every traversed portal window. The last count overlaps
+  those reasons and flags reports with a visibility parent. These counts
+  describe the comparison only and cannot identify individual instances.
 * behind_near means every corner was closer than the near plane. Bounds
   crossing that plane already stay visible in the original test.
 * edge_kept counts bounds touching or overlapping the expanded screen.

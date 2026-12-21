@@ -19,4 +19,19 @@ namespace VisibilityProbe
 		return r.left <= x && r.right >= -x && r.bottom <= y && r.top >= -y
 			? ScreenResult::Margin : ScreenResult::Outside;
 	}
+
+	// Diagnose only rejected neighboring objects from a depth-free query.
+	enum class NeighborMiss { Unreachable, Near, Edge, Outside, Window, Count };
+
+	constexpr NeighborMiss classifyNeighbor(bool reached, Visibility::Rect r, bool behindNear, int w, int h)
+	{
+		if (!reached)
+			return NeighborMiss::Unreachable;
+		if (behindNear)
+			return NeighborMiss::Near;
+		if (r.left < 1 && r.right > -1 && r.bottom < 1 && r.top > -1)
+			return NeighborMiss::Window;
+		return retryScreen(r, false, w, h) == ScreenResult::Margin
+			? NeighborMiss::Edge : NeighborMiss::Outside;
+	}
 }
