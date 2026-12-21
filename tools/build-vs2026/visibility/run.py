@@ -40,7 +40,7 @@ def build():
     with tempfile.TemporaryDirectory(dir=WORK) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare.csv"
+        log = directory / "visibility-compare-v2.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -51,7 +51,8 @@ def build():
         with log.open(newline="") as stream:
             rows = list(csv.DictReader(stream))
         expected = dict(valid=1, interior=0, cells=2, open=1, closed=1, cell_reports=3,
-                        cell_misses=1, visible_reports=6, unmapped=1, uncertain=1,
+                        cell_misses=1, visible_reports=8, unbounded=2, unbounded_outside=1,
+                        write_models=1, terrain_attempts=1, terrain_meshes=1, unmapped=1, uncertain=1,
                         portal_or_frustum_misses=1, meshes=1, triangles=2, depth_tests=2, depth_misses=1)
         if len(rows) != 2 or any(row[k] != str(v) for row in rows for k, v in expected.items()):
             raise RuntimeError(f"Unexpected probe results {rows}")

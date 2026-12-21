@@ -38,6 +38,7 @@ namespace VisibilityProbe
 		bool valid = true;
 		size_t cursor = 0;
 		unsigned open = 0, closed = 0, reported = 0, unknown = 0, uncertainObjects = 0;
+		unsigned alwaysVisible = 0, outside = 0, writes = 0, terrainAttempts = 0, terrainMeshes = 0;
 		unsigned submitted = 0, skipped = 0, triangles = 0;
 		Clock started = tick();
 		Clock snapshotEnd = {};
@@ -106,7 +107,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v2.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -178,7 +179,7 @@ namespace VisibilityProbe
 		catch (...) { f->valid = false; }
 	}
 
-	void reportObject(Frame *f, void const *cell, Matrix const &m, Point center, float radius)
+	void reportObject(Frame *f, void const *cell, Matrix const &m, Point center, float radius, bool unbounded, bool hasWrite)
 	{
 		if (!f->valid)
 			return;
@@ -193,21 +194,40 @@ namespace VisibilityProbe
 			++f->unknown;
 			return;
 		}
+		if (hasWrite)
+			++f->writes;
 		Point corners[8];
 		for (int i = 0; i < 8; ++i)
 			corners[i] = transform(m, {center.x + (i&1 ? radius : -radius),
 				center.y + (i&2 ? radius : -radius), center.z + (i&4 ? radius : -radius)});
 		Bounds const b = radius > 0 ? f->project(corners, 8) : Bounds{};
+		// dPVS explicitly ignores the test model on unbounded instances.
+		if (unbounded)
+		{
+			++f->alwaysVisible;
+			Rect overlap;
+			if (!uncertain(b, f->projection.nearZ) && !intersect({-1,-1,1,1}, b.rect, overlap))
+				++f->outside;
+			return;
+		}
 		if (uncertain(b, f->projection.nearZ))
 			++f->uncertainObjects;
 		try { f->cells[it->second].objects.push_back(b); }
 		catch (...) { f->valid = false; }
 	}
 
-	void occluder(Frame *f, void const *cell, Matrix const &m, void const *vertices,
-		unsigned vertexCount, int const *indices, unsigned indexCount)
+	bool requestTerrain(Frame *f, void const *cell)
 	{
-		// Only explicit write meshes from the camera cell may contribute depth.
+		if (!f->valid || cell != f->keys.front() || f->terrainAttempts >= 128 || f->triangles >= 32768)
+			return false;
+		++f->terrainAttempts;
+		return true;
+	}
+
+	void occluder(Frame *f, void const *cell, Matrix const &m, void const *vertices,
+		unsigned vertexCount, int const *indices, unsigned indexCount, bool terrain)
+	{
+		// Only explicit write meshes and sampled terrain from the camera cell may contribute depth.
 		if (!f->valid || cell != f->keys.front())
 			return;
 		if (!vertexCount || !indexCount || indexCount%3 || vertexCount > 65536 ||
@@ -256,6 +276,8 @@ namespace VisibilityProbe
 				indexCount/3, nullptr, MOC::BACKFACE_NONE);
 			f->triangles += indexCount/3;
 			++f->submitted;
+			if (terrain)
+				++f->terrainMeshes;
 		}
 		catch (...) { f->valid = false; }
 	}
@@ -312,14 +334,15 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
-		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f\n",
+		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u\n",
 			t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond,int(f->valid),int(f->interior),
 			f->cells.size(),f->open,f->closed,f->reportedCells.size(),cellMiss,
 			f->reported,f->unknown,f->uncertainObjects,portalMiss,f->submitted,f->skipped,
-			f->triangles,tested,depthMiss,snapshot,compare);
+			f->triangles,tested,depthMiss,snapshot,compare,
+			f->alwaysVisible,f->outside,f->writes,f->terrainAttempts,f->terrainMeshes);
 		fclose(file);
 	}
 }

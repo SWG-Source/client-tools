@@ -13,8 +13,9 @@ namespace VisibilityProbe
 	void const *nextCell(Frame *);
 	void portal(Frame *, void const *target, Point const *points, unsigned count, bool closed);
 	void reportCell(Frame *, void const *cell);
-	void reportObject(Frame *, void const *cell, Matrix const &toCamera, Point center, float radius);
+	void reportObject(Frame *, void const *cell, Matrix const &toCamera, Point center, float radius, bool unbounded = false, bool hasWrite = false);
+	bool requestTerrain(Frame *, void const *cell);
 	void occluder(Frame *, void const *cell, Matrix const &toCamera,
-		void const *vertices, unsigned vertexCount, int const *indices, unsigned indexCount);
+		void const *vertices, unsigned vertexCount, int const *indices, unsigned indexCount, bool terrain = false);
 	void finish(Frame *);
 }

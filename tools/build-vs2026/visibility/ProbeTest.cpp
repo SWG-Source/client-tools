@@ -20,7 +20,11 @@ int main(int argc, char **)
 	Matrix const m = {{{1,0,0,0},{0,1,0,0},{0,0,1,0},{0,0,0,1}}};
 	Point const wall[] = {{-2,-2,4},{2,-2,4},{2,2,4},{-2,2,4}};
 	int const indices[] = {0,1,2,0,2,3};
-	occluder(f, cells, m, wall, 4, indices, 6);
+	if (requestTerrain(f, cells+1) || !requestTerrain(f, cells))
+		return 4;
+	occluder(f, cells, m, wall, 4, indices, 6, true);
+	reportObject(f, cells, m, {20,0,2}, .2f, true);
+	reportObject(f, cells, m, {0,0,8}, .2f, true, true);
 	reportObject(f, cells, m, {0,0,8}, .2f);
 	reportObject(f, cells, m, {0,0,2}, .2f);
 	reportObject(f, cells, m, {0,0,.9f}, .2f);

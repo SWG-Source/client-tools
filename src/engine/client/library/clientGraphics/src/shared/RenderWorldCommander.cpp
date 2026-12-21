@@ -35,6 +35,7 @@
 namespace VisibilityProbe
 {
 	extern Frame *current;
+	void sampleTerrain(Frame *, void const *, Matrix const &, Appearance const &);
 	static void visible(DPVS::Object const &object, Appearance const &appearance, DPVS::Matrix4x4 const &matrix)
 	{
 		DPVS::Cell const *cell = object.getCell();
@@ -48,14 +49,22 @@ namespace VisibilityProbe
 		if (!model)
 			return;
 		model->getSphere(center, radius);
-		reportObject(current, key, transform, Point{center.v[0],center.v[1],center.v[2]}, radius);
-
 		DPVS::Model const *write = object.getWriteModel();
-		if (!write)
+		bool const unbounded = object.test(DPVS::Object::UNBOUNDED);
+		reportObject(current, key, transform, Point{center.v[0],center.v[1],center.v[2]}, radius, unbounded, write != 0);
+		if (unbounded)
 			return;
+		if (!write)
+		{
+			sampleTerrain(current, key, transform, appearance);
+			return;
+		}
 		auto const *detail = dynamic_cast<DetailAppearanceTemplate const *>(appearance.getAppearanceTemplate());
 		if (!detail || detail->getDpvsWriteShape() != write)
+		{
+			sampleTerrain(current, key, transform, appearance);
 			return;
+		}
 		IndexedTriangleList const *shape = detail->getWriteShape();
 		if (!shape || shape->getVertices().empty() || shape->getIndices().empty())
 			return;

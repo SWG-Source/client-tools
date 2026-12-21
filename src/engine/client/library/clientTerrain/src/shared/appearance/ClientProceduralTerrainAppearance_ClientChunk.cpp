@@ -1101,3 +1101,26 @@ void ClientProceduralTerrainAppearance::ClientChunk::renderReticle (const Vector
 		m_shaderSetList[i]->renderReticle (position_o, radius);
 }
 //===================================================================
+
+#if defined(SWG_VISIBILITY_COMPARE)
+#include "VisibilityProbe.h"
+
+namespace VisibilityProbe
+{
+	// Borrow the current terrain LOD, including its tile exclusions. Leave the
+	// dPVS write model and client terrain configuration untouched.
+	void sampleTerrain(Frame *frame, void const *cell, Matrix const &matrix, Appearance const &appearance)
+	{
+		auto const *chunk = dynamic_cast<ClientProceduralTerrainAppearance::ClientChunk const *>(&appearance);
+		if (!chunk || !requestTerrain(frame, cell))
+			return;
+		IndexedTriangleList mesh;
+		chunk->getPolygonSoup(Rectangle2d(-1.e9f, -1.e9f, 1.e9f, 1.e9f), mesh);
+		auto const &vertices = mesh.getVertices();
+		auto const &indices = mesh.getIndices();
+		if (!vertices.empty() && !indices.empty())
+			occluder(frame, cell, matrix, &vertices.front(), static_cast<unsigned>(vertices.size()),
+				&indices.front(), static_cast<unsigned>(indices.size()), true);
+	}
+}
+#endif

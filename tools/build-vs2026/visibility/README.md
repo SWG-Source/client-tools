@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends numeric counts and UTC timestamps to `visibility-compare.csv` in that
+appends numeric counts and UTC timestamps to `visibility-compare-v2.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -79,8 +79,16 @@ game. Check for both interior and exterior samples.
   depth_misses separately. Each indicates a potential disagreement with an
   actual dPVS report. Investigate before changing rendering behavior.
 * Check unmapped and uncertain counts alongside visible_reports. Near-plane
-  crossings get conservative treatment. Depth tests use only explicit write
-  meshes in the camera cell. Zero depth_tests means no evidence for occlusion.
+  crossings get conservative treatment. The unbounded column counts mapped objects whose
+  test model dPVS ignores. unbounded_outside counts how many of those bounds
+  would fail the screen check. Neither contributes to depth or portal misses.
+* write_models counts mapped instances with dPVS write models. The probe uses
+  explicit detail meshes and up to 128 visible terrain chunks per sample,
+  all in the camera cell. terrain_attempts and terrain_meshes distinguish
+  requests from accepted terrain. Terrain uses the current level of detail and
+  respects excluded tiles. The game can have terrain occlusion disabled, so
+  a depth disagreement can represent additional terrain culling. Inspect it
+  before drawing conclusions. Zero depth_tests means no occlusion evidence.
 * The probe only sees objects dPVS reports. It cannot measure extra draws or
   establish parity. The two timing fields exclude callback work, including
   occluder rasterization. Use independent frame timing for performance tests.
