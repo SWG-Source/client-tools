@@ -370,3 +370,20 @@ That sample had seven particle transform reports. The log contains no
 owner identity and cannot tie the discrepancy to a specific effect.
 The screen comparison cannot suppress a particle draw. Keep the waypoint
 issue open pending a repeatable observation.
+
+### Quick camera turn briefly leaves a newly visible object missing
+
+**Open.** In the combined v29 trial (a0767704d), a player turned the
+camera away just as an object appeared, then immediately turned back.
+The object was briefly absent before appearing again. The delay was
+visible, but the capture cannot establish whether the asset reloaded.
+
+Across 540 valid samples, the client recorded 3,264 initial links, no
+missing parents at creation or draw time, and no portal disagreements.
+One static submission was skipped at 2026-12-21T05:04:18.329Z. Neither
+the affected object nor the time of the observation is known, so the
+skip cannot be correlated with the symptom.
+
+If it recurs, compare the same turn during initial loading and after the
+view settles. Repeat with the combined marker removed and on the preserved
+baseline. Check detail selection and fade timing alongside asset loading.
