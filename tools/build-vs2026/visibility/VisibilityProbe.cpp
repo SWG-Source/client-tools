@@ -58,12 +58,21 @@ namespace VisibilityProbe
 		unsigned adjustedDifferent = 0, scaleResolved = 0, cornersBlocked = 0, allBlocked = 0;
 	};
 
+	struct SkeletalStats
+	{
+		unsigned mismatch = 0, position = 0, rotation = 0, scale = 0, invalid = 0;
+		unsigned otherCell = 0, localMatch = 0, localMismatch = 0;
+		unsigned tested = 0, hidden = 0, retested = 0, cleared = 0, newlyHidden = 0;
+	};
+
 	struct Target
 	{
 		Counts *counts;
 		bool skeletal;
 		bool different;
 		void const *instance;
+		bool retest;
+		Bounds alternate;
 	};
 
 	struct Mesh
@@ -83,6 +92,7 @@ namespace VisibilityProbe
 
 	struct Frame
 	{
+		SkeletalStats poses;
 		std::map<std::string, Counts> classes;
 		std::vector<Target> targets;
 		std::vector<Mesh> meshes;
@@ -161,7 +171,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v6.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v7.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -234,7 +244,7 @@ namespace VisibilityProbe
 	}
 
 	void reportObject(Frame *f, void const *cell, Matrix const &m, Point center, float radius, bool unbounded, bool hasWrite,
-		char const *appearanceClass, void const *instance, bool skeletal, Matrix const *engine, Matrix const *notified)
+		char const *appearanceClass, void const *instance, bool skeletal, Matrix const *engine, Matrix const *notified, CellPose const *pose)
 	{
 		if (!f->valid)
 			return;
@@ -252,11 +262,14 @@ namespace VisibilityProbe
 		}
 		if (hasWrite)
 			++f->writes;
-		Point corners[8];
-		for (int i = 0; i < 8; ++i)
-			corners[i] = transform(m, {center.x + (i&1 ? radius : -radius),
-				center.y + (i&2 ? radius : -radius), center.z + (i&4 ? radius : -radius)});
-		Bounds const b = radius > 0 ? f->project(corners, 8) : Bounds{};
+		auto projectBox = [&](Matrix const &matrix) {
+			Point corners[8];
+			for (int i = 0; i < 8; ++i)
+				corners[i] = transform(matrix, {center.x + (i&1 ? radius : -radius),
+					center.y + (i&2 ? radius : -radius), center.z + (i&4 ? radius : -radius)});
+			return radius > 0 ? f->project(corners, 8) : Bounds{};
+		};
+		Bounds const b = projectBox(m);
 		// dPVS explicitly ignores the test model on unbounded instances.
 		if (unbounded)
 		{
@@ -290,7 +303,25 @@ namespace VisibilityProbe
 					++counts.adjustedDifferent;
 				else if (different)
 					++counts.scaleResolved;
-				f->targets.push_back({&counts, skeletal, different, instance});
+				bool const retest = skeletal && notified && differentTransform(m, *notified);
+				if (retest)
+				{
+					auto &s = f->poses;
+					++s.mismatch;
+					PoseDelta const delta = poseDelta(m, *notified);
+					s.position += delta.position;
+					s.rotation += delta.rotation;
+					s.scale += delta.scale;
+					s.invalid += delta.invalid;
+					if (pose && !pose->sameCell)
+						++s.otherCell;
+					else if (pose && differentTransform(pose->stored, pose->expected))
+						++s.localMismatch;
+					else if (pose)
+						++s.localMatch;
+				}
+				f->targets.push_back({&counts, skeletal, different, instance, retest,
+					retest ? projectBox(*notified) : Bounds{}});
 			}
 		}
 		catch (...) { f->valid = false; }
@@ -440,7 +471,24 @@ namespace VisibilityProbe
 						Target const target = f->targets.at(j);
 						Counts &counts = *target.counts;
 						++counts.tested;
-						if (f->depthBuffer->TestRect(r.left,r.bottom,r.right,r.top,b.nearestW) != MOC::OCCLUDED)
+						bool const hidden = f->depthBuffer->TestRect(r.left,r.bottom,r.right,r.top,b.nearestW) == MOC::OCCLUDED;
+						if (target.retest)
+						{
+							auto &s = f->poses;
+							++s.tested;
+							s.hidden += hidden;
+							Bounds const &alt = target.alternate;
+							Rect clipped;
+							if (!uncertain(alt, f->projection.nearZ) && intersect({-1,-1,1,1}, alt.rect, clipped))
+							{
+								++s.retested;
+								bool const second = f->depthBuffer->TestRect(clipped.left, clipped.bottom,
+									clipped.right, clipped.top, alt.nearestW) == MOC::OCCLUDED;
+								s.cleared += hidden && !second;
+								s.newlyHidden += !hidden && second;
+							}
+						}
+						if (!hidden)
 							continue;
 						++depthMiss;
 						++counts.missed;
@@ -499,7 +547,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -509,6 +557,10 @@ namespace VisibilityProbe
 			f->triangles,tested,depthMiss,snapshot,compare,
 			f->alwaysVisible,f->outside,f->writes,f->terrainAttempts,f->terrainMeshes);
 		fprintf(file, "%u,%u,%u,", marginKept, skeletalKept, depthMiss - marginKept - skeletalKept);
+		auto const &s = f->poses;
+		fprintf(file, "%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,", s.mismatch,
+			s.position,s.rotation,s.scale,s.invalid,s.otherCell,s.localMatch,s.localMismatch,
+			s.tested,s.hidden,s.retested,s.cleared,s.newlyHidden);
 		bool first = true;
 		for (auto const &entry : f->classes)
 		{

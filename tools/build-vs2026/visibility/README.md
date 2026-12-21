@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v6.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v7.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -99,7 +99,7 @@ Keep architecture changes separate.
 
 ## Depth disagreements by appearance class
 
-The v6 CSV extends the v5 by_class field. Each pipe-separated entry has the form
+The v7 CSV retains the v6 by_class field. Each pipe-separated entry has the form
 `Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining:transforms:different:different_miss:rays:blocked:adjusted_different:scale_resolved:corners_blocked:all_blocked`. Class names come from C++
 RTTI. No player names, asset paths or pointer values are logged. These are
 report counts, so one object can appear in multiple samples.
@@ -165,3 +165,22 @@ depth. corners_blocked ranges from zero to four times rays. all_blocked counts
 rectangles with all five sightlines blocked. Subtract it from blocked to
 find center hits with a clear corner. Five samples cannot prove continuous
 coverage. Different triangles can block different rays.
+
+## Skeletal pose diagnostics
+
+The v7 pose fields cover bounded skeletal reports in the camera cell where
+the dPVS camera transform differs from the engine pose at notification scale.
+Position, normalized axis direction (rotation), and axis length (scale) are
+overlapping counts. Invalid includes nonfinite or degenerate axes. Small
+direction and length errors can combine to exceed the raw matrix threshold.
+
+For each mismatch the probe checks cell identity before comparing the stored
+dPVS object-to-cell matrix with the current engine transform at notification
+scale. A local match directs investigation toward the camera or cell transform.
+A local mismatch alone cannot establish update timing.
+
+pose_tested and pose_hidden record baseline raw depth decisions for these
+reports. pose_retested counts alternate bounds eligible for the same depth
+buffer. pose_cleared and pose_newly_hidden count changes in either direction.
+Near-plane crossings and off-screen alternate bounds are excluded from the
+retest. The skeletal safeguard and all rendering decisions remain unchanged.

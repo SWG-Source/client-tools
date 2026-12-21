@@ -82,8 +82,22 @@ namespace VisibilityProbe
 		// Movement and cell notifications deliberately use unit scale for skeletal owners.
 		Vector const &notifiedScale = RenderWorld_OcclusionNotificationNamespace::GetObjectScale(owner);
 		Matrix const notified = notifiedScale == owner.getScale() ? engine : cameraPose(notifiedScale);
+		bool const skeletal = appearance.asSkeletalAppearance2() != 0;
+		CellPose pose = {};
+		if (skeletal && !unbounded)
+		{
+			pose.sameCell = owner.getParentCell() == key;
+			if (pose.sameCell)
+			{
+				DPVS::Matrix4x4 stored, expected;
+				object.getObjectToCellMatrix(stored);
+				RenderWorld::convertToDpvsTransform(owner.getTransform_o2c(), notifiedScale, expected, owner);
+				memcpy(pose.stored.m, stored.m, sizeof(pose.stored.m));
+				memcpy(pose.expected.m, expected.m, sizeof(pose.expected.m));
+			}
+		}
 		reportObject(current, key, transform, Point{center.v[0],center.v[1],center.v[2]}, radius, unbounded, write != 0,
-			typeid(appearance).name(), &object, appearance.asSkeletalAppearance2() != 0, &engine, &notified);
+			typeid(appearance).name(), &object, skeletal, &engine, &notified, skeletal ? &pose : nullptr);
 		if (unbounded)
 			return;
 		if (!write)

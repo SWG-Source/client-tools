@@ -34,6 +34,14 @@ int main(int argc, char **)
 	Matrix owner = m;
 	owner.m[0][0] = 1.2f;
 	reportObject(f, cells, m, {0,0,8}, .2f, false, false, "Actor", nullptr, true, &owner, &m);
+	// One alternate pose moves a model in front of the wall, the other behind.
+	Matrix closer = m, farther = m;
+	closer.m[2][3] = -6;
+	farther.m[2][3] = 6;
+	CellPose const localError = {m, closer, true};
+	CellPose const localMatch = {m, m, true};
+	reportObject(f, cells, m, {0,0,8}, .2f, false, false, "Moving", nullptr, true, &closer, &closer, &localError);
+	reportObject(f, cells, m, {0,0,2}, .2f, false, false, "Moving", nullptr, true, &farther, &farther, &localMatch);
 	reportObject(f, cells, m, {0,0,2}, .2f);
 	reportObject(f, cells, m, {0,0,.9f}, .2f);
 	reportObject(f, cells+1, m, {-4,0,8}, .2f);

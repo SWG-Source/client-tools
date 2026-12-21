@@ -5,6 +5,42 @@
 
 namespace VisibilityProbe
 {
+	struct PoseDelta
+	{
+		bool position, rotation, scale, invalid;
+	};
+
+	inline PoseDelta poseDelta(Matrix const &a, Matrix const &b)
+	{
+		PoseDelta d = {};
+		for (int i = 0; i < 3; ++i)
+		{
+			float const translation = a.m[i][3] - b.m[i][3];
+			if (!std::isfinite(translation))
+				d.invalid = true;
+			else if (std::fabs(translation) > .02f)
+				d.position = true;
+			double aa = 0, bb = 0;
+			for (int j = 0; j < 3; ++j)
+			{
+				aa += double(a.m[j][i])*a.m[j][i];
+				bb += double(b.m[j][i])*b.m[j][i];
+			}
+			if (!std::isfinite(aa) || !std::isfinite(bb) || aa < 1.e-12 || bb < 1.e-12)
+			{
+				d.invalid = true;
+				continue;
+			}
+			double const la = std::sqrt(aa), lb = std::sqrt(bb);
+			if (std::fabs(la-lb) > .001)
+				d.scale = true;
+			for (int j = 0; j < 3; ++j)
+				if (std::fabs(a.m[j][i]/la - b.m[j][i]/lb) > .001)
+					d.rotation = true;
+		}
+		return d;
+	}
+
 	inline bool differentTransform(Matrix const &a, Matrix const &b)
 	{
 		for (int row = 0; row < 3; ++row)
