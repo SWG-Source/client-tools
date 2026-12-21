@@ -387,3 +387,10 @@ skip cannot be correlated with the symptom.
 If it recurs, compare the same turn during initial loading and after the
 view settles. Repeat with the combined marker removed and on the preserved
 baseline. Check detail selection and fade timing alongside asset loading.
+
+### Ruined tower near Mos Eisley
+
+**Low priority, deferred.** During v30 testing, the ruined tower at the
+Tusken village appeared, faded out, then appeared again. The player recalls
+this may predate modernization. The capture cannot identify individual
+assets or establish the cause. No dedicated retest planned.
