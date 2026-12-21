@@ -361,3 +361,12 @@ baseline. Record distance, time, any doorway crossing, and whether the
 radar icon and light column disappear together. If reproducible, trace
 world object creation, parent-cell changes and appearance updates in
 `ClientWaypointObject.cpp`.
+
+**v24 follow-up (b910065b6).** The waypoint report came from v22, which
+logged no particle screen disagreements. In a separate v24 run, one
+outdoor sample at 2026-12-21T04:08:24.448Z had a particle effect reported
+visible by dPVS whose projected bounds fell beyond the comparison margin.
+That sample had seven particle transform reports. The log contains no
+owner identity and cannot tie the discrepancy to a specific effect.
+The screen comparison cannot suppress a particle draw. Keep the waypoint
+issue open pending a repeatable observation.
