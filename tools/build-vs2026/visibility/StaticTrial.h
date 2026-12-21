@@ -58,6 +58,18 @@ namespace VisibilityProbe
 	static_assert(!acceptsMesh(MeshKind::Moving, false), "dynamic");
 	static_assert(!acceptsMesh(MeshKind::Portal, false), "portal");
 
+	// Diagnostic bands use the nearest face of the projected bounds.
+	enum class DistanceBand { Under32, Under64, Distant };
+	constexpr DistanceBand distanceBand(float nearest)
+	{
+		return nearest < 32.f ? DistanceBand::Under32 :
+			nearest < 64.f ? DistanceBand::Under64 : DistanceBand::Distant;
+	}
+	static_assert(distanceBand(31.99f) == DistanceBand::Under32, "near");
+	static_assert(distanceBand(32.f) == DistanceBand::Under64, "middle starts at 32");
+	static_assert(distanceBand(63.99f) == DistanceBand::Under64, "middle ends below 64");
+	static_assert(distanceBand(64.f) == DistanceBand::Distant, "live threshold");
+
 	constexpr bool canTestStatic(unsigned skipped, unsigned retries, unsigned terrain, unsigned submitted)
 	{
 		return skipped == 0 && retries < 2 && terrain > 0 && terrain == submitted;

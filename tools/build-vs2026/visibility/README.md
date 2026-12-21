@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v22.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v23.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -415,3 +415,21 @@ eligible submissions retained during that cooldown. Timestamps record
 the end of a comparison, so their spacing can vary. Compare counters per
 elapsed second across builds. Removing the static marker and restarting
 disables live omissions and restores the 1000 ms diagnostic interval.
+
+## Static scenery diagnostics (v23)
+
+For valid samples, mesh_bounds is the sum of four mutually exclusive counts
+in evaluation order. bounds_uncertain covers unreliable projections.
+bounds_margin covers expanded rectangles crossing the viewport or biased
+depth crossing the near plane. bounds_under32 and bounds_32_to_64 cover
+the remaining nearby meshes by nearest depth in [0,32) and [32,64).
+hidden_under32 and hidden_32_to_64 count expanded rectangle occlusions
+in those bands. These meshes always draw and receive no live ray checks.
+
+For distant static tests that stayed visible, static_raw_hidden counts
+those hidden without the screen and depth margins at submission time.
+static_late_terrain counts those hidden with margins at the end of a
+terrain-only sample. static_late_mixed counts the same change when other
+occluders were also present. These two counts can overlap the raw count.
+Later results never feed a live decision. All counts describe reports,
+which can include the same object across multiple samples.
