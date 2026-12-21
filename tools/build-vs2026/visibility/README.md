@@ -79,7 +79,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v60.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v61.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -545,7 +545,7 @@ sample. snapshot_ms includes collection. These results never filter draws.
 Run the following from the repository root on a completed capture.
 
 ```cmd
-python tools/build-vs2026/visibility/check_world.py visibility-compare-v60.csv
+python tools/build-vs2026/visibility/check_world.py visibility-compare-v61.csv
 ```
 
 For each valid world sample, world_inside minus world_matched equals the
@@ -667,7 +667,7 @@ the eligible subset predicted outside before traversal. Neither counter
 authorizes a skip. Compare them with room_local_outside_reported to see
 whether any predicted rejection even reached the callback.
 
-## Before-query indoor trial (v60)
+## Before-query indoor trial (v61)
 
 In a separate comparison client, add visibility-room-prequery.enabled
 beside visibility-compare.enabled and visibility-room.enabled. Remove the
@@ -680,7 +680,7 @@ more than eight pixels. Only a stable, enabled child with a verified parent,
 matching cell and transform, unit scale and no write model can qualify.
 The root stays active. No lazy loads or new detail levels are requested.
 
-Eligible samples start with a control. Live samples temporarily disable
+By default, eligible samples start with a control. Live samples temporarily disable
 one child during traversal, at most once per second. Add the optional
 visibility-room-batch.enabled marker to raise room_pre_limit to three.
 Each query uses one decision for all selected children. The sample holds
@@ -696,3 +696,13 @@ exclusion requires a restoration. Investigate any room_pre_control_seen
 or room_pre_excluded_seen. Only controls provide unmodified visibility
 evidence. An excluded object's missing callback cannot validate the
 prediction. Controls and exclusions may sample different objects.
+
+With the batch marker active, visibility-room-visit.enabled opts into
+two consecutive live samples after each control, at the sampling cadence
+instead of the one-second exclusion cooldown. A camera cell change, even
+between samples, or a sample without a selection resets the sequence.
+room_pre_visit is a process-local visit number. No cell addresses are logged.
+room_pre_step is zero without a selection, one for a control and two or
+three for live samples. The checker counts complete pairs in room_pre_live_pairs
+and pairs with multiple exclusions in both samples in room_pre_multi_pairs.
+These are sampled queries, not consecutive rendered frames.

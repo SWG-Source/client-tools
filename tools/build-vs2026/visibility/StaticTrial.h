@@ -34,6 +34,31 @@ namespace VisibilityProbe
 	static_assert(skipReady(true, 1000), "one second");
 	static_assert(!skipReady(true, 400u - 4294966796u), "tick wrap");
 
+	// A visit starts on a camera cell change, including between samples.
+	struct RoomVisit
+	{
+		unsigned id = 0, next = 1;
+
+		constexpr void enter()
+		{
+			++id;
+			next = 1;
+		}
+
+		constexpr unsigned beginSample()
+		{
+			unsigned const step = next;
+			next = 1; // No selection breaks the sequence.
+			return step;
+		}
+
+		constexpr bool select(unsigned step, bool failed)
+		{
+			next = failed || step == 3 ? 1 : step + 1;
+			return !failed && step > 1;
+		}
+	};
+
 	// Only eligible samples advance the schedule. The first is always a control.
 	struct RoomSchedule
 	{

@@ -138,6 +138,21 @@ namespace
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, true, true), "one per sample");
 	static_assert(!roomTrialAllows(true, PropDecision::Outside, true, true, false, false), "cooldown");
 
+	constexpr bool testRoomVisit()
+	{
+		RoomVisit visit;
+		visit.enter();
+		if (visit.select(visit.beginSample(), false) || !visit.select(visit.beginSample(), false) ||
+			!visit.select(visit.beginSample(), false) || visit.select(visit.beginSample(), false))
+			return false;
+		visit.enter();
+		if (visit.id != 2 || visit.select(visit.beginSample(), false))
+			return false;
+		visit.beginSample();
+		return !visit.select(visit.beginSample(), false) && !visit.select(visit.beginSample(), true);
+	}
+	static_assert(testRoomVisit(), "control after room change, empty sample or failure");
+
 	constexpr bool testRoomBatch()
 	{
 		RoomSchedule schedule;

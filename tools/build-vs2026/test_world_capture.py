@@ -177,6 +177,21 @@ class WorldCaptureTest(unittest.TestCase):
         self.assertEqual(counts["room_pre_excluded_seen"], 1)
         self.assertEqual(counts["room_pre_restored"], 1)
 
+    def test_prequery_visit_sequence(self):
+        control = dict(self.prequery_row(), room_pre_limit="3", room_pre_halted="0",
+                       room_pre_visit="1", room_pre_step="1", room_pre_seen="0")
+        first = dict(control, room_pre_control="0", room_pre_excluded="1",
+                     room_pre_restored="1", room_pre_step="2")
+        second = dict(first, room_pre_step="3")
+        counts = summarize([control, first, second, dict(control, room_pre_visit="2")])
+        self.assertEqual(counts["room_pre_indoor_visits"], 2)
+        self.assertEqual(counts["room_pre_live_pairs"], 1)
+        self.assertEqual(counts["room_pre_multi_pairs"], 0)
+        for rows in ([control, second], [first], [control, dict(first, room_pre_visit="2")],
+                     [control, first, first], [dict(control, room_pre_step="0")]):
+            with self.assertRaisesRegex(ValueError, "room sequence"):
+                summarize(rows)
+
     def test_prequery_batches(self):
         from collections import Counter
         from visibility.check_world import summarize_prequery

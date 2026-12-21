@@ -156,11 +156,30 @@ def summarize_prequery(row, counts, line):
 
 def summarize(rows):
     counts = Counter()
+    previous_visit = previous_step = 0
+    previous_multi = False
     for line, row in enumerate(rows, 2):
         if None in row or None in row.values():
             raise ValueError(f"row {line} has inconsistent column count")
         # Restoration matters even when another diagnostic invalidated the sample.
         summarize_prequery(row, counts, line)
+        visit = int(row.get("room_pre_visit", 0))
+        step = int(row.get("room_pre_step", 0))
+        if (("room_pre_visit" in row) != ("room_pre_step" in row)
+                or visit < 0 or step not in (0, 1, 2, 3) or (not visit and step)):
+            raise ValueError(f"invalid room visit at row {line}")
+        if visit:
+            control = int(row.get("room_pre_control", 0))
+            live = int(row.get("room_pre_excluded", 0))
+            if (row.get("room_pre_limit") != "3" or (step == 1) != bool(control)
+                    or (step > 1) != bool(live)
+                    or (live and (previous_visit != visit or previous_step != step - 1))):
+                raise ValueError(f"invalid room sequence at row {line}")
+            counts["room_pre_indoor_visits"] += int(visit != previous_visit and row["interior"] == "1")
+            counts["room_pre_live_pairs"] += int(step == 3)
+            counts["room_pre_multi_pairs"] += int(step == 3 and previous_multi and live > 1)
+            previous_multi = live > 1
+        previous_visit, previous_step = visit, step
         if row["valid"] != "1" or row["world_valid"] != "1":
             counts["excluded_samples"] += 1
             continue
