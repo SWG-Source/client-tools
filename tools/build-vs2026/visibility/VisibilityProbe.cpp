@@ -183,7 +183,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v9.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v10.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -194,6 +194,37 @@ namespace VisibilityProbe
 	{
 		static bool const active = enabled();
 		return active;
+	}
+
+	static LONG auxiliaryCount = 0, auxiliaryUnworn = 0, auxiliaryWorld = 0;
+
+	static bool hasAuxiliaryMarker()
+	{
+		if (!samplingEnabled())
+			return false;
+		wchar_t path[MAX_PATH];
+		if (wcscpy_s(path, logPath))
+			return false;
+		wchar_t *file = wcsrchr(path, L'\\');
+		if (!file || wcscpy_s(file+1, MAX_PATH - size_t(file+1-path), L"visibility-wearables.enabled"))
+			return false;
+		DWORD const attr = GetFileAttributesW(path);
+		return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
+	}
+
+	bool useAuxiliaryWearables()
+	{
+		static bool const active = hasAuxiliaryMarker();
+		return active;
+	}
+
+	void recordAuxiliaryWearable(bool worn, bool inWorld)
+	{
+		InterlockedIncrement(&auxiliaryCount);
+		if (!worn)
+			InterlockedIncrement(&auxiliaryUnworn);
+		if (inWorld)
+			InterlockedIncrement(&auxiliaryWorld);
 	}
 
 	// Fixed-size diagnostic cache. Numeric identity tokens are never dereferenced
@@ -651,7 +682,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -670,6 +701,9 @@ namespace VisibilityProbe
 			w.otherOwner,w.attached,w.secondary,w.during,w.stored,w.expected);
 		fprintf(file, "%u,%u,%u,%u,%u,%u,%u,", f->worn,f->wornWithoutUpdates,f->wornMismatch,
 			f->wornMismatchWithoutUpdates,f->otherMismatchWithoutUpdates,f->wornTested,f->wornHidden);
+		fprintf(file, "%d,%ld,%ld,%ld,", int(useAuxiliaryWearables()),
+			InterlockedCompareExchange(&auxiliaryCount,0,0), InterlockedCompareExchange(&auxiliaryUnworn,0,0),
+			InterlockedCompareExchange(&auxiliaryWorld,0,0));
 		bool first = true;
 		for (auto const &entry : f->classes)
 		{

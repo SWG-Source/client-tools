@@ -7,7 +7,11 @@ int main(int argc, char **)
 	Projection const projection = {-1,-1,1,1,1};
 	Frame *f = begin(cells, false, projection);
 	if (argc == 1)
-		return f ? 1 : 0;
+		return f || useAuxiliaryWearables() ? 1 : 0;
+	if (useAuxiliaryWearables() != (argc == 3))
+		return 5;
+	if (useAuxiliaryWearables())
+		recordAuxiliaryWearable(true, false);
 	if (!f || nextCell(f) != cells || begin(cells, false, projection))
 		return 2;
 	Point const door[] = {{-1.8f,-1,2},{-.2f,-1,2},{-.2f,1,2},{-1.8f,1,2}};

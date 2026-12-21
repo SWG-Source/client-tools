@@ -44,7 +44,7 @@ def check_probe(flags, library):
     with tempfile.TemporaryDirectory(dir=WORK, ignore_cleanup_errors=True) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare-v9.csv"
+        log = directory / "visibility-compare-v10.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -52,6 +52,8 @@ def check_probe(flags, library):
         (directory / "visibility-compare.enabled").touch()
         for _ in range(2):
             subprocess.run([exe, "--enabled"], cwd=WORK, check=True)
+        (directory / "visibility-wearables.enabled").touch()
+        subprocess.run([exe, "--enabled", "--wearables"], cwd=WORK, check=True)
         with log.open(newline="") as stream:
             rows = list(csv.DictReader(stream))
         expected = dict(valid=1, interior=0, cells=2, open=1, closed=1, cell_reports=3,
@@ -67,12 +69,15 @@ def check_probe(flags, library):
                         write_matches_stored=1, write_matches_expected=0,
                         worn=1, worn_no_updates=1, worn_mismatch=1, worn_mismatch_no_updates=1,
                         other_mismatch_no_updates=0, worn_tested=1, worn_hidden=1,
+                        aux_enabled=0, aux_created=0, aux_unworn=0, aux_in_world=0,
                         by_class=("Actor=1:1:0:0:0:0:1:0:1:1:0:0:0:0:1:0:0|"
                                   "Edge=1:1:0:0:0:1:0:0:0:0:0:0:0:0:0:0:0|"
                                   "Moving=2:1:0:0:0:0:1:0:2:2:0:0:0:2:0:0:0|"
                                   "TestChunk=1:1:1:1:0:0:0:1:1:0:0:1:0:0:0:0:0|"
                                   "Unknown=2:1:0:0:0:0:0:1:0:0:0:1:1:0:0:4:1"))
-        if len(rows) != 2 or any(row[k] != str(v) for row in rows for k, v in expected.items()):
+        variants = [expected, expected, dict(expected, aux_enabled=1, aux_created=1)]
+        if len(rows) != len(variants) or any(row[k] != str(value) for row, variant in zip(rows, variants)
+                                             for k, value in variant.items()):
             raise RuntimeError(f"Unexpected probe results {rows}")
         print("Passed probe opt-in, append, portal and depth checks")
 

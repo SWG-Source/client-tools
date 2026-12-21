@@ -4,6 +4,8 @@
 // All inputs are borrowed only for the call. No visibility result returns to the game.
 namespace VisibilityProbe
 {
+	bool useAuxiliaryWearables();
+	void recordAuxiliaryWearable(bool worn, bool inWorld);
 	struct Frame;
 	struct Point { float x, y, z; };
 	struct Matrix { float m[4][4]; };

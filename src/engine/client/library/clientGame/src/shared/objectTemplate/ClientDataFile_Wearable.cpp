@@ -7,6 +7,9 @@
 // ======================================================================
 
 #include "clientGame/FirstClientGame.h"
+#if defined(SWG_VISIBILITY_COMPARE)
+#include "VisibilityProbe.h"
+#endif
 #include "clientGame/ClientDataFile_Wearable.h"
 
 #include "clientGame/ClientObject.h"
@@ -161,9 +164,17 @@ bool ClientDataFile::Wearable::apply(Object *wearerObject) const
 		//-- Create the wearable object.
 		Object *const wearableObject = new MemoryBlockManagedObject;
 		
-		//-- Add wearable object as child of wearer.  This child object will never have its appearance rendered.
-		//   We add it as a child so it gets deleted when the parent is deleted.
-		wearerObject->addChildObject_p(wearableObject);
+		// Client-baked meshes belong to the wearer's composite appearance.
+		// Use the same lifetime/alter path as SaddleManager when opted in.
+#if defined(SWG_VISIBILITY_COMPARE)
+		ClientObject *const clientOwner = wearerObject->asClientObject();
+		bool const auxiliary = clientOwner && wearableObject->getShouldBakeIntoMesh()
+			&& VisibilityProbe::useAuxiliaryWearables();
+		if (auxiliary)
+			clientOwner->addAuxilliaryObject(wearableObject);
+		else
+#endif
+			wearerObject->addChildObject_p(wearableObject);
 		
 		//-- Create the wearable customization data.
 		CustomizationDataProperty *const wearableCdProperty = new CustomizationDataProperty(*wearableObject); //lint -esym(429, wearableCdProperty) // Custodial pointer is not freed // It's owned by wearableObject.
@@ -238,6 +249,11 @@ bool ClientDataFile::Wearable::apply(Object *wearerObject) const
 		
 		//-- Cause the wearer appearance to wear the wearable object.
 		wearerAppearance->wear(wearableObject);
+#if defined(SWG_VISIBILITY_COMPARE)
+		if (auxiliary)
+			VisibilityProbe::recordAuxiliaryWearable(wearerAppearance->isWearing(wearableObject),
+				wearableObject->isInWorld());
+#endif
 		
 		//-- Release local references.
 		wearableCustomizationData->release();

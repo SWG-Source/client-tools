@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v9.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v10.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -99,7 +99,7 @@ Keep architecture changes separate.
 
 ## Depth disagreements by appearance class
 
-The v9 CSV retains the v6 by_class field. Each pipe-separated entry has the form
+The v10 CSV retains the v6 by_class field. Each pipe-separated entry has the form
 `Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining:transforms:different:different_miss:rays:blocked:adjusted_different:scale_resolved:corners_blocked:all_blocked`. Class names come from C++
 RTTI. No player names, asset paths or pointer values are logged. These are
 report counts, so one object can appear in multiple samples.
@@ -168,7 +168,7 @@ coverage. Different triangles can block different rays.
 
 ## Skeletal pose diagnostics
 
-The v9 pose fields cover bounded skeletal reports in the camera cell where
+The v10 pose fields cover bounded skeletal reports in the camera cell where
 the dPVS camera transform differs from the engine pose at notification scale.
 Position, normalized axis direction (rotation), and axis length (scale) are
 overlapping counts. Invalid includes nonfinite or degenerate axes. Small
@@ -221,4 +221,25 @@ worn_mismatch_no_updates and other_mismatch_no_updates split the subset
 lacking that notification by membership. worn_tested and worn_hidden count
 raw depth tests before margins and safeguards. A worn report is an appearance
 callback and does not establish that the client drew duplicate geometry.
-The experiment leaves registration, movement, appearance and drawing unchanged.
+With only the comparison marker present, registration and drawing are unchanged.
+
+## Experimental ownership of client-baked clothing
+
+In the Win32 comparison build, create a second empty file named
+`visibility-wearables.enabled` next to the executable before launch.
+Both markers are required. Delete the second marker and restart for
+the original behavior. The ordinary build omits the change.
+
+Only ClientDataFile::Wearable::apply with a mesh appearance template, a
+ClientObject wearer and a baked item takes this path. Like SaddleManager,
+it uses ClientObject::addAuxilliaryObject for lifetime and alteration.
+SkeletalAppearance2::wear still registers the mesh with the wearer.
+Inventory objects, separate hardpoint attachments and non-client owners
+keep their original paths. dPVS still drives the scene.
+
+Check aux_enabled and read the final cumulative aux_created, aux_unworn
+and aux_in_world values once per process. These last two counters flag
+failures at setup time. Zero creations means the route is untested. Check
+clothing on moving NPCs, near and far detail levels, despawn and return,
+and exit. Compare against a run without the second marker on the same route.
+Zero mismatches alone cannot verify appearance or lifecycle correctness.
