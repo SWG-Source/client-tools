@@ -28,6 +28,7 @@
 
 #if defined(SWG_VISIBILITY_COMPARE)
 #include "VisibilityProbe.h"
+#include "../../../clientSkeletalAnimation/src/shared/appearance/SkeletalAppearance2.h"
 #include "sharedObject/Object.h"
 #include <typeinfo>
 #include "sharedMath/IndexedTriangleList.h"
@@ -42,6 +43,7 @@ namespace RenderWorld_OcclusionNotificationNamespace
 namespace VisibilityProbe
 {
 	extern Frame *current;
+	bool hasOcclusionUpdates(Object const &owner);
 	void sampleTerrain(Frame *, void const *, Matrix const &, Appearance const &);
 	static void visible(DPVS::Object const &object, Appearance const &appearance, DPVS::Matrix4x4 const &matrix, Transform const &camera)
 	{
@@ -87,7 +89,13 @@ namespace VisibilityProbe
 		if (skeletal && !unbounded)
 		{
 			pose.sameCell = owner.getParentCell() == key;
-			pose.attached = owner.getAttachedTo() != 0;
+			Object const *parent = owner.getAttachedTo();
+			pose.attached = parent != 0;
+			pose.receivesUpdates = hasOcclusionUpdates(owner);
+			Appearance const *parentAppearance = parent ? parent->getAppearance() : 0;
+			auto const *wearer = parentAppearance ? parentAppearance->asSkeletalAppearance2() : 0;
+			// isWearing only reads the watcher list. getWearableCount prunes it.
+			pose.worn = wearer && const_cast<SkeletalAppearance2 *>(wearer)->isWearing(&owner);
 			pose.primary = owner.getAppearance() == &appearance;
 			if (pose.sameCell)
 			{

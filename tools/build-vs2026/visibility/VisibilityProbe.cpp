@@ -71,6 +71,7 @@ namespace VisibilityProbe
 		bool skeletal;
 		bool different;
 		void const *instance;
+		bool worn;
 		bool retest;
 		Bounds alternate;
 	};
@@ -99,6 +100,9 @@ namespace VisibilityProbe
 	struct Frame
 	{
 		SkeletalStats poses;
+		unsigned worn = 0, wornWithoutUpdates = 0, wornMismatch = 0;
+		unsigned wornMismatchWithoutUpdates = 0, otherMismatchWithoutUpdates = 0;
+		unsigned wornTested = 0, wornHidden = 0;
 		WriteStats writesAtMismatch;
 		unsigned long long startSequence = 0;
 		std::map<std::string, Counts> classes;
@@ -179,7 +183,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v8.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v9.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -386,6 +390,12 @@ namespace VisibilityProbe
 					++counts.adjustedDifferent;
 				else if (different)
 					++counts.scaleResolved;
+				bool const worn = skeletal && pose && pose->worn;
+				if (worn)
+				{
+					++f->worn;
+					f->wornWithoutUpdates += !pose->receivesUpdates;
+				}
 				bool const retest = skeletal && notified && differentTransform(m, *notified);
 				if (retest)
 				{
@@ -402,11 +412,14 @@ namespace VisibilityProbe
 					{
 						++s.localMismatch;
 						traceMismatch(*f, instance, owner, *pose);
+						f->wornMismatch += worn;
+						f->wornMismatchWithoutUpdates += worn && !pose->receivesUpdates;
+						f->otherMismatchWithoutUpdates += !worn && !pose->receivesUpdates;
 					}
 					else if (pose)
 						++s.localMatch;
 				}
-				f->targets.push_back({&counts, skeletal, different, instance, retest,
+				f->targets.push_back({&counts, skeletal, different, instance, worn, retest,
 					retest ? projectBox(*notified) : Bounds{}});
 			}
 		}
@@ -558,6 +571,11 @@ namespace VisibilityProbe
 						Counts &counts = *target.counts;
 						++counts.tested;
 						bool const hidden = f->depthBuffer->TestRect(r.left,r.bottom,r.right,r.top,b.nearestW) == MOC::OCCLUDED;
+						if (target.worn)
+						{
+							++f->wornTested;
+							f->wornHidden += hidden;
+						}
 						if (target.retest)
 						{
 							auto &s = f->poses;
@@ -633,7 +651,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -650,6 +668,8 @@ namespace VisibilityProbe
 		auto const &w = f->writesAtMismatch;
 		fprintf(file, "%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,", w.missing,w.registration,w.cell,w.transform,
 			w.otherOwner,w.attached,w.secondary,w.during,w.stored,w.expected);
+		fprintf(file, "%u,%u,%u,%u,%u,%u,%u,", f->worn,f->wornWithoutUpdates,f->wornMismatch,
+			f->wornMismatchWithoutUpdates,f->otherMismatchWithoutUpdates,f->wornTested,f->wornHidden);
 		bool first = true;
 		for (auto const &entry : f->classes)
 		{

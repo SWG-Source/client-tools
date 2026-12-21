@@ -7,7 +7,7 @@ namespace VisibilityProbe
 	struct Frame;
 	struct Point { float x, y, z; };
 	struct Matrix { float m[4][4]; };
-	struct CellPose { Matrix stored, expected; bool sameCell; bool attached; bool primary; };
+	struct CellPose { Matrix stored, expected; bool sameCell; bool attached; bool primary; bool worn; bool receivesUpdates; };
 	enum class WritePath { Registration, Cell, Transform };
 	void recordWrite(void const *instance, void const *owner, void const *matrix, WritePath path);
 	void forgetWrite(void const *instance);

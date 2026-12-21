@@ -234,6 +234,16 @@ namespace RenderWorldNamespace
 }
 using namespace RenderWorldNamespace;
 
+#if defined(SWG_VISIBILITY_COMPARE)
+namespace VisibilityProbe
+{
+	bool hasOcclusionUpdates(Object const &owner)
+	{
+		return owner.hasNotification(ms_occlusionNotification);
+	}
+}
+#endif
+
 // ======================================================================
 
 PortalAppearance::PortalAppearance(Object *objectToDisable)

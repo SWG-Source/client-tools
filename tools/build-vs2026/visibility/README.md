@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v8.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v9.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -99,7 +99,7 @@ Keep architecture changes separate.
 
 ## Depth disagreements by appearance class
 
-The v8 CSV retains the v6 by_class field. Each pipe-separated entry has the form
+The v9 CSV retains the v6 by_class field. Each pipe-separated entry has the form
 `Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining:transforms:different:different_miss:rays:blocked:adjusted_different:scale_resolved:corners_blocked:all_blocked`. Class names come from C++
 RTTI. No player names, asset paths or pointer values are logged. These are
 report counts, so one object can appear in multiple samples.
@@ -168,7 +168,7 @@ coverage. Different triangles can block different rays.
 
 ## Skeletal pose diagnostics
 
-The v8 pose fields cover bounded skeletal reports in the camera cell where
+The v9 pose fields cover bounded skeletal reports in the camera cell where
 the dPVS camera transform differs from the engine pose at notification scale.
 Position, normalized axis direction (rotation), and axis length (scale) are
 overlapping counts. Invalid includes nonfinite or degenerate axes. Small
@@ -203,3 +203,22 @@ writes since snapshot start up to the visible callback.
 The opt-in build keeps a fixed 8192-slot history of matrices and numeric
 identity tokens. Removal clears matching entries. Collisions can lose
 history and are counted as missing. No identifiers are written to disk.
+
+## Wearable attribution
+
+ClientDataFile_Wearable.cpp creates a child for lifetime management and
+passes it to the wearer's skeletal appearance. Object::addToWorld also adds
+child objects to the world. Appearance::addToWorld can register a dPVS object
+even when its owner lacks RenderWorld's occlusion notification. Registration
+alone cannot establish that this path explains a mismatch.
+
+The worn counter covers bounded skeletal reports in the camera cell whose
+direct parent lists the object in SkeletalAppearance2::isWearing. The probe
+checks membership without pruning the list. worn_no_updates counts worn
+reports lacking the occlusion notification, independent of movement.
+worn_mismatch counts worn reports among pose_local_mismatch.
+worn_mismatch_no_updates and other_mismatch_no_updates split the subset
+lacking that notification by membership. worn_tested and worn_hidden count
+raw depth tests before margins and safeguards. A worn report is an appearance
+callback and does not establish that the client drew duplicate geometry.
+The experiment leaves registration, movement, appearance and drawing unchanged.
