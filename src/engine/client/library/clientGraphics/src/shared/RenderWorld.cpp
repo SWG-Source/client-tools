@@ -32,12 +32,17 @@
 #include "sharedObject/ObjectList.h"
 #include "sharedObject/Portal.h"
 
-#include "dpvsCamera.hpp"
+#include "SceneVisibility.h"
 #include "dpvsCell.hpp"
 #include "dpvsObject.hpp"
 #include "dpvsModel.hpp"
 
 #include <vector>
+
+namespace SceneVisibility
+{
+	Camera *createDpvsCamera(RenderWorldCommander &commander);
+}
 
 #if defined(SWG_VISIBILITY_COMPARE)
 #include "VisibilityProbe.h"
@@ -54,14 +59,15 @@ namespace VisibilityProbe
 	class Sample
 	{
 	public:
-		Sample(CellProperty const *origin, Transform const &camera, Vector const &upper, Vector const &lower, float farZ, int width, int height)
+		Sample(CellProperty const *origin, Transform const &camera, SceneVisibility::View const &view)
 		: previous(current)
 		{
-			Projection projection = {upper.x, lower.y, lower.x, upper.y, upper.z, width, height};
+			Projection projection = {view.left, view.bottom, view.right, view.top,
+				view.nearZ, view.viewport.width, view.viewport.height};
 			current = previous ? 0 : begin(origin, origin != CellProperty::getWorldCellProperty(), projection);
 			if (!current)
 				return;
-			collectStaticOwners(current, origin, camera, farZ);
+			collectStaticOwners(current, origin, camera, view.farZ);
 			while (void const *key = nextCell(current))
 			{
 				CellProperty const *cell = static_cast<CellProperty const *>(key);
@@ -93,7 +99,7 @@ namespace VisibilityProbe
 				}
 			}
 			if (!origin->isWorldCell())
-				collectRoomOwners(current, camera, farZ);
+				collectRoomOwners(current, camera, view.farZ);
 		}
 
 		~Sample()
@@ -179,11 +185,7 @@ namespace RenderWorldNamespace
 	Transform                                    ms_cameraToWorld;
 	int                                          ms_cameraViewportWidth;
 	int                                          ms_cameraViewportHeight;
-	int                                          ms_lastCameraViewportWidth;
-	int                                          ms_lastCameraViewportHeight;
-	uint                                         ms_lastCullingParameters;
-	DPVS::Cell *                                 ms_dpvsCameraCell;
-	DPVS::Camera *                               ms_dpvsCamera;
+	SceneVisibility::Camera *                    ms_visibilityCamera;
 	ObjectList                                   ms_worldEnvironmentObjects;
 	ObjectList                                   ms_moveWithCameraWorldEnvironmentObjects;
 	ObjectList                                   ms_worldEnvironmentLights;
@@ -296,9 +298,7 @@ void RenderWorld::install()
 	REPORT_LOG (true, ("+=======================================================================\n"));
 
 	// create the camera
-	ms_dpvsCamera = DPVS::Camera::create();
-	ms_dpvsCamera->setPixelCenter(0.0f, 0.0f);
-	ms_dpvsCamera->setObjectMinimumCoverage(ConfigClientGraphics::getDpvsMinimumObjectWidth(), ConfigClientGraphics::getDpvsMinimumObjectHeight(), ConfigClientGraphics::getDpvsMinimumObjectOpacity());
+	ms_visibilityCamera = SceneVisibility::createDpvsCamera(*ms_commander);
 
 	// add debugging stuff
 #ifdef _DEBUG
@@ -347,8 +347,8 @@ void RenderWorld::remove()
 	destroyDpvsCell(CellProperty::ms_worldCellProperty->m_dpvsCell);
 	CellProperty::ms_worldCellProperty->m_dpvsCell = NULL;
 
-	IGNORE_RETURN(ms_dpvsCamera->release());
-	ms_dpvsCamera = 0;
+	delete ms_visibilityCamera;
+	ms_visibilityCamera = 0;
 
 #ifdef _DEBUG
 	const int liveObjects         = static_cast<int>(DPVS::Library::getStatistic(DPVS::Library::STAT_LIVEOBJECTS));
@@ -946,7 +946,7 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 
 	NP_PROFILER_AUTO_BLOCK_DEFINE("RenderWorld::drawScene setup");
 
-	int portalRecusionDepth = 0;
+	SceneVisibility::View view = {};
 	
 	ms_camera = &camera;
 	{
@@ -959,7 +959,6 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 #endif
 		{
 			ms_cameraCell = camera.getParentCell();
-			ms_dpvsCameraCell = ms_cameraCell->getDpvsCell();
 
 			ms_cameraToWorld = camera.getTransform_o2w();
 			ms_cameraViewportWidth = camera.getViewportWidth();
@@ -967,50 +966,19 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 			for (int i = 0; i < 8; ++i)
 				ms_cameraFrustum[i] = camera.getFrustumVertices()[i];
 		}
-		RenderWorldCommander::setCamera(&camera, ms_cameraCell, ms_cameraToWorld);
-
-		///////////////////////////////////////////////////////////////////////////////////////
-		// set the camera cell and transform
-		ms_dpvsCamera->setCell(ms_dpvsCameraCell);
-		const Transform cameraToCell = camera.getTransform_o2c();
-		DPVS::Matrix4x4 dpvsTransform;
-		convertToDpvsTransform(cameraToCell, Vector::xyz111, dpvsTransform, camera);
-		ms_dpvsCamera->setCameraToCellMatrix(dpvsTransform);
-
-		///////////////////////////////////////////////////////////////////////////////////////
-		// setup the rest of the camera
-		DPVS::Frustum dpvsFrustum;
-		dpvsFrustum.type   = DPVS::Frustum::PERSPECTIVE;
-		dpvsFrustum.left   = ms_cameraFrustum[Camera::FV_NearUpperLeft].x;
-		dpvsFrustum.top    = ms_cameraFrustum[Camera::FV_NearUpperLeft].y;
-		dpvsFrustum.right  = ms_cameraFrustum[Camera::FV_NearLowerRight].x;
-		dpvsFrustum.bottom = ms_cameraFrustum[Camera::FV_NearLowerRight].y;
-		dpvsFrustum.zNear  = ms_cameraFrustum[Camera::FV_NearUpperLeft].z;
-		dpvsFrustum.zFar   = ms_cameraFrustum[Camera::FV_FarUpperLeft].z;
-		ms_dpvsCamera->setFrustum(dpvsFrustum);
+		SceneVisibility::Viewport viewport = {ms_cameraViewportWidth, ms_cameraViewportHeight,
+			!ms_disableOcclusionCulling, true};
+		bool traversePortals = true;
 	#ifdef _DEBUG
-		uint const cullingParameters = ((ms_forceDisableOcclusionCulling || ms_disableOcclusionCulling) ? 0 : DPVS::Camera::OCCLUSION_CULLING) | (ms_disableViewFrustumCulling ? 0 : DPVS::Camera::VIEWFRUSTUM_CULLING);
-		portalRecusionDepth = ms_disablePortalTraversal ? 0 : 8;
-	#else
-		uint const cullingParameters = (ms_disableOcclusionCulling ? 0 : DPVS::Camera::OCCLUSION_CULLING) | DPVS::Camera::VIEWFRUSTUM_CULLING;
-		portalRecusionDepth = 8;
+		viewport.occlusion = viewport.occlusion && !ms_forceDisableOcclusionCulling;
+		viewport.frustum = !ms_disableViewFrustumCulling;
+		traversePortals = !ms_disablePortalTraversal;
 	#endif
+		view = SceneVisibility::perspective(viewport, ms_cameraFrustum[Camera::FV_NearUpperLeft],
+			ms_cameraFrustum[Camera::FV_NearLowerRight], ms_cameraFrustum[Camera::FV_FarUpperLeft].z,
+			!ms_disableObjectMinimumCoverage, traversePortals);
+		ms_visibilityCamera->configure(camera, *ms_cameraCell, ms_cameraToWorld, view);
 
-		///////////////////////////////////////////////////////////////////////////////////////
-		// Update DPVS camera parameters if needed
-		if (  ms_cameraViewportWidth != ms_lastCameraViewportWidth 
-			|| ms_cameraViewportHeight!= ms_lastCameraViewportHeight 
-			|| cullingParameters != ms_lastCullingParameters
-			)
-		{	
-			ms_lastCameraViewportWidth  = ms_cameraViewportWidth;
-			ms_lastCameraViewportHeight = ms_cameraViewportHeight;
-			ms_lastCullingParameters    = cullingParameters;
-			float const imageScale = ConfigClientGraphics::getDpvsImageScale();
-			ms_dpvsCamera->setParameters(ms_cameraViewportWidth, ms_cameraViewportHeight, cullingParameters, imageScale, imageScale);
-		}
-
-		///////////////////////////////////////////////////////////////////////////////////////
 	#ifdef _DEBUG
 		ENABLE_DPVS_LINE(ms_renderAxisAlignedBoundingBoxes,   LINE_RECTANGLES);
 		ENABLE_DPVS_LINE(ms_renderObjectAlignedBoundingBoxes, LINE_OBJECT_BOUNDS);
@@ -1020,18 +988,6 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 		ENABLE_DPVS_LINE(ms_renderVoxels,                     LINE_VOXELS);
 	#undef ENABLE_DPVS_LINE
 	#endif
-		///////////////////////////////////////////////////////////////////////////////////////
-
-		///////////////////////////////////////////////////////////////////////////////////////
-		// determine the visible objects
-		if (ms_disableObjectMinimumCoverage)
-		{
-			ms_dpvsCamera->setObjectMinimumCoverage(0.f, 0.f, 1.f);
-		}
-		else
-		{
-			ms_dpvsCamera->setObjectMinimumCoverage(ConfigClientGraphics::getDpvsMinimumObjectWidth(), ConfigClientGraphics::getDpvsMinimumObjectHeight(), ConfigClientGraphics::getDpvsMinimumObjectOpacity());
-		}
 		///////////////////////////////////////////////////////////////////////////////////////
 
 		///////////////////////////////////////////////////////////////////////////////////////
@@ -1128,16 +1084,14 @@ void RenderWorld::drawScene(const RenderWorldCamera &camera)
 	{
 		clearVisibleCells();
 #if defined(SWG_VISIBILITY_COMPARE)
-		VisibilityProbe::Sample sample(ms_cameraCell, ms_cameraToWorld,
-			ms_cameraFrustum[Camera::FV_NearUpperLeft], ms_cameraFrustum[Camera::FV_NearLowerRight],
-			ms_cameraFrustum[Camera::FV_FarUpperLeft].z, ms_cameraViewportWidth, ms_cameraViewportHeight);
+		VisibilityProbe::Sample sample(ms_cameraCell, ms_cameraToWorld, view);
 #endif
 		NP_PROFILER_AUTO_BLOCK_DEFINE("resolveVisibility");
 
 		// the end of this profiler block is in RenderWorldCommander::command() case QUERY_BEGIN
 		NP_PROFILER_BLOCK_ENTER(ms_dpvsQueryProfilerBlock);
 
-		ms_dpvsCamera->resolveVisibility(ms_commander, portalRecusionDepth, 0.0f);
+		ms_visibilityCamera->resolve();
 	}
 
 	{

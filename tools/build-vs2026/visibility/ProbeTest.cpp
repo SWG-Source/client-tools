@@ -1,3 +1,4 @@
+#include "../../../src/engine/client/library/clientGraphics/src/shared/SceneVisibility.h"
 #include "DepthChecks.h"
 #include "VisibilityProbe.h"
 #include "FrustumChecks.h"
@@ -94,6 +95,17 @@ namespace
 			Visibility::intersect(second, {-.098f,0,.2f,.1f}, clipped);
 	}
 	static_assert(testDoorway(), "two successive room openings with margin");
+	// The adapter and independent scan must see exactly the same off-axis view.
+	constexpr SceneVisibility::Viewport viewport = {1280,720,true,true};
+	constexpr Point upperLeft = {-3,2,1}, lowerRight = {4,-5,1};
+	constexpr auto scene = SceneVisibility::perspective(viewport, upperLeft, lowerRight, 2048, false, true);
+	static_assert(scene.left == -3 && scene.right == 4 && scene.top == 2 && scene.bottom == -5, "asymmetric frustum");
+	static_assert(scene.nearZ == 1 && scene.farZ == 2048 && scene.portalDepth == 8, "camera planes and recursion");
+	static_assert(!scene.minimumCoverage && scene.viewport.matches(viewport), "default view");
+	static_assert(!viewport.matches({1280,721,true,true}) && !viewport.matches({1281,720,true,true}), "resize");
+	static_assert(!viewport.matches({1280,720,false,true}) && !viewport.matches({1280,720,true,false}), "culling flags");
+	constexpr auto locked = SceneVisibility::perspective(viewport, upperLeft, lowerRight, 2048, true, false);
+	static_assert(locked.portalDepth == 0 && locked.minimumCoverage, "disabled traversal and coverage filter");
 	constexpr Projection view = {-1,-1,1,1,1,1024,512};
 	static_assert(worldCandidate({0,0,5}, 1, view, 20), "inside");
 	static_assert(worldCandidate({0,0,21}, 1, view, 20), "far tangent");

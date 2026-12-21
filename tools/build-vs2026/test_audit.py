@@ -11,6 +11,22 @@ import audit
 
 
 class VisibilityProjectTest(unittest.TestCase):
+    def test_camera_adapter_is_in_control_and_comparison_builds(self):
+        from xml.etree import ElementTree
+
+        graphics = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGraphics"
+        tree = ElementTree.parse(graphics / "build/win32/clientGraphics.vcxproj")
+        units = [unit for unit in tree.iterfind(".//{*}ClCompile[@Include]")
+                 if unit.get("Include").endswith("DpvsVisibilityCamera.cpp")]
+        self.assertEqual(len(units), 1)
+        self.assertIsNone(units[0].get("Condition"))
+        self.assertIsNone(units[0].find("{*}ExcludedFromBuild"))
+        shared = graphics / "src/shared"
+        self.assertNotIn("DPVS::", (shared / "SceneVisibility.h").read_text())
+        source = (shared / "RenderWorld.cpp").read_text(encoding="latin1")
+        self.assertNotIn("DPVS::Camera", source)
+        self.assertNotIn("->resolveVisibility(", source)
+
     def test_detail_and_mesh_use_the_same_visibility_switch(self):
         from xml.etree import ElementTree
 

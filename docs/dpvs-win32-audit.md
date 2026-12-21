@@ -70,3 +70,20 @@ No x64 build or source port was attempted. Paths below are relative to
    fast travel, vehicles, combat effects, logout and reconnect. Check for
    missing objects, geometry showing through walls, stale cells and leaks.
    Compare frame times before selecting a default. Keep x64 work separate.
+
+## Camera boundary (v33)
+
+SceneVisibility.h defines the engine view and synchronous camera interface.
+RenderWorld snapshots the viewport, asymmetric frustum, culling switches,
+coverage policy and portal depth once. The independent scan uses the same
+projection and dimensions. DpvsVisibilityCamera.cpp owns the dPVS camera,
+applies the transform and flags, caches viewport parameters, and invokes
+the existing commander synchronously. Configuration still precedes
+environment rendering. Resolution still runs after exclusions and before
+cleanup. The camera is released before commander and library shutdown.
+
+The dPVS adapter remains the only rendering provider. Object registration,
+portal models, cell lifetimes and commander callbacks still depend on dPVS.
+An alternative provider needs an engine-owned callback interface before
+it can take over rendering. The experimental scan remains observational,
+apart from the separately guarded static submission trial.
