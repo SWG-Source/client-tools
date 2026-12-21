@@ -28,6 +28,7 @@ namespace VisibilityProbe
 	void occluder(Frame *, void const *cell, Matrix const &toCamera,
 		void const *vertices, unsigned vertexCount, int const *indices, unsigned indexCount, bool terrain = false);
 	bool staticTrialEnabled();
-	bool skipStaticDraw(Frame *, void const *instance);
+	enum class MeshKind { Direct, CurrentDetail, Fade, NonStatic, Attached, Portal, Moving, Children, Template, OtherDetail, Count };
+	bool skipStaticDraw(Frame *, void const *instance, MeshKind kind = MeshKind::Direct);
 	void finish(Frame *);
 }

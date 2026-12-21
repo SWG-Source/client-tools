@@ -109,6 +109,8 @@ namespace VisibilityProbe
 		unsigned parentMiss = 0, engineInside = 0;
 		unsigned staticCandidates = 0, staticTested = 0, staticRechecks = 0, staticSkipped = 0;
 		bool staticEligible = false;
+		unsigned meshKinds[static_cast<unsigned>(MeshKind::Count)] = {};
+		unsigned meshContext = 0, meshGuard = 0, meshBudget = 0, meshTerrain = 0, meshBounds = 0;
 		SkeletalStats poses;
 		unsigned worn = 0, wornWithoutUpdates = 0, wornMismatch = 0;
 		unsigned wornMismatchWithoutUpdates = 0, otherMismatchWithoutUpdates = 0;
@@ -197,7 +199,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v12.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v13.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -480,7 +482,7 @@ namespace VisibilityProbe
 					engineInside = !uncertain(alt, f->projection.nearZ) && intersect({-1,-1,1,1}, alt.rect, clipped);
 				}
 				f->staticEligible = engine && notified && !different && !differentTransform(m, *notified)
-					&& !skeletal && !visibilityParent && !hasWrite && !behindNear && !worn && !unbounded;
+					&& !skeletal && !hasWrite && !behindNear && !worn && !unbounded;
 				f->targets.push_back({&counts, skeletal, different, instance, worn, retest,
 					retest ? projectBox(*notified, nullptr) : Bounds{}, behindNear, visibilityParent, engineInside});
 			}
@@ -598,16 +600,34 @@ namespace VisibilityProbe
 		counts.allBlocked += (hits == 5);
 	}
 
-	bool skipStaticDraw(Frame *f, void const *instance)
+	bool skipStaticDraw(Frame *f, void const *instance, MeshKind kind)
 	{
-		if (!f || !f->valid || f->interior || !instance || f->source != instance ||
-			!f->staticEligible || f->targets.empty() || f->targets.back().instance != instance)
+		if (!f || !f->valid || kind >= MeshKind::Count)
 			return false;
+		++f->meshKinds[static_cast<unsigned>(kind)];
+		if (kind != MeshKind::Direct && kind != MeshKind::CurrentDetail)
+			return false;
+		if (f->interior || !instance || f->source != instance || f->targets.empty() ||
+			f->targets.back().instance != instance || f->cells.front().objects.empty())
+		{
+			++f->meshContext;
+			return false;
+		}
+		if (!f->staticEligible || !acceptsMesh(kind, f->targets.back().visibilityParent))
+		{
+			++f->meshGuard;
+			return false;
+		}
 		f->staticEligible = false;
 		++f->staticCandidates;
-		if (!f->depthBuffer || f->cells.front().objects.empty() ||
-			!canTestStatic(f->staticSkipped, f->staticRechecks, f->terrainMeshes, f->submitted))
+		if (!f->depthBuffer || !canTestStatic(f->staticSkipped, f->staticRechecks, f->terrainMeshes, f->submitted))
+		{
+			if (f->staticSkipped || f->staticRechecks >= 2)
+				++f->meshBudget;
+			else
+				++f->meshTerrain;
 			return false;
+		}
 
 		// Only a distant, fully onscreen target, checked against this query's
 		// depth. Never cache a decision for the next frame or another camera.
@@ -616,7 +636,10 @@ namespace VisibilityProbe
 		Rect r = b.rect;
 		if (uncertain(b, f->projection.nearZ) || nearest < 64.f ||
 			!expandForDepth(r, nearest, f->projection.nearZ))
+		{
+			++f->meshBounds;
 			return false;
+		}
 		++f->staticTested;
 		if (f->depthBuffer->TestRect(r.left,r.bottom,r.right,r.top,nearest) != MOC::OCCLUDED)
 			return false;
@@ -769,7 +792,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,screen_classes,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,screen_classes,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -796,6 +819,10 @@ namespace VisibilityProbe
 			portalMiss - f->edgeKept);
 		fprintf(file, "%d,%u,%u,%u,%u,", int(staticTrialEnabled()), f->staticCandidates,
 			f->staticTested,f->staticRechecks,f->staticSkipped);
+		static_assert(static_cast<unsigned>(MeshKind::Count) == 10, "Update CSV header for new kinds");
+		for (unsigned value : f->meshKinds)
+			fprintf(file, "%u,", value);
+		fprintf(file, "%u,%u,%u,%u,%u,", f->meshContext, f->meshGuard, f->meshBudget, f->meshTerrain, f->meshBounds);
 		bool first = true;
 		for (auto const &entry : f->classes)
 			if (entry.second.screenMiss)

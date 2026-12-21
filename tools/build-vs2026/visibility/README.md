@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v12.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v13.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -99,7 +99,7 @@ Keep architecture changes separate.
 
 ## Depth disagreements by appearance class
 
-The v12 CSV retains the v6 by_class field. Each pipe-separated entry has the form
+The v13 CSV retains the v6 by_class field. Each pipe-separated entry has the form
 `Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining:transforms:different:different_miss:rays:blocked:adjusted_different:scale_resolved:corners_blocked:all_blocked`. Class names come from C++
 RTTI. No player names, asset paths or pointer values are logged. These are
 report counts, so one object can appear in multiple samples.
@@ -168,7 +168,7 @@ coverage. Different triangles can block different rays.
 
 ## Skeletal pose diagnostics
 
-The v12 pose fields cover bounded skeletal reports in the camera cell where
+The v13 pose fields cover bounded skeletal reports in the camera cell where
 the dPVS camera transform differs from the engine pose at notification scale.
 Position, normalized axis direction (rotation), and axis length (scale) are
 overlapping counts. Invalid includes nonfinite or degenerate axes. Small
@@ -246,7 +246,7 @@ Zero mismatches alone cannot verify appearance or lifecycle correctness.
 
 ## Camera-frustum comparison
 
-The v12 probe preserves the original portal_or_frustum_misses count. It
+The v13 probe preserves the original portal_or_frustum_misses count. It
 rechecks only camera-cell rejections against the screen expanded by two
 viewport pixels per side. This tolerance is experimental. The normalized
 expansion is 4 / viewport_w horizontally and 4 / viewport_h vertically.
@@ -279,13 +279,13 @@ file beside the executable along with `visibility-compare.enabled`. Restart
 to apply changes. Remove the static marker and restart to keep comparisons
 without skipping draws. The wearable marker is independent.
 
-At most once per second, on an outdoor sample, this can omit one primary
+At most once per second, on an outdoor sample, this can omit one
 MeshAppearance shader primitive set submission. It preserves the dPVS
 callback, shadow and reticle code, and rendered bookkeeping. Eligibility
 requires a StaticObject in the static template directory. Exclusions include
 doors, gates and portals by template name, attachments, controllers, dynamics,
-child objects, fade passes, mismatched matrices, write models, visibility
-parents, and bounds closer than 64 world units or crossing the screen margin.
+child objects, fade passes, mismatched matrices, write models, unverified
+visibility parents, and bounds closer than 64 world units or crossing the screen margin.
 
 The depth buffer must contain only terrain submitted earlier in this query.
 The expanded rectangle must be occluded and all five independent rays must
@@ -302,3 +302,23 @@ frame. Five rays are a diagnostic cross-check and cannot prove full coverage.
   ridgelines, stop and reverse. Watch for intermittent missing objects or
   flashes. Compare against the same route with the static marker removed.
   Do not use this low-frequency experiment for frame rate comparisons.
+
+## Identifying eligible meshes
+
+A detail selector owns each active level's mesh and sets itself as its dPVS
+visibility parent. The v13 trial accepts the current level only if the parent
+points back to the owner's selector in the same cell and has no parent, write
+model or unbounded flag. The active level must resolve to this exact mesh.
+Direct meshes still require no visibility parent. Alpha fades are excluded.
+
+The first ten mesh columns count submissions at MeshAppearance::render with
+a shader primitive set. A fade is classified first, then the owner and its
+template, then the direct or detail relationship. This is a different count
+from dPVS visibility reports. For each complete valid row check both sums.
+
+* mesh_direct + mesh_detail equals mesh_context + mesh_guard + static_candidates.
+  Context covers indoor and unmatched callbacks. Guard covers unsuitable
+  bounds, pose, write model or parent status.
+* static_candidates equals mesh_budget + mesh_terrain + mesh_bounds +
+  static_tested. Terrain includes insufficient or mixed depth data when
+  the callback arrived. Bounds includes the distance and viewport margins.

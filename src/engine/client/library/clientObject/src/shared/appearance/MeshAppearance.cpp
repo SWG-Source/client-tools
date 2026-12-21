@@ -10,11 +10,12 @@
 #include "clientObject/FirstClientObject.h"
 #if defined(SWG_VISIBILITY_COMPARE)
 #include "VisibilityProbe.h"
+#include "DetailAppearance.h"
 #include "sharedObject/Object.h"
 namespace VisibilityProbe
 {
 	extern Frame *current;
-	bool isStaticScenery(Object const &owner);
+	MeshKind classifyScenery(Object const &owner);
 }
 #endif
 #include "clientObject/MeshAppearance.h"
@@ -266,15 +267,40 @@ void MeshAppearance::render() const
 	if (m_shaderPrimitiveSet)
 	{
 		if (m_obeyOpaqueAlpha || m_obeyAlphaAlpha)
+		{
+#if defined(SWG_VISIBILITY_COMPARE)
+			if (VisibilityProbe::current)
+				(void)VisibilityProbe::skipStaticDraw(VisibilityProbe::current, m_dpvsObject, VisibilityProbe::MeshKind::Fade);
+#endif
 			m_shaderPrimitiveSet->addWithAlphaFadeOpacity(m_obeyOpaqueAlpha, m_opaqueAlpha, m_obeyAlphaAlpha, m_alphaAlpha);
+		}
 		else
 		{
 #if defined(SWG_VISIBILITY_COMPARE)
 			// Keep shadow, reticle, visibility and lifetime callbacks intact.
-			Object const *const candidate = getOwner();
-			bool const skip = VisibilityProbe::current && candidate &&
-				candidate->getAppearance() == this && VisibilityProbe::isStaticScenery(*candidate) &&
-				VisibilityProbe::skipStaticDraw(VisibilityProbe::current, m_dpvsObject);
+			bool skip = false;
+			if (VisibilityProbe::current)
+			{
+				using VisibilityProbe::MeshKind;
+				Object const *const candidate = getOwner();
+				MeshKind kind = candidate ? VisibilityProbe::classifyScenery(*candidate) : MeshKind::NonStatic;
+				if (kind == MeshKind::Direct && candidate->getAppearance() != this)
+				{
+					kind = MeshKind::OtherDetail;
+					Appearance const *root = candidate->getAppearance();
+					DetailAppearance const *detail = root ? root->asDetailAppearance() : 0;
+					DPVS::Object const *parent = m_dpvsObject->getVisibilityParent();
+					if (detail && parent && parent->getUserPointer() == root &&
+						parent->getCell() == m_dpvsObject->getCell() && !parent->getVisibilityParent() &&
+						!parent->getWriteModel() && !parent->test(DPVS::Object::UNBOUNDED))
+					{
+						int const level = detail->getCurrentDetailLevel();
+						if (level >= 0 && level < detail->getDetailLevelCount() && detail->getAppearance(level) == this)
+							kind = MeshKind::CurrentDetail;
+					}
+				}
+				skip = VisibilityProbe::skipStaticDraw(VisibilityProbe::current, m_dpvsObject, kind);
+			}
 			if (!skip)
 #endif
 				m_shaderPrimitiveSet->add();

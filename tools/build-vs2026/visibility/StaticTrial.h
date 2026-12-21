@@ -1,7 +1,21 @@
 #pragma once
+#include "VisibilityProbe.h"
 
 namespace VisibilityProbe
 {
+	constexpr bool acceptsMesh(MeshKind kind, bool parent)
+	{
+		return parent ? kind == MeshKind::CurrentDetail : kind == MeshKind::Direct;
+	}
+	static_assert(acceptsMesh(MeshKind::Direct, false), "direct mesh");
+	static_assert(!acceptsMesh(MeshKind::Direct, true), "unexpected parent");
+	static_assert(acceptsMesh(MeshKind::CurrentDetail, true), "verified active detail");
+	static_assert(!acceptsMesh(MeshKind::CurrentDetail, false), "detached detail");
+	static_assert(!acceptsMesh(MeshKind::OtherDetail, true), "unverified detail");
+	static_assert(!acceptsMesh(MeshKind::Fade, true), "fading");
+	static_assert(!acceptsMesh(MeshKind::Moving, false), "dynamic");
+	static_assert(!acceptsMesh(MeshKind::Portal, false), "portal");
+
 	constexpr bool canTestStatic(unsigned skipped, unsigned retries, unsigned terrain, unsigned submitted)
 	{
 		return skipped == 0 && retries < 2 && terrain > 0 && terrain == submitted;
