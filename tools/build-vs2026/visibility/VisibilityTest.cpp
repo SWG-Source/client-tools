@@ -1,4 +1,5 @@
 #include "PortalVisibility.h"
+#include "DepthChecks.h"
 #include "MaskedOcclusionCulling.h"
 #include <cstdio>
 #include <cstdlib>
@@ -17,6 +18,23 @@ static void run(MOC::Implementation requested)
 	m->ClearBuffer();
 	// A solid wall in the exterior cell covers the center half of the screen at W=4.
 	float const vertices[] = {-2,-2,0,4, 2,-2,0,4, 2,2,0,4, -2,2,0,4};
+	using VisibilityProbe::blocksRay;
+	CHECK(blocksRay(vertices, vertices+4, vertices+8, 0, 0, 5));
+	CHECK(blocksRay(vertices+8, vertices+4, vertices, .3, -.2, 5));
+	CHECK(!blocksRay(vertices, vertices+4, vertices+8, .3, -.2, 4));
+	CHECK(!blocksRay(vertices, vertices+4, vertices+8, .8, -.2, 10));
+	CHECK(!blocksRay(vertices, vertices, vertices, 0, 0, 10));
+	float const sloped[] = {-1,-1,0,2, 1,-1,0,2, 0,2,0,8};
+	CHECK(blocksRay(sloped, sloped+4, sloped+8, 0, 0, 4.01));
+	CHECK(!blocksRay(sloped, sloped+4, sloped+8, 0, 0, 3.99));
+	VisibilityProbe::Matrix a = {}, b = {};
+	b.m[1][3] = .005f;
+	CHECK(!VisibilityProbe::differentTransform(a,b));
+	b.m[1][3] = .03f;
+	CHECK(VisibilityProbe::differentTransform(a,b));
+	b.m[1][3] = 0;
+	b.m[0][1] = .01f;
+	CHECK(VisibilityProbe::differentTransform(a,b));
 	unsigned const triangles[] = {0,1,2, 0,2,3};
 	auto wall = [&]() { CHECK(m->RenderTriangles(vertices, triangles, 2, nullptr, MOC::BACKFACE_NONE) == MOC::VISIBLE); };
 	auto hidden = [&](size_t cell, Rect r, float w) {

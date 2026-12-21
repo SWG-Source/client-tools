@@ -28,6 +28,7 @@
 
 #if defined(SWG_VISIBILITY_COMPARE)
 #include "VisibilityProbe.h"
+#include "sharedObject/Object.h"
 #include <typeinfo>
 #include "sharedMath/IndexedTriangleList.h"
 #include "dpvsModel.hpp"
@@ -37,7 +38,7 @@ namespace VisibilityProbe
 {
 	extern Frame *current;
 	void sampleTerrain(Frame *, void const *, Matrix const &, Appearance const &);
-	static void visible(DPVS::Object const &object, Appearance const &appearance, DPVS::Matrix4x4 const &matrix)
+	static void visible(DPVS::Object const &object, Appearance const &appearance, DPVS::Matrix4x4 const &matrix, Transform const &camera)
 	{
 		DPVS::Cell const *cell = object.getCell();
 		void const *key = cell ? cell->getUserPointer() : 0;
@@ -52,8 +53,26 @@ namespace VisibilityProbe
 		model->getSphere(center, radius);
 		DPVS::Model const *write = object.getWriteModel();
 		bool const unbounded = object.test(DPVS::Object::UNBOUNDED);
+		// Derive a second affine transform from the engine's current world pose.
+		Object const &owner = *appearance.getOwner();
+		Transform const &world = owner.getTransform_o2w();
+		Vector const scale = owner.getScale();
+		Vector const columns[] = {
+			camera.rotate_p2l(world.rotate_l2p(Vector(scale.x, 0, 0))),
+			camera.rotate_p2l(world.rotate_l2p(Vector(0, scale.y, 0))),
+			camera.rotate_p2l(world.rotate_l2p(Vector(0, 0, scale.z))),
+			camera.rotateTranslate_p2l(world.getPosition_p())
+		};
+		Matrix engine = {};
+		for (int col = 0; col < 4; ++col)
+		{
+			engine.m[0][col] = columns[col].x;
+			engine.m[1][col] = columns[col].y;
+			engine.m[2][col] = columns[col].z;
+		}
+		engine.m[3][3] = 1;
 		reportObject(current, key, transform, Point{center.v[0],center.v[1],center.v[2]}, radius, unbounded, write != 0,
-			typeid(appearance).name(), &object, appearance.asSkeletalAppearance2() != 0);
+			typeid(appearance).name(), &object, appearance.asSkeletalAppearance2() != 0, &engine);
 		if (unbounded)
 			return;
 		if (!write)
@@ -446,7 +465,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 				{
 					DPVS::Matrix4x4 matrix;
 					getInstance()->getObjectToCameraMatrix(matrix);
-					VisibilityProbe::visible(*dpvsObject, *ourAppearance, matrix);
+					VisibilityProbe::visible(*dpvsObject, *ourAppearance, matrix, ms_cameraToWorld);
 				}
 #endif
 				m_objectRenderedThisFrame.insert(ourObject->getNetworkId());

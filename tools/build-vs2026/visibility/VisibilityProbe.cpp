@@ -1,6 +1,6 @@
 #define NOMINMAX
 #include <windows.h>
-#include "VisibilityProbe.h"
+#include "DepthChecks.h"
 #include "PortalVisibility.h"
 #include "MaskedOcclusionCulling.h"
 #include <cstdio>
@@ -54,12 +54,14 @@ namespace VisibilityProbe
 	{
 		unsigned tested = 0, missed = 0, contributor = 0, cleared = 0, unchecked = 0;
 		unsigned marginKept = 0, skeletalKept = 0, remaining = 0;
+		unsigned transforms = 0, different = 0, differentMiss = 0, rays = 0, blocked = 0;
 	};
 
 	struct Target
 	{
 		Counts *counts;
 		bool skeletal;
+		bool different;
 		void const *instance;
 	};
 
@@ -68,6 +70,7 @@ namespace VisibilityProbe
 		void const *instance;
 		std::vector<float> vertices;
 		std::vector<unsigned> indices;
+		bool terrain;
 	};
 
 	struct Replay
@@ -157,7 +160,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v4.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v5.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -230,7 +233,7 @@ namespace VisibilityProbe
 	}
 
 	void reportObject(Frame *f, void const *cell, Matrix const &m, Point center, float radius, bool unbounded, bool hasWrite,
-		char const *appearanceClass, void const *instance, bool skeletal)
+		char const *appearanceClass, void const *instance, bool skeletal, Matrix const *engine)
 	{
 		if (!f->valid)
 			return;
@@ -276,7 +279,13 @@ namespace VisibilityProbe
 				for (char &ch : name)
 					if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')))
 						ch = '_';
-				f->targets.push_back({&f->classes[name], skeletal, instance});
+				Counts &counts = f->classes[name];
+				bool const different = engine && differentTransform(m, *engine);
+				if (engine)
+					++counts.transforms;
+				if (different)
+					++counts.different;
+				f->targets.push_back({&counts, skeletal, different, instance});
 			}
 		}
 		catch (...) { f->valid = false; }
@@ -340,13 +349,36 @@ namespace VisibilityProbe
 			}
 			f->depthBuffer->RenderTriangles(xyzw.data(), reinterpret_cast<unsigned const *>(indices),
 				indexCount/3, nullptr, MOC::BACKFACE_NONE);
-			f->meshes.push_back({f->source, std::move(xyzw), std::vector<unsigned>(indices, indices+indexCount)});
+			f->meshes.push_back({f->source, std::move(xyzw), std::vector<unsigned>(indices, indices+indexCount), terrain});
 			f->triangles += indexCount/3;
 			++f->submitted;
 			if (terrain)
 				++f->terrainMeshes;
 		}
 		catch (...) { f->valid = false; }
+	}
+
+	// Check only terrain from other instances. Limit extra work per sample.
+	static void checkRay(Frame const &f, Target target, Rect r, float nearest, unsigned &budget)
+	{
+		Counts &counts = *target.counts;
+		if (counts.rays >= 4 || budget < f.triangles)
+			return;
+		budget -= f.triangles;
+		++counts.rays;
+		double const x = (r.left + r.right)*.5, y = (r.bottom + r.top)*.5;
+		for (Mesh const &mesh : f.meshes)
+		{
+			if (!mesh.terrain || (target.instance && mesh.instance == target.instance))
+				continue;
+			auto vertex = [&](size_t i) { return mesh.vertices.data() + 4*mesh.indices[i]; };
+			for (size_t i = 0; i < mesh.indices.size(); i += 3)
+				if (blocksRay(vertex(i), vertex(i+1), vertex(i+2), x, y, nearest))
+				{
+					++counts.blocked;
+					return;
+				}
+		}
 	}
 
 	void finish(Frame *raw)
@@ -360,6 +392,7 @@ namespace VisibilityProbe
 		try
 		{
 			std::vector<Replay> replays;
+			unsigned rayBudget = 131072;
 			// An unbounded sentinel records portal reachability independently of objects.
 			for (auto &cell : f->cells)
 				cell.objects.push_back({});
@@ -407,7 +440,12 @@ namespace VisibilityProbe
 							++skeletalKept;
 						}
 						else
+						{
 							++counts.remaining;
+							if (target.different)
+								++counts.differentMiss;
+							checkRay(*f, target, r, b.nearestW, rayBudget);
+						}
 						for (Mesh const &mesh : f->meshes)
 							if (target.instance && mesh.instance == target.instance)
 							{
@@ -459,11 +497,12 @@ namespace VisibilityProbe
 		for (auto const &entry : f->classes)
 		{
 			Counts const &n = entry.second;
-			if (n.tested)
+			if (n.tested || n.transforms)
 			{
-				fprintf(file, "%s%s=%u:%u:%u:%u:%u:%u:%u:%u", first ? "" : "|", entry.first.c_str(),
+				fprintf(file, "%s%s=%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u:%u", first ? "" : "|", entry.first.c_str(),
 					n.tested, n.missed, n.contributor, n.cleared, n.unchecked,
-					n.marginKept, n.skeletalKept, n.remaining);
+					n.marginKept, n.skeletalKept, n.remaining,
+					n.transforms, n.different, n.differentMiss, n.rays, n.blocked);
 				first = false;
 			}
 		}

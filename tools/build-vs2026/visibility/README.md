@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v4.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v5.csv` in that
 directory at most once per second. Move the CSV between runs for separate logs.
 
 Spend five seconds at each stop. Look across a city street, approach a house,
@@ -99,8 +99,8 @@ Keep architecture changes separate.
 
 ## Depth disagreements by appearance class
 
-The v4 CSV extends the v3 by_class field. Each pipe-separated entry has the form
-`Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining`. Class names come from C++
+The v5 CSV extends the v4 by_class field. Each pipe-separated entry has the form
+`Class=tests:misses:contributors:cleared:unchecked:margin_kept:skeletal_kept:remaining:transforms:different:different_miss:rays:blocked`. Class names come from C++
 RTTI. No player names, asset paths or pointer values are logged. These are
 report counts, so one object can appear in multiple samples.
 
@@ -135,3 +135,21 @@ non-character models and applies only to the depth comparison.
 For every valid row, depth_misses equals margin_kept plus skeletal_kept plus
 conservative_misses. The per-class remaining counts sum to conservative_misses.
 The game continues to draw using dPVS.
+
+## Transform and terrain checks
+
+For bounded camera-cell reports, transforms counts comparisons between dPVS
+and an independently assembled camera-relative world pose with owner scale.
+Different counts reports exceeding 0.02 world units on a translation component
+or 0.001 on a scaled basis component. These are diagnostic thresholds.
+Different_miss counts such differences among the remaining depth disagreements.
+An animated or deliberately offset appearance can have a different pose.
+
+Rays counts up to four remaining disagreements per class, subject to a shared
+131072 triangle budget per sample. Blocked counts rays from the camera through
+the projected rectangle center that intersect another instance's terrain
+before the nearest bound. This checks triangle coverage independently of the
+depth rasterizer, using the same projected geometry. A hit does not prove
+the entire object is hidden. A clear ray can also indicate a non-terrain
+occluder. Interpret with write_models and terrain_meshes. No decision from
+these checks feeds back into drawing.
