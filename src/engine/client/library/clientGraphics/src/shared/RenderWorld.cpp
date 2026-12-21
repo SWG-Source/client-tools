@@ -33,6 +33,7 @@
 #include "sharedObject/Portal.h"
 
 #include "SceneVisibility.h"
+#include "SceneVisibilityCallbacks.h"
 #include "dpvsCell.hpp"
 #include "dpvsObject.hpp"
 #include "dpvsModel.hpp"
@@ -177,6 +178,7 @@ namespace RenderWorldNamespace
 
 	RenderWorld::CellNotification                ms_cellNotification;
 	RenderWorld::OcclusionNotification           ms_occlusionNotification;
+	SceneVisibility::Callbacks *                 ms_callbacks;
 	RenderWorldCommander *                       ms_commander;
 	RenderWorldServices *                        ms_services;
 	const Camera *                               ms_camera;
@@ -286,7 +288,8 @@ void RenderWorld::install()
 	// install dpvs
 	ms_services = new RenderWorldServices;
 	DPVS::Library::init(DPVS::Library::ROW_MAJOR, ms_services);
-	ms_commander = new RenderWorldCommander;
+	ms_callbacks = new SceneVisibility::Callbacks(&RenderWorld::cellVisible);
+	ms_commander = new RenderWorldCommander(*ms_callbacks);
 	const char *ulv = DPVS::Library::getInfoString(DPVS::Library::VERSION);
 	const char *ulc = DPVS::Library::getInfoString(DPVS::Library::COPYRIGHT);
 	const char *ulb = DPVS::Library::getInfoString(DPVS::Library::BUILD_TIME);
@@ -367,6 +370,8 @@ void RenderWorld::remove()
 
 	delete ms_commander;
 	ms_commander = 0;
+	delete ms_callbacks;
+	ms_callbacks = 0;
 
 	DPVS::Library::exit();
 	delete ms_services;
@@ -1205,7 +1210,7 @@ void RenderWorld::setDisableOcclusionCulling(bool const disableOcclusionCulling)
 
 bool RenderWorld::wasObjectRenderedThisFrame(NetworkId const & id)
 {
-	return RenderWorldCommander::wasObjectRenderedThisFrame(id);
+	return ms_callbacks && ms_callbacks->wasRendered(id);
 }
 
 // ----------------------------------------------------------------------

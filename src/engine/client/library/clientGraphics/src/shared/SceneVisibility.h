@@ -7,6 +7,16 @@ class Transform;
 // Client-owned camera boundary. No backend handles or graphics library types.
 namespace SceneVisibility
 {
+	struct ClipRect
+	{
+		int x, y, width, height;
+	};
+
+	constexpr ClipRect clipRect(int x, int y, int left, int top, int right, int bottom)
+	{
+		return {x + left, y + top, right - left, bottom - top};
+	}
+
 	struct Viewport
 	{
 		int width, height;

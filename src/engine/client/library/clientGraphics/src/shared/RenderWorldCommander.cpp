@@ -14,7 +14,7 @@
 #include "clientGraphics/Graphics.h"
 #include "clientGraphics/RenderWorld.h"
 #include "clientGraphics/RenderWorldCamera.h"
-#include "clientGraphics/ShaderPrimitiveSorter.h"
+#include "SceneVisibilityCallbacks.h"
 #include "sharedDebug/DebugFlags.h"
 #include "sharedDebug/Profiler.h"
 #include "sharedFoundation/Production.h"
@@ -152,27 +152,19 @@ namespace RenderWorldCommanderNamespace
 	bool                      ms_renderSpheres;
 #endif
 
-	typedef std::set<NetworkId> NetworkIdSet;
-	NetworkIdSet m_objectRenderedThisFrame;
-
 #if COMMANDER_USE_DPVS_TRANSFORMS
 	bool                      ms_useDpvsTransform;
 #endif
 
 	const RenderWorldCamera * ms_camera;
 	CellProperty const *      ms_cameraCell;
-	Transform                 ms_cellToWorldTransform;
 	Transform                 ms_cameraToWorld;
-	bool                      ms_useScissorRect;
-	int                       ms_scissorRectOffsetX;
-	int                       ms_scissorRectOffsetY;
 
 
 #if PRODUCTION == 0
 	ProfilerBlock             ms_reportingProfilerBlock("reporting");
 	bool                      ms_profileInstanceImmediateReport;
 	bool                      ms_profileInstanceVisible;
-	bool                      ms_profileInstanceVisibleRenderCall;
 	bool                      ms_profileRegionOfInfluenceActive;
 	bool                      ms_profileRegionOfInfluenceInactive;
 #endif
@@ -201,14 +193,6 @@ int RenderWorldCommander::getNumberOfPortalsCrossed()
 
 #endif
 
-bool RenderWorldCommander::wasObjectRenderedThisFrame(NetworkId const & id)
-{
-	NetworkIdSet::const_iterator ii = m_objectRenderedThisFrame.find(id);
-	return ii != m_objectRenderedThisFrame.end();
-}
-
-// ----------------------------------------------------------------------
-
 void RenderWorldCommander::setCamera(const RenderWorldCamera * camera, CellProperty const * cameraCell, Transform const & cameraToWorld)
 {
 	ms_camera = camera;
@@ -218,8 +202,8 @@ void RenderWorldCommander::setCamera(const RenderWorldCamera * camera, CellPrope
 
 // ======================================================================
 
-RenderWorldCommander::RenderWorldCommander()
-: DPVS::Commander()
+RenderWorldCommander::RenderWorldCommander(SceneVisibility::Callbacks &callbacks)
+: DPVS::Commander(), m_callbacks(callbacks)
 {
 #ifdef _DEBUG
 	DebugFlags::registerFlag(ms_displayTextMessages,              "ClientGraphics/Dpvs", "displayTextMessages");
@@ -234,13 +218,9 @@ RenderWorldCommander::RenderWorldCommander()
 #if PRODUCTION == 0
 	DebugFlags::registerFlag(ms_profileInstanceVisible,           "ClientGraphics/Dpvs", "profileInstanceVisible");
 	DebugFlags::registerFlag(ms_profileInstanceImmediateReport,   "ClientGraphics/Dpvs", "profileInstanceImmediateReport");
-	DebugFlags::registerFlag(ms_profileInstanceVisibleRenderCall, "ClientGraphics/Dpvs", "profileInstanceVisibleRenderCall");
 	DebugFlags::registerFlag(ms_profileRegionOfInfluenceActive,   "ClientGraphics/Dpvs", "profileRegionOfInfluenceActive");
 	DebugFlags::registerFlag(ms_profileRegionOfInfluenceInactive, "ClientGraphics/Dpvs", "profileRegionOfInfluenceInactive");
 #endif
-
-
-	ms_useScissorRect = Graphics::supportsScissorRect();
 }
 
 // ----------------------------------------------------------------------
@@ -290,8 +270,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 				if (VisibilityProbe::current)
 					VisibilityProbe::reportCell(VisibilityProbe::current, cell);
 #endif
-				RenderWorld::cellVisible(cell);
-				cell->callPreVisibilityTraversalRenderHookFunctions();
+				m_callbacks.cellVisible(*cell);
 		} break;
 
 			////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -304,29 +283,18 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 			// the end for this profiler block is in QUERY_END
 			NP_PROFILER_BLOCK_ENTER(ms_reportingProfilerBlock);
 
-			if (ms_useScissorRect)
-			{
-				ms_scissorRectOffsetX = RenderWorld::getViewportX0();
-				ms_scissorRectOffsetY = RenderWorld::getViewportY0();
-			}
-
 #ifdef _DEBUG
 			ms_numberOfVisibleObjects = 0;
 			ms_numberOfPortalsCrossed = 0;
 #endif
 
-			m_objectRenderedThisFrame.clear();
-
-			ShaderPrimitiveSorter::pushCell(*ms_cameraCell);
+			m_callbacks.begin(*ms_cameraCell, RenderWorld::getViewportX0(), RenderWorld::getViewportY0());
 		} break;
 
 			////////////////////////////////////////////////////////////////////////////////////////////////////
 		case QUERY_END:
 		{
-			ShaderPrimitiveSorter::popCell();
-
-			if (ms_useScissorRect)
-				Graphics::setScissorRect(false, 0, 0, 0, 0);
+			m_callbacks.end();
 
 			// the begining of this profiler block is in QUERY_BEGIN
 			NP_PROFILER_BLOCK_LEAVE(ms_reportingProfilerBlock);
@@ -343,19 +311,19 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 				DPVS::PhysicalPortal *p = static_cast<DPVS::PhysicalPortal *>(o);
 				void *destinationUserPointer = p->getTargetCell()->getUserPointer();
 				const CellProperty *destinationCellProperty = static_cast<const CellProperty *>(destinationUserPointer);
-				ShaderPrimitiveSorter::pushCell(*destinationCellProperty);
+				m_callbacks.enterPortal(*destinationCellProperty);
 		} break;
 
 			////////////////////////////////////////////////////////////////////////////////////////////////////
 		case PORTAL_PRE_EXIT: 
 		{
-			ShaderPrimitiveSorter::popCell();
+			m_callbacks.leavePortal();
 		} break;
 
 			////////////////////////////////////////////////////////////////////////////////////////////////////
 		case VIEW_PARAMETERS_CHANGED:
 		{
-			if (ms_useScissorRect)
+			if (m_callbacks.usesScissor())
 			{
 				// request scissor rectangle from dPVS
 				int left = 0;
@@ -364,12 +332,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 				int bottom = 0;
 				getViewer()->getScissor(left, top, right, bottom);
 
-				// calculate our form of the scissor rect
-				int const scissorRectX      = ms_scissorRectOffsetX + left;
-				int const scissorRectY      = ms_scissorRectOffsetY + + top;
-				int const scissorRectWidth  = right - left;
-				int const scissorRectHeight = bottom - top;
-				Graphics::setScissorRect(true, scissorRectX, scissorRectY, scissorRectWidth, scissorRectHeight);
+				m_callbacks.setScissor(left, top, right, bottom);
 			}
 		}	break;
 
@@ -383,7 +346,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 #endif
 
 				const Object *ourObject = static_cast<const Object *>(getInstance()->getObject()->getUserPointer());
-				ourObject->setRegionOfInfluenceEnabled(true);
+				m_callbacks.region(*ourObject, true);
 
 #if PRODUCTION == 0
 				if (ms_profileRegionOfInfluenceActive)
@@ -402,7 +365,7 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 #endif
 
 				const Object * ourObject = static_cast<const Object *>(getInstance()->getObject()->getUserPointer());
-				ourObject->setRegionOfInfluenceEnabled(false);
+				m_callbacks.region(*ourObject, false);
 
 #if PRODUCTION == 0
 				if (ms_profileRegionOfInfluenceInactive)
@@ -426,38 +389,20 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 
 				DPVS::Object * dpvsObject = getInstance()->getObject();
 				const Appearance * ourAppearance = static_cast<const Appearance *>(dpvsObject->getUserPointer());
-				const Object * ourObject = ourAppearance->getOwner();
-
-				// portal appearances don't have objects
-				if (ourObject)
-				{
-					m_objectRenderedThisFrame.insert(ourObject->getNetworkId());
-
+				Transform const *pose = 0;
 #if COMMANDER_USE_DPVS_TRANSFORMS
-					if (m_useDpvsTransform)
-					{
-						// get the DPVS appearance to camera transform
-						DPVS::Matrix4x4 dpvsTransform;
-						getInstance()->getObjectToCameraMatrix(dpvsTransform);
-						Transform a2c(Transform::IF_none);
-						RenderWorld::convertToTransform(dpvsTransform, a2c);
-
-						// calculate the appearance to world transform
-						Transform a2w(Transform::IF_none);
-						a2w.multiply(ms_cameraToWorld, a2c);
-						ourAppearance->setTransform_w(a2w);
-					}
-					else
-#endif
-					{
-						ourAppearance->setTransform_w(ourObject->getTransform_o2w());
-					}
+				Transform world(Transform::IF_none);
+				if (ms_useDpvsTransform && ourAppearance->getOwner())
+				{
+					DPVS::Matrix4x4 matrix;
+					getInstance()->getObjectToCameraMatrix(matrix);
+					Transform local(Transform::IF_none);
+					RenderWorld::convertToTransform(matrix, local);
+					world.multiply(ms_cameraToWorld, local);
+					pose = &world;
 				}
-
-				ourAppearance->preRender();
-
-				// inform the appearance it was visible this frame
-				ourAppearance->setRenderedThisFrame();
+#endif
+				m_callbacks.immediate(*ourAppearance, pose);
 
 #if PRODUCTION == 0
 				if (ms_profileInstanceImmediateReport)
@@ -478,11 +423,31 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 				DPVS::Object * dpvsObject = getInstance()->getObject();
 				const Appearance * ourAppearance = static_cast<const Appearance *>(dpvsObject->getUserPointer());
 				NOT_NULL(ourAppearance);
-				const Object * ourObject = ourAppearance->getOwner();
-				NOT_NULL(ourObject);
-
-				// @todo if this object had a write shape, it can incorrectly occlude things behind it
-				if (!ourObject->isActive())
+#if defined(_DEBUG) || defined(SWG_VISIBILITY_COMPARE)
+				Object const *const ourObject = ourAppearance->getOwner();
+#endif
+#if defined(SWG_VISIBILITY_COMPARE)
+				if (VisibilityProbe::current && ourObject && ourObject->isActive())
+				{
+					DPVS::Matrix4x4 matrix;
+					getInstance()->getObjectToCameraMatrix(matrix);
+					VisibilityProbe::visible(*dpvsObject, *ourAppearance, matrix, ms_cameraToWorld);
+				}
+#endif
+				Transform const *pose = 0;
+#if COMMANDER_USE_DPVS_TRANSFORMS
+				Transform world(Transform::IF_none);
+				if (ms_useDpvsTransform)
+				{
+					DPVS::Matrix4x4 matrix;
+					getInstance()->getObjectToCameraMatrix(matrix);
+					Transform local(Transform::IF_none);
+					RenderWorld::convertToTransform(matrix, local);
+					world.multiply(ms_cameraToWorld, local);
+					pose = &world;
+				}
+#endif
+				if (!m_callbacks.visible(*ourAppearance, pose))
 				{
 #if PRODUCTION == 0
 					if (ms_profileInstanceVisible)
@@ -493,57 +458,6 @@ void RenderWorldCommander::command(DPVS::Commander::Command c)
 
 #ifdef _DEBUG
 				++ms_numberOfVisibleObjects;
-#endif
-
-#if defined(SWG_VISIBILITY_COMPARE)
-				if (VisibilityProbe::current)
-				{
-					DPVS::Matrix4x4 matrix;
-					getInstance()->getObjectToCameraMatrix(matrix);
-					VisibilityProbe::visible(*dpvsObject, *ourAppearance, matrix, ms_cameraToWorld);
-				}
-#endif
-				m_objectRenderedThisFrame.insert(ourObject->getNetworkId());
-
-#if COMMANDER_USE_DPVS_TRANSFORMS
-				if (ms_useDpvsTransform)
-				{
-					// get the DPVS appearance to camera transform
-					Transform a2w(Transform::IF_none);
-					DPVS::Matrix4x4 dpvsTransform;
-					getInstance()->getObjectToCameraMatrix(dpvsTransform);
-					Transform a2c(Transform::IF_none);
-					RenderWorld::convertToTransform(dpvsTransform, a2c);
-
-					// calculate the appearance to world transform
-					a2w.multiply(ms_cameraToWorld, a2c);
-					ourAppearance->setTransform_w(a2w);
-				}
-				else
-#endif
-				{
-					// use the o2w transform as the a2w transform
-					ourAppearance->setTransform_w(ourObject->getTransform_o2w());
-				}
-
-#if PRODUCTION == 0
-				char const * const typeName = ms_profileInstanceVisibleRenderCall ? typeid(*ourAppearance).name() : NULL;
-				NP_PROFILER_BLOCK_DEFINE(profilerBlockRenderCall, typeName);
-				if (typeName)
-					NP_PROFILER_BLOCK_ENTER(profilerBlockRenderCall);
-#endif
-
-				ourAppearance->render();
-
-				// inform the appearance it was visible this frame
-				ourAppearance->setRenderedThisFrame();
-
-#if PRODUCTION == 0
-				if (typeName)
-					NP_PROFILER_BLOCK_LEAVE(profilerBlockRenderCall);
-#endif
-
-#ifdef _DEBUG
 				if (ms_renderFrames)
 					ms_camera->addDebugPrimitive(new FrameDebugPrimitive(UtilityDebugPrimitive::S_none, ourAppearance->getTransform_w(), 1.0f));
 

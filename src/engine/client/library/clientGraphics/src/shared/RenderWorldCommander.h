@@ -12,7 +12,7 @@
 // ======================================================================
 
 class CellProperty;
-class NetworkId;
+namespace SceneVisibility { class Callbacks; }
 class Transform;
 class RenderWorldCamera;
 
@@ -29,17 +29,17 @@ public:
 	static int getNumberOfPortalsCrossed();
 #endif
 
-	static bool wasObjectRenderedThisFrame(NetworkId const & id);
 	static void setCamera(const RenderWorldCamera * camera, CellProperty const * cameraCell, Transform const & cameraToWorld);
 
 public:
 
-	RenderWorldCommander();
+	explicit RenderWorldCommander(SceneVisibility::Callbacks &callbacks);
 
 	virtual void command(DPVS::Commander::Command command);
 
 private:
 
+	SceneVisibility::Callbacks &m_callbacks;
 	RenderWorldCommander(const RenderWorldCommander &);
 	RenderWorldCommander &operator =(const RenderWorldCommander &);
 };

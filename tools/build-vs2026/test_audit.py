@@ -27,6 +27,25 @@ class VisibilityProjectTest(unittest.TestCase):
         self.assertNotIn("DPVS::Camera", source)
         self.assertNotIn("->resolveVisibility(", source)
 
+    def test_scene_callbacks_are_shared_and_provider_independent(self):
+        from xml.etree import ElementTree
+
+        graphics = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGraphics"
+        tree = ElementTree.parse(graphics / "build/win32/clientGraphics.vcxproj")
+        units = [unit for unit in tree.iterfind(".//{*}ClCompile[@Include]")
+                 if unit.get("Include").endswith("SceneVisibilityCallbacks.cpp")]
+        self.assertEqual(len(units), 1)
+        self.assertIsNone(units[0].get("Condition"))
+        self.assertIsNone(units[0].find("{*}ExcludedFromBuild"))
+        shared = graphics / "src/shared"
+        for ext in ("h", "cpp"):
+            source = (shared / ("SceneVisibilityCallbacks." + ext)).read_text()
+            self.assertNotIn("DPVS::", source)
+            self.assertNotIn("VisibilityProbe", source)
+        commander = (shared / "RenderWorldCommander.cpp").read_text(encoding="latin1")
+        for call in ("ShaderPrimitiveSorter::", "Graphics::setScissorRect", "->setRenderedThisFrame("):
+            self.assertNotIn(call, commander)
+
     def test_detail_and_mesh_use_the_same_visibility_switch(self):
         from xml.etree import ElementTree
 

@@ -8,6 +8,9 @@
 namespace
 {
 	using namespace VisibilityProbe;
+	constexpr auto portalClip = SceneVisibility::clipRect(40, 71, 3, 5, 35, 29);
+	static_assert(portalClip.x == 43 && portalClip.y == 76 && portalClip.width == 32 && portalClip.height == 24, "portal scissor");
+	static_assert(SceneVisibility::clipRect(8, 9, 4, 2, 4, 3).width == 0, "empty portal");
 	static_assert(!extraGridPoint(0,4) && !extraGridPoint(2,2), "original samples");
 	static_assert(extraGridPoint(1,1) && extraGridPoint(4,2), "interior and edge");
 	static_assert(gridPosition(-1,1,1) == -.5 && gridPosition(-1,1,4) == 1, "grid spacing");

@@ -83,7 +83,18 @@ environment rendering. Resolution still runs after exclusions and before
 cleanup. The camera is released before commander and library shutdown.
 
 The dPVS adapter remains the only rendering provider. Object registration,
-portal models, cell lifetimes and commander callbacks still depend on dPVS.
-An alternative provider needs an engine-owned callback interface before
-it can take over rendering. The experimental scan remains observational,
-apart from the separately guarded static submission trial.
+portal models, cell lifetimes and traversal still depend on dPVS.
+
+## Win32 v34 scene callbacks
+
+RenderWorld owns SceneVisibility::Callbacks for the lifetime of the commander.
+The commander translates dPVS events synchronously. Each query clears the
+rendered ID set and pushes the camera cell. Portal entry and exit balance the
+cell stack. Clip coordinates are relative to the viewport. Query end pops
+the camera cell and disables supported scissoring.
+
+Immediate events run preRender even for ownerless portals. Ordinary visibility
+requires an active owner. Both paths mark the appearance after its render
+hook. The experimental scan remains observational apart from the separately
+guarded static submission trial. A second provider still needs a source of
+cell, portal and object data independent of dPVS.
