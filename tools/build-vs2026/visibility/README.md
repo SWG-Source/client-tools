@@ -67,7 +67,7 @@ to rebuild the ordinary client before packaging.
 
 Create an empty file named `visibility-compare.enabled` beside the test EXE
 before launch. Delete the marker and restart to disable sampling. The probe
-appends class counts and UTC timestamps to `visibility-compare-v23.csv` in that
+appends class counts and UTC timestamps to `visibility-compare-v24.csv` in that
 directory. With the static trial enabled v22 samples at most twice per
 second. Otherwise it samples at most once per second. UTC includes
 milliseconds. Move the CSV between runs for separate logs.
@@ -433,3 +433,18 @@ terrain-only sample. static_late_mixed counts the same change when other
 occluders were also present. These two counts can overlap the raw count.
 Later results never feed a live decision. All counts describe reports,
 which can include the same object across multiple samples.
+
+## Screen-edge diagnostics (v24)
+
+For valid samples, bounds_margin splits into five exclusive outcomes.
+edge_near_plane covers behind-camera sentinels and biased near-plane
+failures. edge_offscreen means the original rectangle has no visible area.
+edge_close covers remaining targets nearer than 64 units. For distant
+targets, edge_partial means the original bounds cross the viewport and
+edge_padding means only the two-pixel depth margin crosses it.
+
+For the last two categories the probe clips the expanded rectangle to the
+viewport and tests it against terrain already submitted. edge_hidden counts
+occluded rectangles. Only the first such rectangle per sample gets a grid
+check (edge_grids). edge_covered requires all 25 rays to hit before the
+biased depth. This is a diagnostic only. Every edge case still draws.

@@ -14,6 +14,12 @@ namespace
 	static_assert(!blocksRay(a0,a1,a2,.25,.25,5), "gap");
 	static_assert(!blocksRay(a0,a1,a2,-.25,-.25,4), "equal depth");
 	static_assert(!blocksRay(a0,a0,a0,0,0,5), "degenerate");
+	static_assert(classifyEdge({2,2,3,3},true,2,1.5f,1) == EdgeCase::NearPlane, "near sentinel");
+	static_assert(classifyEdge({0,0,1,1},false,1.5f,1,1) == EdgeCase::NearPlane, "biased depth");
+	static_assert(classifyEdge({1,0,2,1},false,80,78,1) == EdgeCase::Outside, "touch only");
+	static_assert(classifyEdge({-2,-2,-.9f,-.9f},false,63,61,1) == EdgeCase::Close, "close corner");
+	static_assert(classifyEdge({-2,-2,-.9f,-.9f},false,64,62,1) == EdgeCase::Partial, "far corner");
+	static_assert(classifyEdge({0,0,1,1},false,64,62,1) == EdgeCase::Padding, "padding only");
 	static_assert(gridResult(true, true, true) == GridResult::Earlier, "all rays early");
 	static_assert(gridResult(true, false, true) == GridResult::Later, "extra rays late");
 	static_assert(gridResult(false, true, true) == GridResult::Later, "original rays late");
@@ -75,6 +81,10 @@ int main(int argc, char **)
 	occluder(f, cells, m, wall, 4, indices, 6, true);
 	reportObject(f, cells, m, {20,0,2}, .2f, true);
 	reportObject(f, cells, m, {0,0,8}, .2f, true, true);
+	// Straddles the right edge beyond the wall. Always retained.
+	reportObject(f, cells, m, {80,0,80}, .2f, false, false, "Border", cells+2, false, &m, &m);
+	if (skipStaticDraw(f, cells+2))
+		return 8;
 	// This near target is hidden without the depth margin. It must draw.
 	reportObject(f, cells, m, {0,0,4.5f}, .2f, false, false, "Edge", cells+2, false, &m, &m);
 	if (skipStaticDraw(f, cells+2))

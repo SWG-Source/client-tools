@@ -35,6 +35,22 @@ namespace VisibilityProbe
 			? NeighborMiss::Edge : NeighborMiss::Outside;
 	}
 
+	// Classify only reliable bounds rejected by expandForDepth. Check the
+	// original footprint first so padding cannot bring an offscreen mesh back.
+	enum class EdgeCase { NearPlane, Outside, Close, Partial, Padding, Count };
+
+	constexpr EdgeCase classifyEdge(Visibility::Rect r, bool behindNear, float nearest, float biased, float nearZ)
+	{
+		if (behindNear || !(biased > nearZ))
+			return EdgeCase::NearPlane;
+		if (r.left >= 1 || r.right <= -1 || r.bottom >= 1 || r.top <= -1)
+			return EdgeCase::Outside;
+		if (nearest < 64.f)
+			return EdgeCase::Close;
+		return r.left < -1 || r.right > 1 || r.bottom < -1 || r.top > 1
+			? EdgeCase::Partial : EdgeCase::Padding;
+	}
+
 	// NDC spans two units across each dimension of the viewport.
 	constexpr Visibility::Rect widenPortal(Visibility::Rect r, int pixels, int w, int h)
 	{

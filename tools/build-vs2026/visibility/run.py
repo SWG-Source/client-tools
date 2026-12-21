@@ -44,7 +44,7 @@ def check_probe(flags, library):
     with tempfile.TemporaryDirectory(dir=WORK, ignore_cleanup_errors=True) as folder:
         directory = Path(folder)
         exe = directory / "ProbeTest.exe"
-        log = directory / "visibility-compare-v23.csv"
+        log = directory / "visibility-compare-v24.csv"
         subprocess.run([*flags, "/W4", HERE / "ProbeTest.cpp", library], cwd=directory, check=True)
         subprocess.run([exe], cwd=WORK, check=True)
         if log.exists():
@@ -60,10 +60,10 @@ def check_probe(flags, library):
             rows = list(csv.DictReader(stream))
         expected = dict(valid=1, interior=0, cells=2, open=1, closed=1, cell_reports=3,
                         cell_misses=1, cell_not_captured=1, pad2_valid=1, pad2_cells_kept=0, pad2_objects_kept=1,
-                        pad8_valid=1, pad8_cells=0, pad8_objects=0, visible_reports=17, unbounded=2, unbounded_outside=1,
+                        pad8_valid=1, pad8_cells=0, pad8_objects=0, visible_reports=18, unbounded=2, unbounded_outside=1,
                         write_models=1, terrain_attempts=1, terrain_meshes=1, unmapped=1, uncertain=1,
                         portal_or_frustum_misses=4, other_cell_misses=1, neighbor_classes="Unknown=0:0:0:0:1:0", behind_near=1, edge_kept=1,
-                        beyond_edge=1, guarded_misses=3, screen_classes="Unknown=3:1", meshes=1, triangles=2, depth_tests=7, depth_misses=5,
+                        beyond_edge=1, guarded_misses=3, screen_classes="Unknown=3:1", meshes=1, triangles=2, depth_tests=8, depth_misses=5,
                         margin_kept=1, skeletal_kept=2, conservative_misses=2,
                         pose_mismatch=2, pose_position=2, pose_rotation=0, pose_scale=0, pose_invalid=0,
                         pose_other_cell=0, pose_local_match=1, pose_local_mismatch=1,
@@ -74,15 +74,18 @@ def check_probe(flags, library):
                         worn=1, worn_no_updates=1, worn_mismatch=1, worn_mismatch_no_updates=1,
                         other_mismatch_no_updates=0, worn_tested=1, worn_hidden=1,
                         aux_enabled=0, aux_created=0, aux_unworn=0, aux_in_world=0,
-                        static_enabled=0, static_candidates=2, static_tested=1, static_rechecks=1, static_skipped=0, grid_tests=1, grid_kept=0,
+                        static_enabled=0, static_candidates=3, static_tested=1, static_rechecks=1, static_skipped=0, grid_tests=1, grid_kept=0,
                         cooldown_kept=0, sample_interval_ms=1000,
-                        cached_stable=0, uncached_seen=0, uncached_stable=0, mesh_direct=4, mesh_detail=0, mesh_context=1, mesh_guard=1,
-                        mesh_terrain=0, mesh_bounds=1, mesh_budget=0,
-                        bounds_uncertain=0, bounds_margin=0, bounds_under32=1, bounds_32_to_64=0,
+                        cached_stable=0, uncached_seen=0, uncached_stable=0, mesh_direct=5, mesh_detail=0, mesh_context=1, mesh_guard=1,
+                        mesh_terrain=0, mesh_bounds=2, mesh_budget=0,
+                        bounds_uncertain=0, bounds_margin=1, bounds_under32=1, bounds_32_to_64=0,
                         hidden_under32=0, hidden_32_to_64=0, static_raw_hidden=0,
                         static_late_terrain=0, static_late_mixed=0,
+                        edge_near_plane=0, edge_offscreen=0, edge_close=0, edge_partial=1,
+                        edge_padding=0, edge_hidden=0, edge_grids=0, edge_covered=0,
                         terrain_timing="TestChunk=1:0:0:0|Unknown=1:1:0:0", diagnostic_grid="Unknown=1:0:0:0",
                         by_class=("Actor=1:1:0:0:0:0:1:0:1:1:0:0:0:0:1:0:0|"
+                                  "Border=1:0:0:0:0:0:0:0:1:0:0:0:0:0:0:0:0|"
                                   "Edge=1:1:0:0:0:1:0:0:1:0:0:0:0:0:0:0:0|"
                                   "Moving=2:1:0:0:0:0:1:0:2:2:0:0:0:2:0:0:0|"
                                   "TestChunk=1:1:1:1:0:0:0:1:1:0:0:1:0:0:0:0:0|"

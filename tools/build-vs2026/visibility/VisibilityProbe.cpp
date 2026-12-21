@@ -130,6 +130,8 @@ namespace VisibilityProbe
 		bool staticEligible = false;
 		unsigned cachedStable = 0, uncachedSeen = 0, uncachedStable = 0;
 		unsigned meshKinds[static_cast<unsigned>(MeshKind::Count)] = {};
+		unsigned edgeCases[static_cast<unsigned>(EdgeCase::Count)] = {};
+		unsigned edgeHidden = 0, edgeGrids = 0, edgeCovered = 0;
 		unsigned boundsUncertain = 0, boundsMargin = 0;
 		unsigned below32 = 0, below64 = 0, hiddenBelow32 = 0, hiddenBelow64 = 0;
 		unsigned staticRawHidden = 0, staticLateHidden = 0, staticLateMixed = 0;
@@ -222,7 +224,7 @@ namespace VisibilityProbe
 		if (!base)
 			return false;
 		base[1] = 0;
-		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v23.csv") ||
+		if (wcscpy_s(logPath, path) || wcscat_s(logPath, L"visibility-compare-v24.csv") ||
 			wcscat_s(path, L"visibility-compare.enabled"))
 			return false;
 		DWORD const attr = GetFileAttributesW(path);
@@ -729,6 +731,29 @@ namespace VisibilityProbe
 		counts.allBlocked += (hits == 5);
 	}
 
+	// Observe edge cases with the original submission-time terrain buffer.
+	// No return value or live draw budget is shared with the static gate.
+	static void inspectEdge(Frame &f, Bounds const &b, Rect expanded, float biased)
+	{
+		Target const &target = f.targets.back();
+		auto const reason = classifyEdge(b.rect, target.behindNear, b.nearestW, biased, f.projection.nearZ);
+		++f.edgeCases[static_cast<unsigned>(reason)];
+		if (reason != EdgeCase::Partial && reason != EdgeCase::Padding)
+			return;
+		Rect clipped;
+		if (!intersect({-1,-1,1,1}, expanded, clipped) ||
+			f.depthBuffer->TestRect(clipped.left, clipped.bottom, clipped.right, clipped.top, biased) != MOC::OCCLUDED)
+			return;
+		++f.edgeHidden;
+		if (f.edgeGrids)
+			return;
+		++f.edgeGrids;
+		bool center = false;
+		if (terrainHits(f, target, clipped, biased, center) == 5 &&
+			extraTerrainHits(f, target, clipped, biased) == extraPointCount())
+			++f.edgeCovered;
+	}
+
 	bool skipStaticDraw(Frame *f, void const *instance, MeshKind kind)
 	{
 		if (!f || !f->valid || kind >= MeshKind::Count)
@@ -773,6 +798,7 @@ namespace VisibilityProbe
 		{
 			++f->meshBounds;
 			++f->boundsMargin;
+			inspectEdge(*f, b, r, nearest);
 			return false;
 		}
 		if (b.nearestW < 64.f)
@@ -1024,7 +1050,7 @@ namespace VisibilityProbe
 		if (_wfopen_s(&file, logPath, L"ab") || !file)
 			return;
 		if (fseek(file, 0, SEEK_END) == 0 && ftell(file) == 0)
-			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,grid_tests,grid_kept,cooldown_kept,sample_interval_ms,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,bounds_uncertain,bounds_margin,bounds_under32,bounds_32_to_64,hidden_under32,hidden_32_to_64,static_raw_hidden,static_late_terrain,static_late_mixed,cell_not_captured,pad2_valid,pad2_cells_kept,pad2_objects_kept,pad8_valid,pad8_cells,pad8_objects,neighbor_classes,screen_classes,terrain_timing,diagnostic_grid,by_class\n");
+			fprintf(file, "utc,valid,interior,cells,open,closed,cell_reports,cell_misses,visible_reports,unmapped,uncertain,portal_or_frustum_misses,meshes,skipped,triangles,depth_tests,depth_misses,snapshot_ms,compare_ms,unbounded,unbounded_outside,write_models,terrain_attempts,terrain_meshes,margin_kept,skeletal_kept,conservative_misses,pose_mismatch,pose_position,pose_rotation,pose_scale,pose_invalid,pose_other_cell,pose_local_match,pose_local_mismatch,pose_tested,pose_hidden,pose_retested,pose_cleared,pose_newly_hidden,write_missing,write_registration,write_cell,write_transform,write_other_owner,write_attached,write_secondary,write_during_sample,write_matches_stored,write_matches_expected,worn,worn_no_updates,worn_mismatch,worn_mismatch_no_updates,other_mismatch_no_updates,worn_tested,worn_hidden,aux_enabled,aux_created,aux_unworn,aux_in_world,viewport_w,viewport_h,other_cell_misses,behind_near,edge_kept,beyond_edge,screen_parent,screen_engine_inside,guarded_misses,static_enabled,static_candidates,static_tested,static_rechecks,static_skipped,grid_tests,grid_kept,cooldown_kept,sample_interval_ms,mesh_direct,mesh_detail,mesh_fade,mesh_nonstatic,mesh_attached,mesh_portal,mesh_moving,mesh_children,mesh_template,mesh_other_detail,mesh_controller,mesh_uninitialized,mesh_missing_history,mesh_recent_write,mesh_pose_changed,mesh_nonclient,mesh_awaiting_repeat,mesh_detail_parent,mesh_detail_write,mesh_detail_level,uncached_seen,uncached_stable,cached_stable,mesh_context,mesh_guard,mesh_budget,mesh_terrain,mesh_bounds,bounds_uncertain,bounds_margin,bounds_under32,bounds_32_to_64,hidden_under32,hidden_32_to_64,static_raw_hidden,static_late_terrain,static_late_mixed,edge_near_plane,edge_offscreen,edge_close,edge_partial,edge_padding,edge_hidden,edge_grids,edge_covered,cell_not_captured,pad2_valid,pad2_cells_kept,pad2_objects_kept,pad8_valid,pad8_cells,pad8_objects,neighbor_classes,screen_classes,terrain_timing,diagnostic_grid,by_class\n");
 		SYSTEMTIME t;
 		GetSystemTime(&t);
 		fprintf(file, "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ,%d,%d,%zu,%u,%u,%zu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%.3f,%u,%u,%u,%u,%u,",
@@ -1060,6 +1086,10 @@ namespace VisibilityProbe
 		fprintf(file, "%u,%u,%u,%u,%u,%u,%u,%u,%u,", f->boundsUncertain, f->boundsMargin,
 			f->below32, f->below64, f->hiddenBelow32, f->hiddenBelow64,
 			f->staticRawHidden, f->staticLateHidden, f->staticLateMixed);
+		static_assert(static_cast<unsigned>(EdgeCase::Count) == 5, "Update edge CSV");
+		for (unsigned value : f->edgeCases)
+			fprintf(file, "%u,", value);
+		fprintf(file, "%u,%u,%u,", f->edgeHidden, f->edgeGrids, f->edgeCovered);
 		fprintf(file, "%u,%d,%u,%u,%d,%u,%u,", missingCellKeys,
 			int(narrow.valid), narrow.cells, narrow.objects, int(wide.valid), wide.cells, wide.objects);
 		bool first = true;
