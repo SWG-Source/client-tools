@@ -315,25 +315,6 @@ Texture::~Texture(void)
 
 // ----------------------------------------------------------------------
 
-void Texture::fetch() const
-{
-	++m_referenceCount;
-}
-
-// ----------------------------------------------------------------------
-
-void Texture::release() const
-{
-	if (--m_referenceCount < 1)
-	{
-		FATAL(m_referenceCount < 0, ("Texture reference count has gone negative"));
-		TextureList::removeFromList(this);
-		delete const_cast<Texture*>(this);
-	}
-}
-
-// ----------------------------------------------------------------------
-
 void Texture::loadSurface(TextureFormat format, CubeFace face, AbstractFile *fileInterface, int numberOfHighestMipmapLevelsToDiscard, int numberOfLowestMipmapLevelsToDiscard)
 {
 	UNREF(numberOfHighestMipmapLevelsToDiscard);

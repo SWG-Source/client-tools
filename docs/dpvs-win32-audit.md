@@ -215,3 +215,19 @@ created a visibility object and now return null directly.
 
 The clientObject appearance directory no longer stores raw owning dPVS
 object pointers. SharedObject and other client libraries still use dPVS.
+
+## Win32 v43 texture lifetime investigation
+
+V42 faulted while allocating a Texture for a Tatooine cantina wall shader.
+MemoryBlockManager::Allocator::allocate read an invalid free-list head
+before construction or DDS decoding. The shared pool can serve other types.
+The captured dumps lack the allocator's heap contents, so the original
+write remains unidentified.
+
+The DDS worker can acquire an existing texture by name. Previously the game
+thread could decide to delete the texture before locking the cache to erase
+it. A worker could acquire a reference in that interval. V43 locks reference
+changes and cache membership together, then destroys graphics resources
+outside the lock. This fixes a race but does not establish crash causality.
+Visibility behavior is unchanged. Retest by approaching and leaving the
+cantina repeatedly, including on a speeder. Preserve any new crash dump.
