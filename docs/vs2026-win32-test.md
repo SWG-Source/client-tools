@@ -341,3 +341,23 @@ in an x86 VS2026 developer prompt with a Direct3D 9 display.
 cd tools\build-vs2026
 python -c "import vendor; vendor.test_surfaces()"
 ```
+
+## Open playtest issues
+
+### Waypoint light column disappeared temporarily
+
+**Open.** Reported once with the v22 Win32 visibility trial (aee23ee60).
+One light column disappeared, returned after the player moved away and
+came back, and stayed visible. The location, exact time, and state of the
+radar icon were not recorded. Reproduction on the baseline is unconfirmed.
+
+The complete run contained 709 valid samples, zero skipped static draws,
+and no cell or portal disagreements. The log does not track individual
+waypoints or particle lifetimes. The cause remains unknown.
+
+To investigate, repeat the approach and retreat with the same waypoint,
+camera angle and graphics settings on the staging client and the preserved
+baseline. Record distance, time, any doorway crossing, and whether the
+radar icon and light column disappear together. If reproducible, trace
+world object creation, parent-cell changes and appearance updates in
+`ClientWaypointObject.cpp`.
