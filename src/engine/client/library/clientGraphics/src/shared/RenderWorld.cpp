@@ -34,7 +34,7 @@
 
 #include "SceneVisibility.h"
 #include "SceneVisibilityCallbacks.h"
-#include "dpvsCell.hpp"
+#include "DpvsSceneRegistration.h"
 #include "dpvsObject.hpp"
 #include "dpvsModel.hpp"
 
@@ -199,14 +199,8 @@ namespace RenderWorldNamespace
 
 	void                  remove();
 	void                  clearVisibleCells();
-	void                  inWorldAddDpvsObject(Object *object, DPVS::Object *dpvsObject);
-	void                  inWorldRemoveDpvsObject(DPVS::Object *dpvsObject);
-	DPVS::Cell           *createDpvsCell(CellProperty *owner);
-	void                  destroyDpvsCell(DPVS::Cell *dpvsCell);
-
 	DPVS::Object         *createDpvsPortal(Portal *owner);
-	void                  destroyDpvsPortal(DPVS::Object *dpvsPortal);
-	void                  closedStateChangedHookFunction(Portal &portal);
+
 
 	void                  deleteVisibleCellProperty(CellProperty const *cellProperty);
 
@@ -326,12 +320,12 @@ void RenderWorld::install()
 	ms_defaultModel = DPVS::SphereModel::create(center, 1.0f);
 	NOT_NULL(ms_defaultModel);
 
-	Object::setDpvsObjectHookFunctions(&inWorldAddDpvsObject, &inWorldRemoveDpvsObject, &leakedObject);
-	CellProperty::setCreateAndDestroyDpvsCellHookFunctions(createDpvsCell, destroyDpvsCell);
-	Portal::setHookFunctions(createDpvsPortal, destroyDpvsPortal, closedStateChangedHookFunction, true);
+	Object::setDpvsObjectHookFunctions(&DpvsSceneRegistration::attach, &DpvsSceneRegistration::detach, &leakedObject);
+	CellProperty::setCreateAndDestroyDpvsCellHookFunctions(DpvsSceneRegistration::createCell, DpvsSceneRegistration::destroyCell);
+	Portal::setHookFunctions(createDpvsPortal, DpvsSceneRegistration::destroyPortal, DpvsSceneRegistration::closedStateChanged, true);
 
 	// the world cell property has already been created by the time this function is called, so we have to fix up its dpvs cell
-	CellProperty::ms_worldCellProperty->m_dpvsCell = createDpvsCell(CellProperty::ms_worldCellProperty);
+	CellProperty::ms_worldCellProperty->m_dpvsCell = DpvsSceneRegistration::createCell(CellProperty::ms_worldCellProperty);
 
 	ms_visibleCellList.reserve(128);
 
@@ -347,7 +341,7 @@ void RenderWorld::remove()
 	ms_defaultModel->release();
 	ms_defaultModel = NULL;
 
-	destroyDpvsCell(CellProperty::ms_worldCellProperty->m_dpvsCell);
+	DpvsSceneRegistration::destroyCell(CellProperty::ms_worldCellProperty->m_dpvsCell);
 	CellProperty::ms_worldCellProperty->m_dpvsCell = NULL;
 
 	delete ms_visibilityCamera;
@@ -677,144 +671,34 @@ DPVS::RegionOfInfluence *RenderWorld::createUnboundedRegionOfInfluence(Object *o
 
 void RenderWorld::addObjectToWorld(DPVS::Object *dpvsObject, Object *owner)
 {
-	inWorldAddDpvsObject(owner, dpvsObject);
+	DpvsSceneRegistration::attach(owner, dpvsObject);
 }
 
 // ----------------------------------------------------------------------
 
 void RenderWorld::removeObjectFromWorld(DPVS::Object *dpvsObject)
 {
-	if (dpvsObject)
-	{
-#if defined(SWG_VISIBILITY_COMPARE)
-		VisibilityProbe::forgetWrite(dpvsObject);
-#endif
-		dpvsObject->setCell(NULL);
-	}
+	DpvsSceneRegistration::detach(dpvsObject);
 }
 
 // ----------------------------------------------------------------------
 
 bool RenderWorld::isObjectInWorld(DPVS::Object *dpvsObject)
 {
-	if (!dpvsObject)
-	{
-		return false;
-	}
-	else
-	{
-		return dpvsObject->getCell()!=NULL;
-	}
-}
-
-// ----------------------------------------------------------------------
-
-void RenderWorldNamespace::inWorldAddDpvsObject(Object *object, DPVS::Object *dpvsObject)
-{
-	if (!object || !dpvsObject)
-	{
-		return;
-	}
-
-	const CellProperty *cell = object->getParentCell();
-	NOT_NULL(cell);
-	if (!cell)
-	{
-		return;
-	}
-
-	DPVS::Cell *dpvsCell = cell->getDpvsCell();
-	NOT_NULL(dpvsCell);
-	if (!dpvsCell)
-	{
-		return;
-	}
-
-	const Transform o2c = object->getTransform_o2c();
-	DPVS::Matrix4x4 dpvsTransform;
-	RenderWorld::convertToDpvsTransform(o2c, object->getScale(), dpvsTransform, *object);
-
-	dpvsObject->setCell(dpvsCell);
-	dpvsObject->setObjectToCellMatrix(dpvsTransform);
-#if defined(SWG_VISIBILITY_COMPARE)
-	VisibilityProbe::recordWrite(dpvsObject, object, dpvsTransform.m, VisibilityProbe::WritePath::Registration);
-#endif
-}
-
-// ----------------------------------------------------------------------
-
-void RenderWorldNamespace::inWorldRemoveDpvsObject(DPVS::Object *dpvsObject)
-{
-	if (!dpvsObject)
-	{
-		return;
-	}
-#if defined(SWG_VISIBILITY_COMPARE)
-	VisibilityProbe::forgetWrite(dpvsObject);
-#endif
-	dpvsObject->setCell(NULL);
-}
-
-// ----------------------------------------------------------------------
-
-DPVS::Cell *RenderWorldNamespace::createDpvsCell(CellProperty *owner)
-{
-	DPVS::Cell *dpvsCell = DPVS::Cell::create();
-	dpvsCell->set(DPVS::Cell::REPORT_IMMEDIATELY, true);
-	dpvsCell->setUserPointer(owner);
-	return dpvsCell;
-}
-
-// ----------------------------------------------------------------------
-
-void RenderWorldNamespace::destroyDpvsCell(DPVS::Cell *dpvsCell)
-{
-	dpvsCell->release();
+	return DpvsSceneRegistration::attached(dpvsObject);
 }
 
 // ----------------------------------------------------------------------
 
 DPVS::Object *RenderWorldNamespace::createDpvsPortal(Portal *portal)
 {
-	IndexedTriangleList const & portalGeometry = portal->getGeometry();
-
-	// @todo these need to be shared as well
-	// create the target model
-	DPVS::MeshModel *dpvsPortalModel = RenderWorld::fetchMeshModel(portalGeometry, portal->isGeometryWindingOrderClockwise());
-	dpvsPortalModel->set(DPVS::Model::BACKFACE_CULLABLE, true);
-
-	// get the target cell in dpvs
-	DPVS::PhysicalPortal * dpvsPortal = 0;
-	if (portal->isDisabled())
-	{
-		// create the portal
-		dpvsPortal = DPVS::PhysicalPortal::create(dpvsPortalModel, NULL);
-	}
-	else
-	{
-		const CellProperty *targetCell = portal->getNeighbor()->getParentCell();
-		NOT_NULL(targetCell);
-		DPVS::Cell *dpvsTargetCell = targetCell->getDpvsCell();
-		NOT_NULL(dpvsTargetCell);
-
-		// create the portal
-		dpvsPortal = DPVS::PhysicalPortal::create(dpvsPortalModel, dpvsTargetCell);
-	}
-
-	NOT_NULL(dpvsPortal);
+	DPVS::Object *dpvsPortal = DpvsSceneRegistration::createPortal(portal);
 
 #if DO_OBJECT_TRACKING
 	CallStack callStack;
 	DebugHelp::getCallStack(callStack.callers, CALL_STACK_SIZE);
 	ms_callStacks[dpvsPortal] = callStack;
 #endif
-
-	IGNORE_RETURN(dpvsPortalModel->autoRelease());
-
-	// we want to be told when we enter and leave portals
-	dpvsPortal->set(DPVS::Object::INFORM_PORTAL_ENTER, true);
-	dpvsPortal->set(DPVS::Object::INFORM_PORTAL_EXIT, true);
-	dpvsPortal->set(DPVS::Object::INFORM_PORTAL_PRE_EXIT, true);
 
 	// create an appearance for the portal here.  This appearance doesn't render anything, but it
 	// present so that we can get a callback when the portal is determined to be visible so we
@@ -825,31 +709,11 @@ DPVS::Object *RenderWorldNamespace::createDpvsPortal(Portal *portal)
 	if (neighboringDoor)
 	{
 		PortalAppearance *portalAppearance = new PortalAppearance(neighboringDoor);
-		dpvsPortal->set(DPVS::Object::REPORT_IMMEDIATELY, true);
 		portal->setAppearance(portalAppearance);
-		dpvsPortal->setUserPointer(portalAppearance);
+		DpvsSceneRegistration::reportPortal(*dpvsPortal, *portalAppearance);
 	}
 
 	return dpvsPortal;
-}
-
-// ----------------------------------------------------------------------
-
-void RenderWorldNamespace::destroyDpvsPortal(DPVS::Object *dpvsPortal)
-{
-	dpvsPortal->release();
-}
-
-// ----------------------------------------------------------------------
-
-void RenderWorldNamespace::closedStateChangedHookFunction(Portal &portal)
-{
-	DPVS::Object *dpvsObject = portal.getDpvsObject();
-
-	if (dpvsObject != 0)
-	{
-		dpvsObject->set(DPVS::Object::ENABLED, !portal.isClosed());
-	}
 }
 
 // ----------------------------------------------------------------------

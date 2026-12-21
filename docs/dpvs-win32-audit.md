@@ -98,3 +98,19 @@ requires an active owner. Both paths mark the appearance after its render
 hook. The experimental scan remains observational apart from the separately
 guarded static submission trial. A second provider still needs a source of
 cell, portal and object data independent of dPVS.
+
+## Win32 v35 scene registration
+
+The v34 playtest recorded 352 samples, including 42 room samples. No observed
+visible candidate was rejected. The room samples covered building shells
+with no local or neighboring room candidates, so those remain unverified.
+
+DpvsSceneRegistration now handles object attachment, cell creation and
+transforms, portal targets, door callbacks and closed state. Normal objects
+use their parent cell and scaled local transform. Cell contents keep their
+existing local transform and bind to the cell itself. Both object removal
+paths clear the comparison record before detaching.
+
+The shared engine still stores dPVS handles. The next step is to separate
+the data describing an object placement from the backend handles used to
+apply it. Keep the existing door appearance and ownership in RenderWorld.

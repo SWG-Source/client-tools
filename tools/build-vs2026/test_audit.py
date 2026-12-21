@@ -46,6 +46,26 @@ class VisibilityProjectTest(unittest.TestCase):
         for call in ("ShaderPrimitiveSorter::", "Graphics::setScissorRect", "->setRenderedThisFrame("):
             self.assertNotIn(call, commander)
 
+    def test_registration_uses_the_render_world_probe_settings(self):
+        from xml.etree import ElementTree
+
+        graphics = Path(__file__).resolve().parents[2] / "src/engine/client/library/clientGraphics"
+        tree = ElementTree.parse(graphics / "build/win32/clientGraphics.vcxproj")
+        units = {}
+        for unit in tree.iterfind(".//{*}ClCompile[@Include]"):
+            name = unit.get("Include").split("\\")[-1]
+            if name in ("RenderWorld.cpp", "DpvsSceneRegistration.cpp"):
+                self.assertIsNone(unit.get("Condition"))
+                self.assertIsNone(unit.find("{*}ExcludedFromBuild"))
+                units[name] = [(setting.tag, setting.get("Condition"), setting.text)
+                               for setting in unit if "SwgVisibility" in setting.get("Condition", "")]
+        self.assertTrue(units["RenderWorld.cpp"])
+        self.assertEqual(units["RenderWorld.cpp"], units["DpvsSceneRegistration.cpp"])
+        for name in ("RenderWorld.cpp", "RenderWorld_CellNotification.cpp"):
+            source = (graphics / "src/shared" / name).read_text(encoding="latin1")
+            for call in ("->setCell(", "->setCellToWorldMatrix(", "DPVS::PhysicalPortal::create("):
+                self.assertNotIn(call, source)
+
     def test_detail_and_mesh_use_the_same_visibility_switch(self):
         from xml.etree import ElementTree
 

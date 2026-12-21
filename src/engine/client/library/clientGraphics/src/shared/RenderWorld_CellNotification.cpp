@@ -9,9 +9,7 @@
 #include "clientGraphics/FirstClientGraphics.h"
 #include "clientGraphics/RenderWorld_CellNotification.h"
 
-#include "sharedObject/CellProperty.h"
-
-#include "dpvs.hpp"
+#include "DpvsSceneRegistration.h"
 
 // ======================================================================
 
@@ -31,34 +29,14 @@ void RenderWorld::CellNotification::addToWorld(Object &object) const
 {
 	transformChanged(object);
 
-	const Object::DpvsObjects *dpvsObjects = object.getDpvsObjects();
-	if (dpvsObjects)
-	{
-		const CellProperty *cell = object.getCellProperty();
-		NOT_NULL(cell);
-		DPVS::Cell *dpvsCell = cell->getDpvsCell();
-		NOT_NULL(dpvsCell);
-
-		const Object::DpvsObjects::const_iterator iEnd = dpvsObjects->end();
-		for (Object::DpvsObjects::const_iterator i = dpvsObjects->begin(); i != iEnd; ++i)
-		{
-			DPVS::Object *dpvsObject = *i;
-			dpvsObject->setCell(dpvsCell);
-		}
-	}
+	DpvsSceneRegistration::attachCellContents(object);
 }
 
 // ----------------------------------------------------------------------
 
 void RenderWorld::CellNotification::removeFromWorld(Object &object) const
 {
-	const Object::DpvsObjects *dpvsObjects = object.getDpvsObjects();
-	if (dpvsObjects)
-	{
-		const Object::DpvsObjects::const_iterator iEnd = dpvsObjects->end();
-		for (Object::DpvsObjects::const_iterator i = dpvsObjects->begin(); i != iEnd; ++i)
-			(*i)->setCell(NULL);
-	}
+	DpvsSceneRegistration::detachCellContents(object);
 }
 
 // ----------------------------------------------------------------------
@@ -93,10 +71,7 @@ bool RenderWorld::CellNotification::positionAndRotationChanged(Object &object, b
 
 void RenderWorld::CellNotification::transformChanged(Object &object) const
 {
-	const Transform &c2w = object.getTransform_o2w();
-	DPVS::Matrix4x4 dpvsTransform;
-	convertToDpvsTransform(c2w, Vector::xyz111, dpvsTransform, object);
-	object.getCellProperty()->getDpvsCell()->setCellToWorldMatrix(dpvsTransform);
+	DpvsSceneRegistration::updateCellTransform(object);
 }
 
 // ======================================================================
