@@ -33,6 +33,45 @@ tools\build-vs2026 in the same prompt.
 python -B -c "import build; build.build_client(True)"
 ```
 
+## Release dependency checks
+
+Use a fresh checkout for verification. The first build fetches seven
+SHA-256 pinned inputs. On a machine with slow downloads, the files below
+can be copied individually from a trusted source cache into
+`src/compile/win32/vendor145`. The build checks each digest again.
+Leave extracted trees, object files, libraries and prior CMake caches behind.
+
+| Input | Use |
+| --- | --- |
+| pcre2-10.50.tar.gz | Command and animation search |
+| libjpeg-turbo-3.2.2.tar.gz | JPEG screenshots |
+| zlib-1.4.tar.gz and libxml2-2.15.4.tar.xz | Compression and XML |
+| miniaudio.h (0.11.23) | Audio decoding and playback |
+| ffmpeg-8.1.4.tar.xz | Bink movie and audio decoding |
+| make-4.4.1-3-x86_64.pkg.tar.zst | Build tool for FFmpeg |
+
+Release rebuilds the repository's STLport 4.5.3 with the x86 toolchain.
+Its iostream.cpp deliberately uses a private initialization segment for
+placement construction of stream objects. MSVC reports C4075 there.
+Require the stream regression test to pass and review other warnings.
+The FFmpeg configure step retries a busy test.exe output for up to three
+additional attempts. Persistent LNK1104 errors invalidate the configuration.
+
+The five-file native build uses Direct3D 9 and loads the system
+`d3dcompiler_47.dll` for shaders. TrackIR support checks the user's registry
+for an optional NPClient.dll. The direct import audit cannot identify every
+runtime load. Optional renderer comparisons link legacy D3DX9 as a reference.
+The Release renderer uses the Windows SDK. Release omits the old video
+capture SDK headers. Keep game data, test executables and SDK files out
+of the client overlay.
+
+Use the source checkout and a separate game folder for read-only media checks.
+
+```bat
+python -B tools\build-vs2026\audiotest.py E:\SWG-Win32-Staging
+python -B tools\build-vs2026\movietest.py E:\SWG-Win32-Staging
+```
+
 ## Test scope
 
 Install in a fresh copy of a working client, preserving your existing data

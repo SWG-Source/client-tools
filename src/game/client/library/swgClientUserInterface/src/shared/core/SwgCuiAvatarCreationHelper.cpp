@@ -662,11 +662,11 @@ CreatureObject * SwgCuiAvatarCreationHelper::duplicateCreatureWithClothesAndCust
 		TangibleObject * const tangibleDestHair = destHair ? destHair->asTangibleObject() : NULL;
 		if(tangibleSourceHair && tangibleDestHair)
 		{
-			CustomizationData const * const sourceCustomizationData = tangibleSourceHair->fetchCustomizationData();
-			if(sourceCustomizationData)
+			CustomizationData const * const sourceHairData = tangibleSourceHair->fetchCustomizationData();
+			if(sourceHairData)
 			{
-				std::string const & customizationDataStr = sourceCustomizationData->writeLocalDataToString();
-				sourceCustomizationData->release();
+				std::string const & customizationDataStr = sourceHairData->writeLocalDataToString();
+				sourceHairData->release();
 
 				CustomizationData * const targetCustomizationData = tangibleDestHair->fetchCustomizationData();
 				if(targetCustomizationData)

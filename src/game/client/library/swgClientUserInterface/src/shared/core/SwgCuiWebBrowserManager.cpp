@@ -132,6 +132,8 @@ void SwgCuiWebBrowserManager::update(float deltaTimeSecs)
 		s_postData.clear();
 		s_postDataLength = 0;
 	}
+#else
+	UNREF(deltaTimeSecs);
 #endif
 }
 
@@ -252,6 +254,8 @@ void SwgCuiWebBrowserManager::createWebBrowserPage(bool useHomePage)
 	browserWindow->activate();
 	browserWindow->setEnabled(true);
 	workspace->focusMediator(*browserWindow, true);
+#else
+	UNREF(useHomePage);
 #endif	
 }
 
@@ -278,6 +282,11 @@ void SwgCuiWebBrowserManager::setURL(std::string url, bool clearCachedURL, char 
 
 		s_timer.reset();
 	}
+#else
+	UNREF(url);
+	UNREF(clearCachedURL);
+	UNREF(postData);
+	UNREF(postDataLength);
 #endif
 }
 
@@ -317,5 +326,7 @@ void SwgCuiWebBrowserManager::setHomePage(std::string const & home)
 {
 #if DEBUG
 	s_homePage = home;
+#else
+	UNREF(home);
 #endif
 }

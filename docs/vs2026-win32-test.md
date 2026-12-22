@@ -20,7 +20,7 @@ CMake and Ninja under `src/compile/win32/vendor145`. The install prefix is local
 to that checkout. Subsequent builds reuse the cache. The build still uses
 repository-supplied third-party code and libraries.
 
-Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Use a fresh local checkout of feature/win32-shaders or extract the private source kit into a new directory. For the kit, read START-HERE.txt instead of running git rev-parse.
+Open **x86 Native Tools Command Prompt for VS 2026**. These commands use cmd.exe syntax. Use a fresh local checkout of feature/win32-release-candidate or extract the private source kit into a new directory. For the kit, read START-HERE.txt instead of running git rev-parse.
 
 ```bat
 cd /d C:\swg-v145
@@ -218,7 +218,7 @@ In the test copy only, set `disableCutScenes=0` under `[ClientGame]` in
 `user.cfg`. Check several profession videos in character creation with the
 volume up. The startup intro setting is separate.
 
-On feature/win32-shaders the v145 client decodes .bik files with a static
+The v145 client decodes .bik files with a static
 FFmpeg 8.1.4 build. The driver downloads SHA-256 pinned FFmpeg source and
 a GNU Make host tool from MSYS2. Git Bash runs the configure and make steps.
 The generated decoder and game remain x86. Allow several minutes on first
