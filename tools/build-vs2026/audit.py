@@ -112,6 +112,8 @@ def audit(native=False):
             errors.append(f"{log}: legacy DXErr9 input")
         if re.search(r"(?:^|[\\/])unicows\.lib$", text, re.I | re.M):
             errors.append(f"{log}: legacy Unicows library")
+        if re.search(r"[\\/]external[\\/]3rd[\\/]library[\\/]videocapture[\\/]", text, re.I):
+            errors.append(f"{log}: legacy capture SDK input")
         project = log.parents[2].name
         if project == "swgClientUserInterface" and log.name.lower().startswith("cl.read."):
             ui_inputs.update(text.lower().splitlines())
@@ -152,6 +154,9 @@ def audit(native=False):
             errors.append(f"{name}: legacy Unicows DLL reference")
         if b"mss32.dll" in lower:
             errors.append(f"{name}: legacy Miles DLL reference")
+        for retired_dll in ("blat.dll", "blat.exe", "vivoxsdk.dll", "swgtcg.dll"):
+            if any(retired_dll.encode(enc) in lower for enc in ("ascii", "utf-16-le")):
+                errors.append(f"{name}: retired runtime reference {retired_dll}")
         if project == "SwgClient":
             if b"binkw32.dll" in lower:
                 errors.append(f"{name}: legacy Bink DLL reference")
@@ -170,6 +175,8 @@ def audit(native=False):
                 errors.append(f"{name}: expected static JPEG, found {dll}")
             if re.match(r"(?:lib)?pcre.*\.dll$", dll, re.I):
                 errors.append(f"{name}: expected static PCRE2, found {dll}")
+            if re.fullmatch(r"(?:avcodec|avformat|avutil|swscale|swresample)(?:-\d+)?\.dll", dll, re.I):
+                errors.append(f"{name}: expected static FFmpeg, found {dll}")
             if LEGACY.search(dll):
                 errors.append(f"{name}: legacy dependency {dll}")
         print(f"{name}: {', '.join(imports)}")
@@ -178,7 +185,7 @@ def audit(native=False):
         if str(header).lower() not in ui_inputs:
             errors.append(f"Missing PCRE2 header input {header}")
         for name in ("pcre2-8-static.lib", "libzs.lib", "libxml2s.lib", "swgaudio.lib", "swgmovie.lib", "avformat.lib",
-                     "avcodec.lib", "swscale.lib", "avutil.lib"):
+                     "avcodec.lib", "swscale.lib", "swresample.lib", "avutil.lib"):
             expected = BUILD / "vendor145/prefix/lib" / name
             if str(expected).lower() not in client_inputs:
                 errors.append(f"Missing modern static link input {expected}")

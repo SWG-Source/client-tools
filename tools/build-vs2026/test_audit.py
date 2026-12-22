@@ -429,6 +429,29 @@ class AuditTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "legacy Bink SDK"):
             self.check()
 
+    def test_capture_sdk_headers(self):
+        self.log.write_text(r"C:\src\external\3rd\library\VideoCapture\AudioCapture\AudioCapture.h",
+                            encoding="utf-16")
+        with self.assertRaisesRegex(SystemExit, "legacy capture SDK"):
+            self.check()
+
+    def test_retired_runtime_names(self):
+        for name in ("BLAT.dll", "Blat.exe", "VivoxSDK.dll", "SWGTCG.dll"):
+            for encoding in ("ascii", "utf-16-le"):
+                with self.subTest(name=name, encoding=encoding):
+                    self.write_image(0x14C)
+                    with self.image.open("ab") as f:
+                        f.write(name.encode(encoding))
+                    with self.assertRaisesRegex(SystemExit, "retired runtime reference"):
+                        self.check()
+
+    def test_dynamic_ffmpeg(self):
+        for dll in ("avcodec-62.dll", "avformat.dll", "swresample-6.DLL", "swscale.dll", "avutil.dll"):
+            with self.subTest(dll=dll):
+                self.dump.return_value = f"    {dll}\n"
+                with self.assertRaisesRegex(SystemExit, "expected static FFmpeg"):
+                    self.check()
+
     def test_runtime_miles(self):
         with self.image.open("ab") as f:
             f.write(b"Mss32.DLL")

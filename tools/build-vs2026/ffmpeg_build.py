@@ -22,6 +22,25 @@ CONFIG = [
 ]
 
 
+def configure_command(src, out):
+    # The MSVC probes reuse one output. Retry only a locked probe output,
+    # never a missing library, another linker error or a failed execution.
+    wrapper = out / "probe-link"
+    wrapper.write_text(f"""#!/bin/sh
+linker=../{src.name}/compat/windows/mslink
+for delay in 1 2 4; do
+    result=$("$linker" "$@" 2>&1)
+    status=$?
+    case "$result" in
+        *LNK1104*ffconf.*test.exe*) echo "Retrying busy FFmpeg probe output in $delay s" >&2; sleep "$delay" ;;
+        *) printf '%s\\n' "$result"; exit "$status" ;;
+    esac
+done
+exec "$linker" "$@"
+""", encoding="ascii", newline="\n")
+    return f"../{src.name}/configure --ld=./probe-link " + " ".join(CONFIG)
+
+
 def build():
     if os.getenv("VSCMD_ARG_TGT_ARCH") != "x86" or os.getenv("VisualStudioVersion") != "18.0":
         raise SystemExit("Use a VS2026 x86 developer prompt.")
@@ -48,10 +67,10 @@ def build():
         subprocess.run([shell, "--noprofile", "--norc", "-c", command],
                        cwd=out, env=env, check=True)
     if not (out / "config.h").exists():
-        bash(f"../{src.name}/configure " + " ".join(CONFIG))
+        bash(configure_command(src, out))
         log = (out / "ffbuild/config.log").read_text(errors="replace")
         if "LNK1104" in log:
-            (out / "config.h").rename(out / "config.h.incomplete")
+            (out / "config.h").replace(out / "config.h.incomplete")
             raise SystemExit("FFmpeg configuration could not write a probe. Inspect ffbuild/config.log before retrying.")
     # Validate the UCRT math functions together before correcting false negatives.
     math = "atanf atan2f cbrt cbrtf copysign cosf erf exp2 exp2f expf hypot isfinite isinf isnan ldexpf llrint llrintf log2 log2f log10f lrint lrintf powf rint round roundf sinf trunc truncf"
