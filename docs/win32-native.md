@@ -197,16 +197,18 @@ the stable client or feed this build through its patcher.
 
 ## Stable release requirement for Kuat
 
-The local configs repository disabled the tutorial in commit 8e3a55a.
-The current multiserver preload table excludes tutorial startup.
-The client still forwards the character creation selection. A ground
-start during QA does not validate the tutorial.
+The December 7 startup log reported a missing tutorial entry in the preload
+table. Config commit 8e3a55a disabled the tutorial. The later 6f5e851 change
+selected the atmospheric table in the active configuration. The client
+still forwards the character creation selection.
 
-- [ ] Confirm the effective CentralServer and PlanetServer configuration
-  on Kuat. Record the running server revision and preload table.
-- [ ] Test a compatible tutorial PlanetServer startup path on a server
-  test branch. Check the tutorial GameServer assignments and world
-  preload before enabling newbieTutorialEnabled and startPlanet=tutorial.
+- [x] Verify Kuat's Restuss image efd714d has the tutorial disabled and
+  uses preload_list_atmospheric_corellia2.iff. Its compiled table assigns
+  all four tutorial regions to server 1. Corellia uses servers 1 and 2.
+- [x] Prepare config 339ee18 on the Restuss baseline. Only two active
+  settings change, newbieTutorialEnabled=1 and startPlanet=tutorial.
+- [ ] Confirm Kuat reaches ready with 38 PlanetServers and 39 GameServers,
+  including one tutorial GameServer and both Corellia GameServers.
 - [ ] Confirm all existing worlds still start after a server restart.
 - [ ] Create a fresh character with the tutorial checked, play through it,
   complete the Tatooine handoff and reconnect successfully.
