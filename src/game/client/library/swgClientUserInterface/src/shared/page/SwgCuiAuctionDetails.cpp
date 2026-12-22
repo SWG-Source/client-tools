@@ -183,15 +183,16 @@ void SwgCuiAuctionDetails::populate        (const Data & data)
 	tmpStr = UIUtils::FormatDelimitedInteger(tmpStr);
 	m_textPrice->SetLocalText (tmpStr);
 	
-	const bool isRetrievable  = AuctionManagerClient::isItemRetrievable (data.header.itemId);
-	const bool isWithdrawable = !isRetrievable && AuctionManagerClient::isItemWithdrawable (data.header.itemId);
+	bool const carried = CuiAuctionManager::isBrowsingCarriedBazaar ();
+	const bool isRetrievable  = !carried && AuctionManagerClient::isItemRetrievable (data.header.itemId);
+	const bool isWithdrawable = !carried && !isRetrievable && AuctionManagerClient::isItemWithdrawable (data.header.itemId);
 	const bool isAcceptable   = isWithdrawable && AuctionManagerClient::isItemAcceptable (data.header.itemId);
 
 	m_buttonRetrieve->SetVisible (isRetrievable);
 	m_buttonWithdraw->SetVisible (isWithdrawable);
 	m_buttonAccept->SetVisible   (isAcceptable);
 
-	m_buttonBid->SetVisible (!isRetrievable && !isWithdrawable && !isAcceptable);
+	m_buttonBid->SetVisible (!carried && !isRetrievable && !isWithdrawable && !isAcceptable);
 
 	const bool isCommodity = AuctionManagerClient::isAtCommodityMarket ();
 	
@@ -338,6 +339,9 @@ void SwgCuiAuctionDetails::populateDetails (const Data & data)
 
 void SwgCuiAuctionDetails::OnButtonPressed   (UIWidget * context)
 {
+	if (CuiAuctionManager::isBrowsingCarriedBazaar () && context != m_buttonExit && context != m_buttonNext && context != m_buttonPrev)
+		return;
+
 	if (context == m_buttonExit)
 	{
 		closeThroughWorkspace ();

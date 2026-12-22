@@ -387,6 +387,16 @@ void SwgCuiAuctionListBase::update (float deltaTimeSecs)
 	{
 		m_elapsedTime = 0.0f;
 
+		if (CuiAuctionManager::isBrowsingCarriedBazaar ())
+		{
+			ClientObject const * const terminal = dynamic_cast<ClientObject const *>(AuctionManagerClient::getMarketObjectId ().getObject ());
+			if (!terminal || !CuiAuctionManager::isCarriedBazaar (*terminal))
+			{
+				closeThroughWorkspace ();
+				return;
+			}
+		}
+
 		AuctionManagerClient::AuctionListType alt = AuctionManagerClient::T_numTypes;
 		switch (m_type)
 		{

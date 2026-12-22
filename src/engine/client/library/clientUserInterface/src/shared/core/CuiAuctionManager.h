@@ -10,6 +10,7 @@
 
 //======================================================================
 
+class ClientObject;
 class NetworkId;
 class StringId;
 
@@ -49,6 +50,10 @@ public:
 	static void              handleReject          (const NetworkId & itemId, bool confirmed);
 
 	static void              handleStartVendor     (const NetworkId & vendorId, const std::string & mediatorName);
+	static bool              isPortableBazaar (ClientObject const & object);
+	static bool              isCarriedBazaar (ClientObject const & object);
+	static bool              isBrowsingCarriedBazaar ();
+
 	static void              handleStartAuction    (const NetworkId & marketId, const std::string & mediatorName);
 
 	static void              handleOnItemRetrieved (const std::pair<NetworkId, ResultInfo> & payload);

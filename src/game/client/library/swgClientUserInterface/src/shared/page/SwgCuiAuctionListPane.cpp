@@ -288,6 +288,14 @@ SwgCuiAuctionListPane::~SwgCuiAuctionListPane ()
 
 void SwgCuiAuctionListPane::performActivate ()
 {
+	if (m_type == SwgCuiAuctionPaneTypes::T_all && m_buttonBid)
+	{
+		// Both market types reuse the same page and button.
+		bool const canBid = !CuiAuctionManager::isBrowsingCarriedBazaar ();
+		m_buttonBid->SetVisible (canBid);
+		m_buttonBid->SetEnabled (canBid);
+	}
+
 	if (m_filter)
 		m_filter->activate ();
 
@@ -474,7 +482,7 @@ void SwgCuiAuctionListPane::enterBid () const
 
 void SwgCuiAuctionListPane::enterBid (const NetworkId & auctionId) const
 {
-	if (!auctionId.isValid ())
+	if (CuiAuctionManager::isBrowsingCarriedBazaar () || !auctionId.isValid ())
 		return;
 
 	const AuctionManagerClientData * data = AuctionManagerClient::findAuction (auctionId);
@@ -627,7 +635,7 @@ void SwgCuiAuctionListPane::onViewContextRequest (const View::Messages::ContextR
 			{				
 				pop->AddItem (PopupData::details, CuiStringIdsAuction::details.localize ());
 				
-				if (m_buttonBid)
+				if (m_buttonBid && !CuiAuctionManager::isBrowsingCarriedBazaar ())
 				{
 					if (data->header.buyNowPrice > 0)
 						pop->AddItem (PopupData::buy, CuiStringIdsAuction::buy.localize ());

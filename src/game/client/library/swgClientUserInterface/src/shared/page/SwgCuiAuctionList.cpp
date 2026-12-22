@@ -10,6 +10,7 @@
 
 #include "swgClientUserInterface/SwgCuiAuctionPaneTypes.h"
 #include "clientUserInterface/CuiStringIdsAuction.h"
+#include "clientUserInterface/CuiAuctionManager.h"
 #include "clientGame/AuctionManagerClient.h"
 #include "clientGame/Game.h"
 #include "sharedObject/CachedNetworkId.h"
@@ -18,7 +19,8 @@
 
 SwgCuiAuctionList::SwgCuiAuctionList (UIPage & page) :
 SwgCuiAuctionListBase ("SwgCuiAuctionList", page),
-m_marketObjectId      ()
+m_marketObjectId      (),
+m_carriedBazaar       (false)
 {
 	setState (MS_closeable);
 	setState (MS_closeDeactivates);
@@ -45,8 +47,13 @@ void SwgCuiAuctionList::performActivate ()
 
 	const CachedNetworkId & marketObjectId = AuctionManagerClient::getMarketObjectId ();
 
-	if ((marketObjectId != m_marketObjectId) || Game::getSinglePlayer())
-		setTabs (s_tabInfo, s_numTabs);
+	bool const carried = CuiAuctionManager::isBrowsingCarriedBazaar ();
+	if (marketObjectId != m_marketObjectId || carried != m_carriedBazaar || Game::getSinglePlayer())
+	{
+		// Only All Auctions is available on a carried terminal.
+		setTabs (s_tabInfo, carried ? 1 : s_numTabs);
+		m_carriedBazaar = carried;
+	}
 
 	m_marketObjectId = marketObjectId;
 

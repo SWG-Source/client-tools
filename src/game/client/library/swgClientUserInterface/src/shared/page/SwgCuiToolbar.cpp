@@ -34,6 +34,7 @@
 #include "clientUserInterface/CuiIconManager.h"
 #include "clientUserInterface/CuiInputNames.h"
 #include "clientUserInterface/CuiInventoryManager.h"
+#include "clientUserInterface/CuiAuctionManager.h"
 #include "clientUserInterface/CuiMenuInfoHelper.h"
 #include "clientUserInterface/CuiMessageQueueManager.h"
 #include "clientUserInterface/CuiPreferences.h"
@@ -2113,7 +2114,8 @@ bool SwgCuiToolbar::performToolbarAction(int slot, bool pet)
 
 	ClientObject * const toolbarObject = item->type == CuiDragInfoTypes::CDIT_object ? item->getClientObject() : 0;
 
-	if (item->type == CuiDragInfoTypes::CDIT_none)
+	if (item->type == CuiDragInfoTypes::CDIT_none ||
+		(toolbarObject && CuiAuctionManager::isPortableBazaar (*toolbarObject) && !CuiAuctionManager::isCarriedBazaar (*toolbarObject)))
 	{
 		CuiSoundManager::play (CuiSounds::negative);
 	}
@@ -4245,10 +4247,10 @@ void SwgCuiToolbar::setDefaultAction(int slot, bool activateActionIfNeeded)
 
 		ClientObject * object = getObjectFromSlot(slot);
 
-		if (object && object->getGameObjectType() == SharedObjectTemplate::GOT_data_ship_control_device)
+		if (object && (object->getGameObjectType() == SharedObjectTemplate::GOT_data_ship_control_device || CuiAuctionManager::isPortableBazaar (*object)))
 		{
 			// Restoring or scrolling slots also calls setDefaultAction, without activation.
-			if (activateActionIfNeeded)
+			if (activateActionIfNeeded && (!CuiAuctionManager::isPortableBazaar (*object) || CuiAuctionManager::isCarriedBazaar (*object)))
 				performToolbarAction(slot);
 			m_clickedInActionBar = false;
 			return;

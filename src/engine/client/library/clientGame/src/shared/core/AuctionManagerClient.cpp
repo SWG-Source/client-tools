@@ -63,6 +63,7 @@ namespace
 
 	typedef stdmap<NetworkId, Auction::ItemDataDetails>::fwd DetailsMap;
 	DetailsMap            s_details;
+	uint8                 s_pendingBrowseRequest = 0;
 
 	namespace Transceivers
 	{
@@ -238,6 +239,7 @@ void AuctionManagerClient::remove ()
 
 void AuctionManagerClient::reset ()
 {
+	s_pendingBrowseRequest = 0;
 	for (ObjectMap::iterator it = s_objects.begin (); it != s_objects.end (); ++it)
 	{
 		ClientObject * const obj = (*it).second.getPointer ();
@@ -516,8 +518,13 @@ ClientObject * AuctionManagerClient::getClientObjectForAuction (const NetworkId 
 
 //----------------------------------------------------------------------
 
-void AuctionManagerClient::receiveHeaders       (const AuctionHeaderVector & ahv, int queryOffset, bool hasMorePages)
+void AuctionManagerClient::receiveHeaders       (const AuctionHeaderVector & ahv, int queryOffset, bool hasMorePages, int requestId)
 {
+	// Discard headers from a view closed while switching terminals.
+	if (!Game::getSinglePlayer () && (!s_pendingBrowseRequest || requestId != s_pendingBrowseRequest))
+		return;
+
+	s_pendingBrowseRequest = 0;
 	handleReceiveHeaders (T_all, ahv, queryOffset, hasMorePages);
 }
 
@@ -1304,6 +1311,7 @@ uint8 AuctionManagerClient::requestAuctions(int locationSearchType, int objectTy
 	const AuctionQueryHeadersMessage msg (static_cast<AuctionQueryHeadersMessage::AuctionLocationSearch>(locationSearchType), ms_marketObjectId, s_sequence, AuctionQueryHeadersMessage::AST_ByAll, objectType, objectTypeExactMatch, objectTemplateId, textFilterAll, textFilterAny, priceFilterMin, priceFilterMax, priceFilterIncludesFee, advancedSearch, advancedSearchMatchAllAny, false, static_cast<uint16>(startingIndex));
 	GameNetwork::send (msg, true);
 
+	s_pendingBrowseRequest = s_sequence;
 	s_listRequestOutstanding [T_all] = true;
 
 	return s_sequence;

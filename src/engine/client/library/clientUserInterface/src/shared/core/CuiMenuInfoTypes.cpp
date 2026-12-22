@@ -235,6 +235,7 @@ namespace Cui
 
 			MAKE_ID(EXTRACT_OBJECT,        none,                      extract_object,                       0);
 			MAKE_ID(TERMINAL_AUCTION_USE,  terminal_bazaar,           terminal_auction_use,                 CursorPaths::use);
+			MAKE_ID(TERMINAL_AUCTION_USE,  terminal_misc,             terminal_auction_use,                 CursorPaths::use);
 			MAKE_ID(TERMINAL_AUCTION_USE,  vendor,                    vendor_use,                           CursorPaths::use);
 			MAKE_ID(TERMINAL_AUCTION_USE,  creature,                  vendor_use,                           CursorPaths::use);
 

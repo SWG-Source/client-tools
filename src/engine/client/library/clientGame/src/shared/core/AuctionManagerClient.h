@@ -202,7 +202,7 @@ public:
 	static void                      reset                        ();
 	static void                      pruneObjects                 ();
 
-	static void                      receiveHeaders                      (const AuctionHeaderVector & ahv, int queryOffset, bool hasMorePages);
+	static void                      receiveHeaders                      (const AuctionHeaderVector & ahv, int queryOffset, bool hasMorePages, int requestId = 0);
 	static void                      receiveHeadersSales                 (const AuctionHeaderVector & ahv, int queryOffset, bool hasMorePages);
 	static void                      receiveHeadersBids                  (const AuctionHeaderVector & ahv, int queryOffset, bool hasMorePages);
 	static void                      receiveHeadersAvailable             (const AuctionHeaderVector & ahv, int queryOffset, bool hasMorePages);

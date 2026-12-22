@@ -42,6 +42,7 @@
 #include "clientUserInterface/CuiConversationManager.h"
 #include "clientUserInterface/CuiCraftManager.h"
 #include "clientUserInterface/CuiInventoryManager.h"
+#include "clientUserInterface/CuiAuctionManager.h"
 #include "clientUserInterface/CuiIoWin.h"
 #include "clientUserInterface/CuiManager.h"
 #include "clientUserInterface/CuiMediator.h"
@@ -1019,6 +1020,7 @@ bool CuiRadialMenuManager::populateMenu (CuiMenuInfoHelper & helper, const Objec
 	const bool isNestedInventory = tangible ? CuiInventoryManager::isNestedInventory (*tangible) : 0;
 	const bool isNestedEquipped  = tangible ? CuiInventoryManager::isNestedEquipped (*tangible)  : 0;
 	const bool isOnPlayer        = isNestedInventory || isNestedEquipped;
+	const bool isCarriedBazaar  = isNestedInventory && CuiAuctionManager::isPortableBazaar (*tangible);
 	bool const isBuildoutObject = object.getNetworkId() < NetworkId::cms_invalid;
 
 	if ((tangible != 0) && (!cs_canBeManipulatedManager.canBeManipulated(tangible)))
@@ -1290,9 +1292,10 @@ bool CuiRadialMenuManager::populateMenu (CuiMenuInfoHelper & helper, const Objec
 			helper.addSubMenu (loot_id, LOOT, got);
 		}
 
-		else if (got == SharedObjectTemplate::GOT_terminal_bazaar || got == SharedObjectTemplate::GOT_vendor || tangible->hasCondition (TangibleObject::C_vendor))
+		else if (got == SharedObjectTemplate::GOT_terminal_bazaar || got == SharedObjectTemplate::GOT_vendor || tangible->hasCondition (TangibleObject::C_vendor) ||
+			isCarriedBazaar)
 		{
-			if (!isOnPlayer)
+			if (!isOnPlayer || isCarriedBazaar)
 			{
 				helper.addRootMenu (TERMINAL_AUCTION_USE, got);
 				if (defaultOnly)
@@ -1600,7 +1603,7 @@ bool CuiRadialMenuManager::populateMenu (CuiMenuInfoHelper & helper, const Objec
 		case SharedObjectTemplate::GOT_terminal_travel:
 		case SharedObjectTemplate::GOT_terminal_space:
 			{
-				if (!player->isIncapacitated() && !player->isDead())
+				if (!isCarriedBazaar && !player->isIncapacitated() && !player->isDead())
 				{
 					helper.addRootMenu (ITEM_USE, got);
 					if (defaultOnly)

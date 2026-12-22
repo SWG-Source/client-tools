@@ -24,6 +24,7 @@
 #include "UITreeView.h"
 #include "UnicodeUtils.h"
 #include "clientGame/AuctionManagerClient.h"
+#include "clientUserInterface/CuiAuctionManager.h"
 #include "clientGame/ClientObject.h"
 #include "clientGame/ObjectAttributeManager.h"
 #include "clientUserInterface/CuiMessageBox.h"
@@ -630,6 +631,19 @@ SwgCuiAuctionFilter::~SwgCuiAuctionFilter ()
 
 void SwgCuiAuctionFilter::performActivate ()
 {
+	if (AuctionManagerClient::isAtCommodityMarket ())
+	{
+		bool const carried = CuiAuctionManager::isBrowsingCarriedBazaar ();
+		if (m_radioGalaxy && carried)
+			m_radioGalaxy->SetChecked (true);
+		if (m_radioPlanet)
+			m_radioPlanet->SetEnabled (!carried);
+		if (m_radioCity)
+			m_radioCity->SetEnabled (!carried);
+		if (m_radioMarket)
+			m_radioMarket->SetEnabled (!carried);
+	}
+
 	m_callback->connect (*this, &SwgCuiAuctionFilter::onItemTypeListChanged, static_cast<AuctionManagerClient::Messages::ItemTypeListChanged*> (0));
 	m_callback->connect (*this, &SwgCuiAuctionFilter::onResourceTypeListChanged, static_cast<AuctionManagerClient::Messages::ResourceTypeListChanged*> (0));
 
@@ -1637,10 +1651,10 @@ void SwgCuiAuctionFilter::reset ()
 	if (!obj)
 		return;
 
-	if (m_radioCity)
-	{
+	if (m_radioGalaxy && CuiAuctionManager::isBrowsingCarriedBazaar ())
+		m_radioGalaxy->SetChecked (true);
+	else if (m_radioCity)
 		m_radioCity->SetChecked (true);
-	}
 }
 
 //----------------------------------------------------------------------
@@ -2141,7 +2155,7 @@ void SwgCuiAuctionFilter::requestUpdate ()
 
 int SwgCuiAuctionFilter::getSelectedLocation () const 
 {
-	if (m_radioGalaxy && m_radioGalaxy->IsChecked ())
+	if (CuiAuctionManager::isBrowsingCarriedBazaar () || (m_radioGalaxy && m_radioGalaxy->IsChecked ()))
 		return 0;
 	if (m_radioPlanet && m_radioPlanet->IsChecked ())
 		return 1;

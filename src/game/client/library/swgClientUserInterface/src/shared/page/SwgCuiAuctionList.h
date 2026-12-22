@@ -31,6 +31,7 @@ private:
 	SwgCuiAuctionList ();
 
 	NetworkId             m_marketObjectId;
+	bool                  m_carriedBazaar;
 };
 
 //======================================================================

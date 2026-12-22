@@ -638,7 +638,7 @@ bool  SwgCuiHudAction::performAction (const std::string & id, const Unicode::Str
 			ClientObject * const clientObject = obj->asClientObject();
 			if (clientObject)
 			{
-				if (clientObject->getGameObjectType() == SharedObjectTemplate::GOT_terminal_bazaar)
+				if (clientObject->getGameObjectType() == SharedObjectTemplate::GOT_terminal_bazaar || CuiAuctionManager::isCarriedBazaar (*clientObject))
 				{
 					CuiAuctionManager::handleStartAuction (obj->getNetworkId (), CuiMediatorTypes::WS_AuctionList);
 				}

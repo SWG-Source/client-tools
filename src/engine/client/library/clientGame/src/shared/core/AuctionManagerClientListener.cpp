@@ -69,7 +69,7 @@ namespace
 				switch (msg.getTypeFlag ())
 				{
 				case AuctionQueryHeadersMessage::AST_ByAll:
-					AuctionManagerClient::receiveHeaders          (msg.getAuctionData (), msg.getQueryOffset (), msg.getHasMorePages ());
+					AuctionManagerClient::receiveHeaders          (msg.getAuctionData (), msg.getQueryOffset (), msg.getHasMorePages (), msg.getRequestId ());
 					break;
 				case AuctionQueryHeadersMessage::AST_ByPlayerSales:
 					AuctionManagerClient::receiveHeadersSales     (msg.getAuctionData (), msg.getQueryOffset (), msg.getHasMorePages ());

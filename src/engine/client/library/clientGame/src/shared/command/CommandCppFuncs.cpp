@@ -35,6 +35,7 @@
 #include "clientObject/HardpointObject.h"
 #include "clientUserInterface/CuiActionManager.h"
 #include "clientUserInterface/CuiActions.h"
+#include "clientUserInterface/CuiAuctionManager.h"
 #include "clientUserInterface/CuiChatRoomManager.h"
 #include "clientUserInterface/CuiCombatManager.h"
 #include "clientUserInterface/CuiConsoleHelper.h"
@@ -603,7 +604,7 @@ void CommandCppFuncsNamespace::commandFuncAuctionUse             (Command const 
 	{
 		const int got = clientObject->getGameObjectType ();
 
-		if (got == SharedObjectTemplate::GOT_terminal_bazaar)
+		if (got == SharedObjectTemplate::GOT_terminal_bazaar || CuiAuctionManager::isCarriedBazaar (*clientObject))
 			CuiActionManager::performAction  (CuiActions::terminalAuctionUse, Unicode::narrowToWide (clientObject->getNetworkId ().getValueString ()));
 		else if (got == SharedObjectTemplate::GOT_vendor)
 			CuiActionManager::performAction  (CuiActions::vendorUse, Unicode::narrowToWide (clientObject->getNetworkId ().getValueString ()));

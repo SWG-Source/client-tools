@@ -11,9 +11,11 @@
 
 #include "clientGame/AuctionManagerClient.h"
 #include "clientGame/AuctionManagerClientData.h"
+#include "clientGame/ClientObject.h"
 #include "clientGame/Game.h"
 #include "clientGame/GameNetwork.h"
 #include "clientGame/IntangibleObject.h"
+#include "clientUserInterface/CuiInventoryManager.h"
 #include "clientUserInterface/CuiMediator.h"
 #include "clientUserInterface/CuiMediatorFactory.h"
 #include "clientUserInterface/CuiMessageBox.h"
@@ -51,6 +53,8 @@ namespace
 	NetworkId       s_waitingSellId;
 	NetworkId       s_waitingVendorId;
 	NetworkId       s_waitingAuctionId;
+	bool            s_waitingForCarriedBazaar = false;
+	NetworkId       s_carriedBazaarId;
 
 	std::string     s_vendorMediatorName;
 	std::string     s_auctionMediatorName;
@@ -563,8 +567,8 @@ void CuiAuctionManager::handleStartVendor     (const NetworkId & vendorId, const
 		mediator2->closeNextFrame ();
 	}
 	
-	s_waitingVendorId = vendorId;
-	s_vendorMediatorName = mediatorName;
+	s_waitingAuctionId = NetworkId::cms_invalid;
+	s_waitingVendorId = NetworkId::cms_invalid;
 
 	if (s_waitingVendorIdBox)
 		s_waitingVendorIdBox->closeMessageBox ();
@@ -572,6 +576,8 @@ void CuiAuctionManager::handleStartVendor     (const NetworkId & vendorId, const
 	if (s_waitingAuctionIdBox)
 		s_waitingAuctionIdBox->closeMessageBox ();
 
+	s_waitingVendorId = vendorId;
+	s_vendorMediatorName = mediatorName;
 	s_waitingVendorIdBox = CuiMessageBox::createMessageBox (CuiStringIdsAuction::waiting_vendor_owner.localize (), onMessageBoxVendorStartWaiting);
 	s_waitingVendorIdBox->setRunner (true);
 
@@ -594,8 +600,10 @@ void CuiAuctionManager::handleStartVendor     (const NetworkId & vendorId, const
 
 void CuiAuctionManager::handleOnStartVendor   (const NetworkId & vendorId, int ownerCode, int resultCode, const std::string & marketFullName)
 {
-	if (s_waitingVendorId != vendorId)
+	if (!vendorId.isValid () || s_waitingVendorId != vendorId)
 		return;
+
+	s_waitingVendorId = NetworkId::cms_invalid;
 	
 	if (s_waitingVendorIdBox)
 		s_waitingVendorIdBox->closeMessageBox ();
@@ -626,11 +634,36 @@ void CuiAuctionManager::handleOnStartVendor   (const NetworkId & vendorId, int o
 		return;
 	}
 
+	s_carriedBazaarId = NetworkId::cms_invalid;
 	AuctionManagerClient::setMarketObjectId   (vendorId);
 	AuctionManagerClient::setMarketRegionName (regionName);
 	AuctionManagerClient::setIsAtVendor     (true, ownerCode == IsVendorOwnerResponseMessage::vor_IsOwner);
 
 	CuiMediatorFactory::activateInWorkspace (s_vendorMediatorName.c_str ());
+}
+
+//----------------------------------------------------------------------
+
+bool CuiAuctionManager::isPortableBazaar (ClientObject const & object)
+{
+	static std::string const portableTemplate ("object/tangible/terminal/shared_portable_bazaar_terminal.iff");
+	char const * const name = object.getObjectTemplateName ();
+	return name && portableTemplate == name;
+}
+
+//----------------------------------------------------------------------
+
+bool CuiAuctionManager::isCarriedBazaar (ClientObject const & object)
+{
+	return isPortableBazaar (object) && CuiInventoryManager::isNestedInventory (object);
+}
+
+//----------------------------------------------------------------------
+
+bool CuiAuctionManager::isBrowsingCarriedBazaar ()
+{
+	// Keep the view read-only even if the terminal leaves the inventory before the page closes.
+	return s_carriedBazaarId.isValid () && AuctionManagerClient::getMarketObjectId () == s_carriedBazaarId;
 }
 
 //----------------------------------------------------------------------
@@ -656,8 +689,10 @@ void CuiAuctionManager::handleStartAuction     (const NetworkId & marketId, cons
 		mediator2->closeNextFrame ();
 	}
 	
-	s_waitingAuctionId    = marketId;
-	s_auctionMediatorName = mediatorName;
+	ClientObject const * const terminal = dynamic_cast<ClientObject const *>(NetworkIdManager::getObjectById (marketId));
+	s_waitingForCarriedBazaar = terminal && isCarriedBazaar (*terminal);
+	s_waitingAuctionId = NetworkId::cms_invalid;
+	s_waitingVendorId = NetworkId::cms_invalid;
 	
 	if (s_waitingAuctionIdBox)
 		s_waitingAuctionIdBox->closeMessageBox ();
@@ -665,6 +700,8 @@ void CuiAuctionManager::handleStartAuction     (const NetworkId & marketId, cons
 	if (s_waitingVendorIdBox)
 		s_waitingVendorIdBox->closeMessageBox ();
 	
+	s_waitingAuctionId = marketId;
+	s_auctionMediatorName = mediatorName;
 	s_waitingAuctionIdBox = CuiMessageBox::createMessageBox (CuiStringIdsAuction::waiting_auction_info.localize (), onMessageBoxAuctionStartWaiting);
 	s_waitingAuctionIdBox->setRunner (true);
 
@@ -683,8 +720,10 @@ void CuiAuctionManager::handleStartAuction     (const NetworkId & marketId, cons
 
 void CuiAuctionManager::handleOnStartAuction   (const NetworkId & marketId, int resultCode, const std::string & marketFullName)
 {
-	if (s_waitingAuctionId != marketId)
+	if (!marketId.isValid () || s_waitingAuctionId != marketId)
 		return;
+
+	s_waitingAuctionId = NetworkId::cms_invalid;
 	
 	if (s_waitingAuctionIdBox)
 		s_waitingAuctionIdBox->closeMessageBox ();
@@ -709,6 +748,12 @@ void CuiAuctionManager::handleOnStartAuction   (const NetworkId & marketId, int 
 		return;
 	}
 	
+	ClientObject const * const terminal = dynamic_cast<ClientObject const *>(NetworkIdManager::getObjectById (marketId));
+	bool const carried = terminal && isCarriedBazaar (*terminal);
+	if (carried != s_waitingForCarriedBazaar)
+		return;
+
+	s_carriedBazaarId = carried ? marketId : NetworkId::cms_invalid;
 	AuctionManagerClient::setMarketObjectId (marketId);
 	AuctionManagerClient::setMarketRegionName (regionName);
 	AuctionManagerClient::setIsAtVendor     (false, false);
