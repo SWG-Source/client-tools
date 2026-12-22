@@ -71,6 +71,12 @@ out of public packages. Check third-party terms before public distribution.
   immediate callbacks, regions, unbounded objects and neighboring rooms.
 - [x] Exercise the shared triangle edge, partial coverage, near plane,
   moving wall, depth tolerance, invalid indices and disabled mode on Win32.
+- [x] Initial gameplay check on f70f69bb4. The tester reported that objects
+  disappeared as expected. This was a visual check without draw counters.
+- [ ] Investigate reported shadow artifacts. The tester recalls similar
+  behavior on Live. Compare the same camera position and lighting with
+  occlusion off and on, especially when a hidden caster projects a visible
+  shadow. Check simple shadows and stencil volumes separately.
 - [ ] Compare the same route with and without the option. Check doorways,
   terrain crests, transparent effects, shadows, rapid turns and moving NPCs.
 - [ ] Measure skipped draws, CPU time and memory in a dense city and open
