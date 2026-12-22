@@ -195,6 +195,41 @@ the installer on a separate machine with normal security settings.
 Publish the SHA-256 file alongside the unsigned installer. Never replace
 the stable client or feed this build through its patcher.
 
+### Galaxy selection UI
+
+For a build containing 59e13d766, the client keeps the stock Change Galaxy
+row at 24 pixels. No extra UI file is required. Setup copies existing loose
+UI files from the source. Before release, test from a source without
+ui/ui_cluster_selection.inc so an older override cannot hide a regression.
+Check the button at the laptop resolution and again after resizing. Repeat
+with a customized source and verify that setup preserves the original UI.
+
+Optional Change Galaxy repair for build 5c3c4a4b8
+
+Skip this if the button is fully visible and clickable.
+
+1. Close the game. Open the NEW test folder. The default is
+   %LOCALAPPDATA%\SWG Native Win32 5c3c4a4b8
+   Check that BUILD.txt starts with 5c3c4a4b8. Leave the original alone.
+2. Open ui inside the test folder. If ui_cluster_selection.inc exists,
+   back it up outside the game folder before replacing it.
+3. Extract Galaxy-button-local-fix.zip to a temporary folder. Copy just
+   ui_cluster_selection.inc from the extracted ui folder into the test
+   folder's ui directory. Create ui if needed. The result should look
+   like this
+
+       SwgClient_r.exe
+       BUILD.txt
+       ui\ui_cluster_selection.inc
+
+4. Run SwgClient_r.exe from the test folder. Open character creation
+   and confirm Change Galaxy is fully visible and clickable at your
+   usual resolution. If it still clips, report resolution, Windows
+   display scaling and a screenshot.
+
+To undo the repair, close the game and restore the backed-up file.
+If there was no previous file, remove only the file you added.
+
 ## Stable release requirement for Kuat
 
 The December 7 startup log reported a missing tutorial entry in the preload
@@ -210,8 +245,9 @@ still forwards the character creation selection.
 - [x] Kuat reached ready on swg-swg:tutorial-339ee18 with 38 PlanetServers
   and 39 GameServers, including tutorial and both Corellia GameServers.
 - [x] Verified the running processes against all 38 configured worlds after restart.
-- [ ] Create a fresh character with the tutorial checked, play through it,
-  complete the Tatooine handoff and reconnect successfully.
+- [x] Laptop playtest of 5c3c4a4b8 reached Tansarii Point Station through
+  the prelude. Movies, audio, movement, combat and ship turrets worked.
+- [ ] Finish the tutorial, verify the Tatooine handoff and reconnect.
 - [ ] Create another character with the tutorial unchecked on an account
   allowed to skip it. Verify the normal ground start and reconnect.
 - [ ] Record QA sign-off and confirm the public package contains the updated
