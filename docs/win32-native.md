@@ -207,12 +207,12 @@ still forwards the character creation selection.
   all four tutorial regions to server 1. Corellia uses servers 1 and 2.
 - [x] Prepare config 339ee18 on the Restuss baseline. Only two active
   settings change, newbieTutorialEnabled=1 and startPlanet=tutorial.
-- [ ] Confirm Kuat reaches ready with 38 PlanetServers and 39 GameServers,
-  including one tutorial GameServer and both Corellia GameServers.
-- [ ] Confirm all existing worlds still start after a server restart.
+- [x] Kuat reached ready on swg-swg:tutorial-339ee18 with 38 PlanetServers
+  and 39 GameServers, including tutorial and both Corellia GameServers.
+- [x] Verified the running processes against all 38 configured worlds after restart.
 - [ ] Create a fresh character with the tutorial checked, play through it,
   complete the Tatooine handoff and reconnect successfully.
 - [ ] Create another character with the tutorial unchecked on an account
   allowed to skip it. Verify the normal ground start and reconnect.
-- [ ] Record QA sign-off and remove the temporary ground-start note from
-  the tester instructions before promoting a stable installer.
+- [ ] Record QA sign-off and confirm the public package contains the updated
+  tutorial instructions before publishing.
