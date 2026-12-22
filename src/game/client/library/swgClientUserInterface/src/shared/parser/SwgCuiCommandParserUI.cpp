@@ -1870,8 +1870,8 @@ void SwgCuiCommandParserUINamespace::AddStylePaths(UIBaseObject * obj, std::set<
 		// Grab all the styles from the selected pages.
 		for (UIBaseObject::UIObjectList::const_iterator it = ov.begin(); it != ov.end(); ++it)
 		{
-			UIBaseObject * const obj = *it;
-			UIBaseObject::UIPropertyNameMap  const * const pmap = obj->GetPropertyMap();
+			UIBaseObject * const child = *it;
+			UIBaseObject::UIPropertyNameMap  const * const pmap = child->GetPropertyMap();
 			
 			if (pmap)
 			{
@@ -1895,7 +1895,7 @@ void SwgCuiCommandParserUINamespace::AddStylePaths(UIBaseObject * obj, std::set<
 				}
 			}
 			
-			AddStylePaths(obj, styles);
+			AddStylePaths(child, styles);
 		}
 	}
 }
