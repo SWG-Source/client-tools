@@ -1,6 +1,7 @@
 #include "../../src/engine/client/library/clientGraphics/src/shared/NativeDepth.h"
 #include "visibility/PortalVisibility.h"
 #include <cassert>
+#include "../../src/engine/client/library/clientGraphics/src/shared/SceneChild.h"
 
 #include <iostream>
 #include <stdexcept>
@@ -134,6 +135,14 @@ static void checkDepth()
 static void checkCoverage()
 {
 	using namespace SceneVisibility;
+	assert(coverageOwner(true,false,false) == CoverageKind::Direct);
+	assert(coverageOwner(false,true,true) == CoverageKind::Detail);
+	assert(!skipCoverage(coverageOwner(false,true,false)));
+	assert(!skipCoverage(coverageOwner(true,true,true)));
+	assert(!skipCoverage(coverageOwner(false,false,true)));
+	assert(!skipCoverage(CoverageKind::NonStatic));
+	assert(!skipCoverage(CoverageKind::Protected));
+	assert(skipCoverage(CoverageKind::Direct) && skipCoverage(CoverageKind::Detail));
 	View v = {{800,600,true,true},-1,-1,1,1,1,1000,false,8};
 	assert(belowCoverage(v,0,0,102,1,8,8));
 	assert(!belowCoverage(v,0,0,101,1,8,8)); // exactly eight pixels wide
@@ -159,6 +168,10 @@ int main(int argc, char **argv)
 		stats.counts.candidates = 7;
 		stats.counts.depthSkipped = 2;
 		stats.counts.smallSkipped = 1;
+		stats.counts.sizeTested = 5;
+		stats.counts.coverage[int(SceneVisibility::CoverageKind::NonStatic)] = 2;
+		stats.counts.coverage[int(SceneVisibility::CoverageKind::Protected)] = 1;
+		stats.counts.coverage[int(SceneVisibility::CoverageKind::Detail)] = 1;
 		stats.counts.submitted = 4;
 		stats.start = stats.now()-stats.frequency;
 		stats.finish(true,true);
@@ -179,6 +192,7 @@ int main(int argc, char **argv)
 	child->setCell(room);
 	region->setCell(room);
 	child->setVisibilityParent(parent);
+	assert(child->visibilityParent() == parent);
 	assert(!child->hasWriterAncestor());
 	parent->setWriteModel(parent->model);
 	assert(child->hasWriterAncestor());

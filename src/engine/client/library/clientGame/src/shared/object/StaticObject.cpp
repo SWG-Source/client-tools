@@ -6,6 +6,14 @@
 //========================================================================
 
 #include "clientGame/FirstClientGame.h"
+#if defined(SWG_NATIVE_SCENE)
+#include "clientGame/ClientController.h"
+#include "clientGraphics/SceneChild.h"
+#include "clientObject/DetailAppearance.h"
+#include "clientObject/MeshAppearance.h"
+#include <cstring>
+#include <typeinfo>
+#endif
 #if defined(SWG_VISIBILITY_COMPARE)
 #include <cstring>
 #include <typeinfo>
@@ -81,6 +89,33 @@ void StaticObject::endBaselines ()
 }
 
 // ======================================================================
+
+#if defined(SWG_NATIVE_SCENE)
+// Called only for already small, bounded draws. Never load a new detail level.
+SceneVisibility::CoverageKind SceneVisibility::classifyCoverage(Appearance const &appearance,
+	DPVS::Object const &child, DPVS::Object const *parent)
+{
+	Object const *owner = appearance.getOwner();
+	auto const *client = owner ? owner->asClientObject() : nullptr;
+	if (!client || !client->asStaticObject()) return CoverageKind::NonStatic;
+	auto const *controller = owner->getController();
+	auto const *name = owner->getObjectTemplateName();
+	// Snapshot scenery can have the default controller. Exclude custom
+	// controllers, moving objects, portals and objects with attachments.
+	if (!client->isInitialized() || !owner->isInWorld() || !owner->isActive() ||
+		owner->getAttachedTo() || owner->getDynamics() || owner->getPortalProperty() ||
+		owner->getNumberOfChildObjects() || (controller && typeid(*controller) != typeid(ClientController)) ||
+		!name || strncmp(name,"object/static/",14) || strstr(name,"door") || strstr(name,"gate") ||
+		strstr(name,"portal")) return CoverageKind::Protected;
+	auto const *mesh = dynamic_cast<MeshAppearance const *>(&appearance);
+	if (!mesh || mesh->roomMeshHandle() != &child) return CoverageKind::Unstable;
+	auto const *root = owner->getAppearance();
+	auto const *detail = root && parent ? root->asDetailAppearance() : nullptr;
+	bool const stable = detail && detail->getOwner() == owner && !detail->getUserControlled() &&
+		detail->visibilityRootForComparison() == parent && detail->stableChildForComparison() == mesh;
+	return coverageOwner(root == mesh,parent != nullptr,stable);
+}
+#endif
 
 #if defined(SWG_VISIBILITY_COMPARE)
 namespace VisibilityProbe

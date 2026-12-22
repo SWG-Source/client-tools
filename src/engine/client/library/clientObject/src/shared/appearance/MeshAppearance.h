@@ -36,7 +36,7 @@ public:
 	virtual ~MeshAppearance();
 
 	virtual bool                isLoaded() const;
-#if defined(SWG_VISIBILITY_COMPARE)
+#if defined(SWG_VISIBILITY_COMPARE) || defined(SWG_NATIVE_SCENE)
 	DPVS::Object *roomMeshHandle() const
 	{
 		return isLoaded() && !m_obeyOpaqueAlpha && !m_obeyAlphaAlpha ? m_visibility.borrow() : 0;

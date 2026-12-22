@@ -16,7 +16,7 @@
 #include "FrustumChecks.h"
 #include <map>
 #include <cfloat>
-#include <cstring>
+#include "SceneChild.h"
 #include "NativeStats.h"
 
 namespace SceneVisibility
@@ -69,16 +69,18 @@ namespace SceneVisibility
 					if (stats.frequency) ++stats.counts.depthSkipped;
 					return true;
 				}
-				if (!testSize || !belowCoverage(view,c.v[0],c.v[1],c.v[2],r,
+				if (!testSize) return false;
+				if (stats.frequency) ++stats.counts.sizeTested;
+				if (!belowCoverage(view,c.v[0],c.v[1],c.v[2],r,
 					ConfigClientGraphics::getDpvsMinimumObjectWidth(),
 					ConfigClientGraphics::getDpvsMinimumObjectHeight())) return false;
-				auto const *appearance = static_cast<Appearance const *>(item.getUserPointer());
-				auto const *owner = appearance->getOwner();
-				if (!owner || owner->getAppearance() != appearance || owner->getController() ||
-					owner->getParent() || owner->getAttachedTo()) return false;
-				auto const *name = appearance->getAppearanceTemplateName();
-				auto const *extension = name ? strrchr(name,'.') : nullptr;
-				if (!extension || _stricmp(extension,".msh") != 0) return false;
+				auto const *parent = item.visibilityParent();
+				bool const unsafe = parent && (parent->getCell() != &cell || parent->visibilityParent() ||
+					parent->test(Handle::UNBOUNDED) || !parent->getUserPointer());
+				auto const &appearance = *static_cast<Appearance const *>(item.getUserPointer());
+				auto const kind = unsafe ? CoverageKind::Unstable : classifyCoverage(appearance,item,parent);
+				if (stats.frequency) ++stats.counts.coverage[int(kind)];
+				if (!skipCoverage(kind)) return false;
 				if (stats.frequency) ++stats.counts.smallSkipped;
 				return true;
 			}

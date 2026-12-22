@@ -104,13 +104,16 @@ SwgClient_r.exe -- -s ClientGraphics nativeVisibilityStats=1 nativeOcclusion=1
 SwgClient_r.exe -- -s ClientGraphics nativeVisibilityStats=1 nativeOcclusion=1 nativeMinimumCoverage=1
 ```
 
-The final option checks direct, unattached .msh appearances without controllers
-in the camera cell. Bounds must be smaller than both configured thresholds
+The final option checks loaded static scenery meshes in the camera cell.
+It accepts a direct mesh or the active child of a matching stable detail
+level. Snapshot objects can have a default ClientController. Custom controllers,
+attachments, moving objects, portals, fades and pending detail changes
+remain excluded from the size filter. Bounds must be smaller than both configured thresholds
 (dpvsMinimumObjectWidth and dpvsMinimumObjectHeight, each defaulting to eight
 pixels). Depth takes priority when both tests could skip an object.
 Watch distant props when approaching and backing away.
 
-The opt-in counters append to native-visibility.csv in the working directory
+The opt-in counters append to native-visibility-v2.csv in the working directory
 about once per second per active camera. Rows contain the process ID, system
 tick, effective flags and totals for completed views. Candidates include
 neighboring rooms. Submitted counts visible callbacks, which can generate
@@ -118,3 +121,9 @@ multiple GPU draws. Invalidated objects can drop out before submission.
 Build and selection are separate elapsed milliseconds per view. Weight
 these averages by view count. They exclude drawing and log writes.
 Working set is a process-wide snapshot in KiB. Keep this file local.
+
+The size_tested column counts bounds tested after depth rejection.
+The next five columns partition the objects below both thresholds.
+Non-static objects, protected scenery and unstable or unsupported meshes
+stay visible. The sum of direct_small and detail_small equals small_skipped.
+A single run with both options is sufficient to check these counters.

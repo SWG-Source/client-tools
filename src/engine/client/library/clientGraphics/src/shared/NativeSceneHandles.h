@@ -204,6 +204,7 @@ namespace DPVS
 		void set(Property p, bool on) { if (on) flags |= p; else flags &= ~unsigned(p); }
 		bool test(Property p) const { return (flags & p) != 0; }
 		void setVisibilityParent(Object *p) { parent = p ? p->life : Link<Object>(); }
+		Object const *visibilityParent() const { return *parent; }
 		// Detail children must not disappear behind their own parent's proxy.
 		bool hasWriterAncestor() const
 		{

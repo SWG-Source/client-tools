@@ -19,11 +19,14 @@ def main():
     command = [WORK / "native_scene_test.exe"]
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([*command, "--stats-test"], cwd=tmp, check=True)
-        with (Path(tmp) / "native-visibility.csv").open(newline="") as stream:
+        with (Path(tmp) / "native-visibility-v2.csv").open(newline="") as stream:
             row, = csv.DictReader(stream)
         keys = ("depth", "coverage", "views", "candidates", "depth_skipped", "small_skipped", "submitted")
         if tuple(int(row[key]) for key in keys) != (1, 1, 1, 7, 2, 1, 4) or int(row["working_set_kib"]) <= 0:
             raise RuntimeError("Invalid native visibility counters")
+        coverage = ("size_tested", "non_static", "protected_static", "unstable_mesh", "direct_small", "detail_small")
+        if tuple(int(row[key]) for key in coverage) != (5, 2, 1, 0, 0, 1):
+            raise RuntimeError("Invalid coverage breakdown")
     data = []
     if args.game:
         command.append("--graphs")

@@ -82,7 +82,7 @@ public:
 	int  getDetailLevelCount() const;
 	int  getCurrentDetailLevel() const;
 
-#if defined(SWG_VISIBILITY_COMPARE)
+#if defined(SWG_VISIBILITY_COMPARE) || defined(SWG_NATIVE_SCENE)
 	DPVS::Object const *visibilityRootForComparison() const { return m_visibility.borrow(); }
 	Appearance const *stableChildForComparison() const
 	{

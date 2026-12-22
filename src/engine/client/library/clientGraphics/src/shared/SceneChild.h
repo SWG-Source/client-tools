@@ -10,6 +10,19 @@ namespace VisibilityProbe { enum class ParentReason; enum class RoomDetail; stru
 
 namespace SceneVisibility
 {
+	enum class CoverageKind { NonStatic, Protected, Unstable, Direct, Detail };
+	constexpr CoverageKind coverageOwner(bool direct, bool linked, bool stable)
+	{
+		return direct && !linked ? CoverageKind::Direct :
+			(!direct && linked && stable ? CoverageKind::Detail : CoverageKind::Unstable);
+	}
+	constexpr bool skipCoverage(CoverageKind kind)
+	{
+		return kind == CoverageKind::Direct || kind == CoverageKind::Detail;
+	}
+	CoverageKind classifyCoverage(Appearance const &appearance, DPVS::Object const &child,
+		DPVS::Object const *parent);
+
 	// Children belong to their appearances. Never retain or release these handles.
 	void setChildEnabled(DPVS::Object *child, bool enabled);
 	bool childEnabled(DPVS::Object const &child);
