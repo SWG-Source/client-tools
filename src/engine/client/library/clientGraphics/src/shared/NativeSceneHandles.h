@@ -7,6 +7,12 @@
 #include <memory>
 #include <vector>
 
+namespace SceneVisibility
+{
+	// The camera and write mesh storage must use the same setting.
+	bool nativeOcclusionEnabled();
+}
+
 namespace DPVS
 {
 	class Vector3 { public: float v[3]; };

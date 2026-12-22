@@ -19,7 +19,6 @@
 #include "sharedObject/Object.h"
 #ifdef SWG_NATIVE_SCENE
 #include "NativeSceneHandles.h"
-#include "sharedFoundation/ConfigFile.h"
 #else
 #include "dpvs.hpp"
 #endif
@@ -264,7 +263,7 @@ DPVS::MeshModel *RenderWorld::fetchMeshModel(const IndexedTriangleList &indexedT
 	static_assert(sizeof(Vector) == sizeof(DPVS::Vector3), "mesh vertex stride");
 	static_assert(3 * sizeof(int) == sizeof(DPVS::Vector3i), "mesh index stride");
 #ifdef SWG_NATIVE_SCENE
-	bool const retain = ConfigFile::getKeyBool("ClientGraphics", "nativeOcclusion", false);
+	bool const retain = SceneVisibility::nativeOcclusionEnabled();
 	if (indexedTriangleList.getVertices().empty() || indexedTriangleList.getIndices().empty())
 		return new DPVS::MeshModel;
 #endif

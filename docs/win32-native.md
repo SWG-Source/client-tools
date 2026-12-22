@@ -45,8 +45,9 @@ The native camera uses conservative bounds and an eight-level cell traversal.
 Only the first reachable entrance to each room triggers its doorway callback.
 With scissoring enabled, each neighboring room draws once within a rectangle
 enclosing all its visible openings. Object tests still use individual windows.
-Native depth culling and minimum coverage are separate experiments.
-Both default to off in Release. Large scenes may submit more geometry.
+Native Win32 Release enables camera-cell occlusion by default. Minimum
+coverage and visibility logging remain off unless explicitly enabled.
+The renderer still honors the per-view occlusion and frustum switches.
 Region activation uses bounding sphere intersections. Doorway edges, light
 selection, detail transitions, shadows and performance need in-game validation.
 The native path does not depend on comparison logging. V69's proposed
@@ -64,7 +65,7 @@ out of public packages. Check third-party terms before public distribution.
 - [x] Review the x64 reference at `origin/unify/client-x64` (65d0e9336).
   Its RenderWorld uses dPVS. The wall scene in `tools/test-dpvs/occlusion.cpp`
   informed our independent native test. No x64 library is required.
-- [x] Retain indexed geometry for the trial and use only explicitly assigned
+- [x] Retain indexed geometry when occlusion is enabled and use only explicitly assigned
   write meshes from the camera cell, including terrain and building proxies.
   Rebuild an 80 by 45 grid per view. Require full tile coverage and a depth
   gap over the padded object bounds. Skip writers, children of writers,
@@ -80,17 +81,20 @@ out of public packages. Check third-party terms before public distribution.
 - [ ] Compare the same route with and without the option. Check doorways,
   terrain crests, transparent effects, shadows, rapid turns and moving NPCs.
 - [x] Instrument draw selection and add a separate minimum coverage trial.
-- [ ] Measure skipped objects, selection time and memory in a dense city and open
-  terrain. Check authored proxies against visible geometry before enabling
-  by default. Revisit the triangle budget and minimum pixel coverage separately.
+- [x] Measure skipped objects, selection time and memory. In the completed
+  5648f02c7 playtest, depth skipped 598,866 of 10,389,590 candidates. The
+  size filter skipped another 5,062, all direct meshes. The tester reported
+  no visual problems. These counts do not establish an FPS improvement.
+- [ ] Check authored proxies against visible geometry in other cities and
+  revisit the triangle budget if needed.
 
-For a single experimental run from the test client directory use
+To disable native occlusion for one session, run
 
 ```bat
-SwgClient_r.exe -- -s ClientGraphics nativeOcclusion=1
+SwgClient_r.exe -- -s ClientGraphics nativeOcclusion=0
 ```
 
-Launch normally for the control run. The trial leaves Direct3D depth testing
+Launch normally to restore the default. Occlusion leaves Direct3D depth testing
 and transparent draw ordering unchanged. Missing geometry, unfilled tiles
 or objects near the screen edge leave the draw in place for the depth test.
 
@@ -99,8 +103,8 @@ or objects near the screen edge leave the draw in place for the depth test.
 Run the same route with each command, restarting the client between runs.
 
 ```bat
+SwgClient_r.exe -- -s ClientGraphics nativeVisibilityStats=1 nativeOcclusion=0 nativeMinimumCoverage=0
 SwgClient_r.exe -- -s ClientGraphics nativeVisibilityStats=1
-SwgClient_r.exe -- -s ClientGraphics nativeVisibilityStats=1 nativeOcclusion=1
 SwgClient_r.exe -- -s ClientGraphics nativeVisibilityStats=1 nativeOcclusion=1 nativeMinimumCoverage=1
 ```
 

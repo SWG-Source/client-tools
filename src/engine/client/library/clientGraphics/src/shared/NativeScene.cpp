@@ -21,6 +21,11 @@
 
 namespace SceneVisibility
 {
+	bool nativeOcclusionEnabled()
+	{
+		return ConfigFile::getKeyBool("ClientGraphics", "nativeOcclusion", true);
+	}
+
 	namespace
 	{
 		using Handle = DPVS::Object;
@@ -31,7 +36,7 @@ namespace SceneVisibility
 		class NativeCamera final : public Camera
 		{
 			Callbacks &callbacks;
-			bool const trial = ConfigFile::getKeyBool("ClientGraphics", "nativeOcclusion", false);
+			bool const occlusionEnabled = nativeOcclusionEnabled();
 			bool const coverageTrial = ConfigFile::getKeyBool("ClientGraphics", "nativeMinimumCoverage", false);
 			NativeStats stats{ConfigFile::getKeyBool("ClientGraphics", "nativeVisibilityStats", false)};
 			NativeDepth depth;
@@ -209,7 +214,7 @@ namespace SceneVisibility
 			{
 				auto const *room = property(cell);
 				if (!room) return;
-				bool const testDepth = trial && !nested && view.viewport.occlusion && view.viewport.frustum;
+				bool const testDepth = occlusionEnabled && !nested && view.viewport.occlusion && view.viewport.frustum;
 				bool const testSize = !nested && (coverageTrial || view.minimumCoverage) && view.viewport.frustum;
 				long long const before = stats.frequency ? NativeStats::now() : 0;
 				if (testDepth) buildDepth(**cell,windows);
@@ -315,7 +320,7 @@ namespace SceneVisibility
 				for (size_t i = 0; i < cells.size(); ++i)
 					if (!walk.paths[i].empty()) submit(cells[i],walk.paths[i],i != 0);
 				callbacks.end();
-				stats.finish(trial && view.viewport.occlusion && view.viewport.frustum,
+				stats.finish(occlusionEnabled && view.viewport.occlusion && view.viewport.frustum,
 					(coverageTrial || view.minimumCoverage) && view.viewport.frustum);
 			}
 		};
