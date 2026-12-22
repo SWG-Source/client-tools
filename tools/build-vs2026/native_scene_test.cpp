@@ -4,6 +4,8 @@
 
 #include <iostream>
 #include <stdexcept>
+#include "../../src/engine/client/library/clientGraphics/src/shared/NativeCoverage.h"
+#include "../../src/engine/client/library/clientGraphics/src/shared/NativeStats.h"
 
 // Test the on-demand walk from every camera cell. The reference search
 // follows open edges without reusing the production traversal implementation.
@@ -129,8 +131,41 @@ static void checkDepth()
 	invalid->release();
 }
 
-int main(int argc, char **)
+static void checkCoverage()
 {
+	using namespace SceneVisibility;
+	View v = {{800,600,true,true},-1,-1,1,1,1,1000,false,8};
+	assert(belowCoverage(v,0,0,102,1,8,8));
+	assert(!belowCoverage(v,0,0,101,1,8,8)); // exactly eight pixels wide
+	assert(!belowCoverage(v,0,0,102,1,8,5));
+	assert(!belowCoverage(v,80,0,102,1,8,8));
+	assert(!belowCoverage(v,0,80,102,1,8,8));
+	assert(!belowCoverage(v,0,0,2,1,8,8));
+	assert(!belowCoverage(v,0,0,999,1,8,8));
+	assert(!belowCoverage(v,0,0,102,1,0,8));
+	v.viewport.frustum = false;
+	assert(!belowCoverage(v,0,0,102,1,8,8));
+	v.viewport.frustum = true;
+	v.viewport.width = 1600;
+	assert(!belowCoverage(v,0,0,102,1,8,8));
+}
+
+int main(int argc, char **argv)
+{
+	if (argc == 2 && !strcmp(argv[1],"--stats-test"))
+	{
+		SceneVisibility::NativeStats stats(true);
+		assert(stats.frequency > 0);
+		stats.counts.candidates = 7;
+		stats.counts.depthSkipped = 2;
+		stats.counts.smallSkipped = 1;
+		stats.counts.submitted = 4;
+		stats.start = stats.now()-stats.frequency;
+		stats.finish(true,true);
+		assert(!stats.counts.views && !stats.counts.candidates);
+		return 0;
+	}
+	checkCoverage();
 	checkDepth();
 	if (argc > 1) checkLayouts();
 	static_assert(sizeof(void *) == 4, "Test Release Win32");

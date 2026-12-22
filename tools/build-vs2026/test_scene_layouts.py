@@ -1,7 +1,9 @@
 """Compile the native x86 scene tests and optionally test local building graphs."""
 import argparse
+import csv
 from pathlib import Path
 import subprocess
+import tempfile
 
 from visibility.run import WORK, graph, records
 
@@ -15,6 +17,13 @@ def main():
                     Path(__file__).resolve().with_name("native_scene_test.cpp")],
                    cwd=WORK, check=True)
     command = [WORK / "native_scene_test.exe"]
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([*command, "--stats-test"], cwd=tmp, check=True)
+        with (Path(tmp) / "native-visibility.csv").open(newline="") as stream:
+            row, = csv.DictReader(stream)
+        keys = ("depth", "coverage", "views", "candidates", "depth_skipped", "small_skipped", "submitted")
+        if tuple(int(row[key]) for key in keys) != (1, 1, 1, 7, 2, 1, 4) or int(row["working_set_kib"]) <= 0:
+            raise RuntimeError("Invalid native visibility counters")
     data = []
     if args.game:
         command.append("--graphs")

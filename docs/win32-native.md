@@ -45,8 +45,8 @@ The native camera uses conservative bounds and an eight-level cell traversal.
 Only the first reachable entrance to each room triggers its doorway callback.
 With scissoring enabled, each neighboring room draws once within a rectangle
 enclosing all its visible openings. Object tests still use individual windows.
-Native depth culling is experimental and off by default. The old minimum
-pixel coverage filter remains outstanding. Large scenes may submit more geometry.
+Native depth culling and minimum coverage are separate experiments.
+Both default to off in Release. Large scenes may submit more geometry.
 Region activation uses bounding sphere intersections. Doorway edges, light
 selection, detail transitions, shadows and performance need in-game validation.
 The native path does not depend on comparison logging. V69's proposed
@@ -79,7 +79,8 @@ out of public packages. Check third-party terms before public distribution.
   shadow. Check simple shadows and stencil volumes separately.
 - [ ] Compare the same route with and without the option. Check doorways,
   terrain crests, transparent effects, shadows, rapid turns and moving NPCs.
-- [ ] Measure skipped draws, CPU time and memory in a dense city and open
+- [x] Instrument draw selection and add a separate minimum coverage trial.
+- [ ] Measure skipped objects, selection time and memory in a dense city and open
   terrain. Check authored proxies against visible geometry before enabling
   by default. Revisit the triangle budget and minimum pixel coverage separately.
 
@@ -91,4 +92,29 @@ SwgClient_r.exe -- -s ClientGraphics nativeOcclusion=1
 
 Launch normally for the control run. The trial leaves Direct3D depth testing
 and transparent draw ordering unchanged. Missing geometry, unfilled tiles
-or objects near the screen edge leave the draw in place.
+or objects near the screen edge leave the draw in place for the depth test.
+
+## Measuring visibility
+
+Run the same route with each command, restarting the client between runs.
+
+```bat
+SwgClient_r.exe -- -s ClientGraphics nativeVisibilityStats=1
+SwgClient_r.exe -- -s ClientGraphics nativeVisibilityStats=1 nativeOcclusion=1
+SwgClient_r.exe -- -s ClientGraphics nativeVisibilityStats=1 nativeOcclusion=1 nativeMinimumCoverage=1
+```
+
+The final option checks direct, unattached .msh appearances without controllers
+in the camera cell. Bounds must be smaller than both configured thresholds
+(dpvsMinimumObjectWidth and dpvsMinimumObjectHeight, each defaulting to eight
+pixels). Depth takes priority when both tests could skip an object.
+Watch distant props when approaching and backing away.
+
+The opt-in counters append to native-visibility.csv in the working directory
+about once per second per active camera. Rows contain the process ID, system
+tick, effective flags and totals for completed views. Candidates include
+neighboring rooms. Submitted counts visible callbacks, which can generate
+multiple GPU draws. Invalidated objects can drop out before submission.
+Build and selection are separate elapsed milliseconds per view. Weight
+these averages by view count. They exclude drawing and log writes.
+Working set is a process-wide snapshot in KiB. Keep this file local.

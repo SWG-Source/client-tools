@@ -1,6 +1,8 @@
 #include "clientGraphics/FirstClientGraphics.h"
 #include "NativeSceneHandles.h"
 #include "NativeDepth.h"
+#include "NativeCoverage.h"
+#include "clientGraphics/ConfigClientGraphics.h"
 #include "sharedFoundation/ConfigFile.h"
 #include "SceneVisibility.h"
 #include "SceneVisibilityCallbacks.h"
@@ -14,6 +16,8 @@
 #include "FrustumChecks.h"
 #include <map>
 #include <cfloat>
+#include <cstring>
+#include "NativeStats.h"
 
 namespace SceneVisibility
 {
@@ -28,6 +32,8 @@ namespace SceneVisibility
 		{
 			Callbacks &callbacks;
 			bool const trial = ConfigFile::getKeyBool("ClientGraphics", "nativeOcclusion", false);
+			bool const coverageTrial = ConfigFile::getKeyBool("ClientGraphics", "nativeMinimumCoverage", false);
+			NativeStats stats{ConfigFile::getKeyBool("ClientGraphics", "nativeVisibilityStats", false)};
 			NativeDepth depth;
 
 			DPVS::Vector3 cameraPoint(DPVS::Cell const &cell, DPVS::Vector3 const &local) const
@@ -50,14 +56,31 @@ namespace SceneVisibility
 				}
 			}
 
-			bool hidden(Handle const &item, DPVS::Cell const &cell) const
+			bool filtered(Handle const &item, DPVS::Cell const &cell, bool testDepth, bool testSize)
 			{
 				if (item.kind != Handle::Draw || !item.model || item.writer ||
 					item.test(Handle::REPORT_IMMEDIATELY) || item.test(Handle::UNBOUNDED) || item.hasWriterAncestor()) return false;
 				DPVS::Vector3 local;
 				float r;
 				item.getSphere(local,r);
-				return depth.hidden(cameraPoint(cell,local),r);
+				auto const c = cameraPoint(cell,local);
+				if (testDepth && depth.hidden(c,r))
+				{
+					if (stats.frequency) ++stats.counts.depthSkipped;
+					return true;
+				}
+				if (!testSize || !belowCoverage(view,c.v[0],c.v[1],c.v[2],r,
+					ConfigClientGraphics::getDpvsMinimumObjectWidth(),
+					ConfigClientGraphics::getDpvsMinimumObjectHeight())) return false;
+				auto const *appearance = static_cast<Appearance const *>(item.getUserPointer());
+				auto const *owner = appearance->getOwner();
+				if (!owner || owner->getAppearance() != appearance || owner->getController() ||
+					owner->getParent() || owner->getAttachedTo()) return false;
+				auto const *name = appearance->getAppearanceTemplateName();
+				auto const *extension = name ? strrchr(name,'.') : nullptr;
+				if (!extension || _stricmp(extension,".msh") != 0) return false;
+				if (stats.frequency) ++stats.counts.smallSkipped;
+				return true;
 			}
 			CellToken origin;
 			Transform camera;
@@ -185,15 +208,21 @@ namespace SceneVisibility
 				auto const *room = property(cell);
 				if (!room) return;
 				bool const testDepth = trial && !nested && view.viewport.occlusion && view.viewport.frustum;
+				bool const testSize = !nested && (coverageTrial || view.minimumCoverage) && view.viewport.frustum;
+				long long const before = stats.frequency ? NativeStats::now() : 0;
 				if (testDepth) buildDepth(**cell,windows);
+				long long const selection = stats.frequency && testDepth ? NativeStats::now() : before;
+				if (stats.frequency) stats.counts.build += selection-before;
 				std::vector<Token> regions, draws;
 				for (Handle *item : (*cell)->members)
 				{
 					if (item->kind == Handle::Door || !item->test(Handle::INFORM_VISIBLE) ||
 						!candidate(*item,**cell,windows)) continue;
-					if (testDepth && hidden(*item,**cell)) continue;
+					if (stats.frequency && item->kind == Handle::Draw) ++stats.counts.candidates;
+					if ((testDepth || testSize) && filtered(*item,**cell,testDepth,testSize)) continue;
 					(item->kind == Handle::Region ? regions : draws).push_back(item->life);
 				}
+				if (stats.frequency) stats.counts.select += NativeStats::now()-selection;
 				if (nested)
 				{
 					// Pushing may flush the previous cell. Only clip after the push.
@@ -222,7 +251,10 @@ namespace SceneVisibility
 						}
 					}
 					if (*token && *cell && (*token)->getCell() == *cell)
+					{
+						if (stats.frequency) ++stats.counts.submitted;
 						callbacks.visible(*static_cast<Appearance const *>((*token)->getUserPointer()));
+					}
 				}
 				for (size_t i = 0; i < regions.size(); ++i)
 					if (active[i] && *regions[i] && (*regions[i])->getUserPointer())
@@ -281,6 +313,8 @@ namespace SceneVisibility
 				for (size_t i = 0; i < cells.size(); ++i)
 					if (!walk.paths[i].empty()) submit(cells[i],walk.paths[i],i != 0);
 				callbacks.end();
+				stats.finish(trial && view.viewport.occlusion && view.viewport.frustum,
+					(coverageTrial || view.minimumCoverage) && view.viewport.frustum);
 			}
 		};
 	}
