@@ -170,3 +170,47 @@ The next five columns partition the objects below both thresholds.
 Non-static objects, protected scenery and unstable or unsupported meshes
 stay visible. The sum of direct_small and detail_small equals small_skipped.
 A single run with both options is sufficient to check these counters.
+
+## Public QA handoff
+
+The QA installer creates a separate game directory from a working SWG 3.0
+installation. It copies game archives, local configuration and profiles on
+the tester's machine. The download contains five Win32 binaries, a build
+identifier, checksums, instructions and third-party notices. Keep the
+installed game folder, build logs, PDBs and any credentials private.
+
+From the VS2026 x86 developer prompt, run the installer tools against the
+checkout that produced the client. Use a new output directory. The private
+archive must contain COMMIT.txt and the matching binaries and PDB files.
+
+```bat
+python -B tools\build-vs2026\package_native.py D:\private\archive E:\qa-output
+python -B tools\build-vs2026\check_native_setup.py E:\qa-output\SWG-Native-Win32-BUILD-Setup.exe D:\private\archive
+```
+
+Use the actual nine-character build ID in the installer filename.
+Before posting publicly, confirm distribution permissions, notices and
+the source and relinking materials for this static FFmpeg build. Check
+the installer on a separate machine with normal security settings.
+Publish the SHA-256 file alongside the unsigned installer. Never replace
+the stable client or feed this build through its patcher.
+
+## Stable release requirement for Kuat
+
+The local configs repository disabled the tutorial in commit 8e3a55a.
+The current multiserver preload table excludes tutorial startup.
+The client still forwards the character creation selection. A ground
+start during QA does not validate the tutorial.
+
+- [ ] Confirm the effective CentralServer and PlanetServer configuration
+  on Kuat. Record the running server revision and preload table.
+- [ ] Test a compatible tutorial PlanetServer startup path on a server
+  test branch. Check the tutorial GameServer assignments and world
+  preload before enabling newbieTutorialEnabled and startPlanet=tutorial.
+- [ ] Confirm all existing worlds still start after a server restart.
+- [ ] Create a fresh character with the tutorial checked, play through it,
+  complete the Tatooine handoff and reconnect successfully.
+- [ ] Create another character with the tutorial unchecked on an account
+  allowed to skip it. Verify the normal ground start and reconnect.
+- [ ] Record QA sign-off and remove the temporary ground-start note from
+  the tester instructions before promoting a stable installer.
