@@ -6,6 +6,7 @@
 // ======================================================================
 
 #include "FirstDirect3d9.h"
+#include "../../../../library/clientGraphics/src/shared/PointerSortKey.h"
 #include "Direct3d9_StaticVertexBufferData.h"
 
 #include "Direct3d9.h"
@@ -128,7 +129,7 @@ void Direct3d9_StaticVertexBufferData::unlock()
 
 int Direct3d9_StaticVertexBufferData::getSortKey()
 {
-	return reinterpret_cast<int>(m_d3dVertexBuffer);
+	return pointerSortKey(m_d3dVertexBuffer);
 }
 
 // ----------------------------------------------------------------------

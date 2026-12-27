@@ -6,6 +6,7 @@
 // ======================================================================
 
 #include "FirstDirect3d9.h"
+#include "../../../../library/clientGraphics/src/shared/PointerSortKey.h"
 #include "Direct3d9_StaticShaderData.h"
 
 #include "Direct3d9.h"
@@ -385,7 +386,7 @@ bool Direct3d9_StaticShaderData::Stage::getTextureSortKey(int &value) const
 {
 	if (m_texture)
 	{
-		value = reinterpret_cast<int>((*m_texture)->getBaseTexture());
+		value = pointerSortKey((*m_texture)->getBaseTexture());
 		return true;
 	}
 

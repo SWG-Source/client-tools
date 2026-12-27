@@ -71,9 +71,11 @@ class VisibilityProjectTest(unittest.TestCase):
         self.assertEqual(units[0].get("Condition"), "'$(SwgNativeScene)' != 'true'")
         native = [unit for unit in tree.iterfind(".//{*}ClCompile[@Include]")
                   if unit.get("Include").endswith("NativeScene.cpp")]
-        self.assertEqual(len(native), 1)
-        self.assertIn("'$(SwgNativeScene)' == 'true'", native[0].get("Condition"))
-        self.assertIn("Release|Win32", native[0].get("Condition"))
+        self.assertEqual(len(native), 2)
+        for platform in ("Win32", "x64"):
+            matches = [unit for unit in native if "Release|" + platform in unit.get("Condition")]
+            self.assertEqual(len(matches), 1)
+            self.assertIn("'$(SwgNativeScene)' == 'true'", matches[0].get("Condition"))
         self.assertIsNone(units[0].find("{*}ExcludedFromBuild"))
         shared = graphics / "src/shared"
         self.assertNotIn("DPVS::", (shared / "SceneVisibility.h").read_text())

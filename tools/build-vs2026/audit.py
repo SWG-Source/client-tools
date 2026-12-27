@@ -1,4 +1,4 @@
-"""Check tracked Release inputs and direct imports of the selected Win32 outputs."""
+"""Check tracked Release inputs and direct imports of the selected Windows outputs."""
 import re
 import struct
 import subprocess
@@ -21,7 +21,7 @@ RETIRED_LINK = re.compile(
     re.I | re.M)
 
 
-def check_directx(project, inputs):
+def check_directx(project, inputs, arch="x86"):
     if project == "SwgClient":
         required = {"dinput8.lib", "dxguid.lib"}
     elif project.startswith("Direct3d9"):
@@ -33,8 +33,8 @@ def check_directx(project, inputs):
         path = path.lower().replace("\\", "/")
         name = path.rsplit("/", 1)[-1]
         if name in {"dinput8.lib", "dxguid.lib", "d3d9.lib", "ddraw.lib"}:
-            if not re.search(r"/lib/10\.[0-9.]+/um/x86/", path):
-                errors.append(f"{project}: expected x86 Windows SDK input, found {path}")
+            if not re.search(rf"/lib/10\.[0-9.]+/um/{arch}/", path):
+                errors.append(f"{project}: expected {arch} Windows SDK input, found {path}")
             required.discard(name)
     return errors + [f"{project}: missing Windows SDK input {lib}" for lib in sorted(required)]
 
@@ -86,16 +86,20 @@ def check_dpvs(client_inputs):
     return []
 
 
-def audit(native=False):
+def audit(native=False, x64=False):
+    if x64 and not native:
+        raise ValueError("x64 requires native visibility")
+    build = ROOT / "src/compile/x64" if x64 else BUILD
+    arch = "x64" if x64 else "x86"
     outputs = {k: v for k, v in OUTPUTS.items() if not native or k != "dpvs.dll"}
-    logs = list(BUILD.glob("*/Release/**/*.read.*.tlog"))
+    logs = list(build.glob("*/Release/**/*.read.*.tlog"))
     errors = []
     client_inputs = set()
     renderer_inputs = {}
     ui_inputs = set()
     for log in logs:
         text = log.read_text(encoding="utf-16")
-        if log.name.lower().startswith("link.read.") and log.parents[2].name == "SwgClient":
+        if log.name.lower().startswith("link.read.") and log.relative_to(build).parts[0] == "SwgClient":
             client_inputs.update(line.lower() for line in text.splitlines())
             retired = RETIRED_LINK.search(text)
             if retired:
@@ -114,7 +118,7 @@ def audit(native=False):
             errors.append(f"{log}: legacy Unicows library")
         if re.search(r"[\\/]external[\\/]3rd[\\/]library[\\/]videocapture[\\/]", text, re.I):
             errors.append(f"{log}: legacy capture SDK input")
-        project = log.parents[2].name
+        project = log.relative_to(build).parts[0]
         if project == "swgClientUserInterface" and log.name.lower().startswith("cl.read."):
             ui_inputs.update(text.lower().splitlines())
         if project.startswith("Direct3d9"):
@@ -127,24 +131,25 @@ def audit(native=False):
             errors.append(f"{log}: possible legacy input {match.group()}")
     print(f"Checked {len(logs)} Release input logs")
     for name, project in outputs.items():
-        folder = BUILD / project / "Release"
+        folder = build / project / "Release"
         for step in ("cl", "link"):
             if not any(folder in p.parents and p.name.lower().startswith(step + ".read.") for p in logs):
                 errors.append(f"{name}: missing {step} input log")
         link_inputs = client_inputs if project == "SwgClient" else renderer_inputs.get((project, "link"), set())
-        errors.extend(check_directx(project, link_inputs))
+        errors.extend(check_directx(project, link_inputs, arch))
         if project.startswith("Direct3d9"):
-            errors.extend(check_renderer_symbols(folder))
+            errors.extend(check_renderer_symbols(folder / "obj" if x64 else folder))
             for step, relative in (("cl", "include/jpeglib.h"), ("link", "lib/jpeg-static.lib")):
-                expected = BUILD / "vendor145/prefix" / relative
+                expected = build / "vendor145/prefix" / relative
                 if str(expected).lower() not in renderer_inputs.get((project, step), set()):
                     errors.append(f"{name}: missing JPEG input {expected}")
         binary = folder / name
         with binary.open("rb") as image:
             image.seek(60)
             image.seek(struct.unpack("<I", image.read(4))[0])
-            if image.read(6) != b"PE\0\0\x4c\x01":
-                errors.append(f"{name}: expected a Win32 x86 image")
+            if image.read(6) != b"PE\0\0" + struct.pack("<H", 0x8664 if x64 else 0x14c):
+                expected = "Win64 AMD64" if x64 else "Win32 x86"
+                errors.append(f"{name}: expected a {expected} image")
         data = binary.read_bytes()
         lower = data.lower()
         if native and (b"dpvs.dll" in lower or "dpvs.dll".encode("utf-16-le") in lower):
@@ -181,18 +186,18 @@ def audit(native=False):
                 errors.append(f"{name}: legacy dependency {dll}")
         print(f"{name}: {', '.join(imports)}")
     if "SwgClient_r.exe" in OUTPUTS:
-        header = BUILD / "vendor145/prefix/include/pcre2.h"
+        header = build / "vendor145/prefix/include/pcre2.h"
         if str(header).lower() not in ui_inputs:
             errors.append(f"Missing PCRE2 header input {header}")
         for name in ("pcre2-8-static.lib", "libzs.lib", "libxml2s.lib", "swgaudio.lib", "swgmovie.lib", "avformat.lib",
                      "avcodec.lib", "swscale.lib", "swresample.lib", "avutil.lib"):
-            expected = BUILD / "vendor145/prefix/lib" / name
+            expected = build / "vendor145/prefix/lib" / name
             if str(expected).lower() not in client_inputs:
                 errors.append(f"Missing modern static link input {expected}")
     if native:
         if any(p.replace("\\", "/").split("/")[-1] == "dpvs.lib" for p in client_inputs):
             errors.append("Native client still links dpvs.lib")
-        library = BUILD / "clientGraphics/Release/clientGraphics.lib"
+        library = build / "clientGraphics/Release/clientGraphics.lib"
         listing = subprocess.check_output(["lib", "/nologo", "/list", library], text=True).lower()
         if "nativescene.obj" not in listing or any(name in listing for name in
                 ("dpvsvisibilitycamera.obj", "renderworldcommander.obj", "renderworldservices.obj")):
@@ -208,4 +213,6 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native-scene", action="store_true")
-    audit(native=parser.parse_args().native_scene)
+    parser.add_argument("--x64", action="store_true")
+    args = parser.parse_args()
+    audit(native=args.native_scene, x64=args.x64)

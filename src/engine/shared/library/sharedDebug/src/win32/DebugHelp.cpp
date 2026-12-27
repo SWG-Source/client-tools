@@ -59,7 +59,18 @@ namespace DebugHelpNamespace
    static SymEnumerateModules64FP    symEnumerateModules64;
    static EnumerateLoadedModules64FP enumerateLoadedModules64;
    static MiniDumpWriteDumpFP        miniDumpWriteDump;
-   static CRITICAL_SECTION           criticalSection; 
+   static CRITICAL_SECTION           criticalSection;
+
+	// DbgHelp and the callback caches are shared by all capturing threads.
+	class ScopedDebugHelpLock
+	{
+	public:
+		ScopedDebugHelpLock() { EnterCriticalSection(&criticalSection); }
+		~ScopedDebugHelpLock() { LeaveCriticalSection(&criticalSection); }
+	private:
+		ScopedDebugHelpLock(ScopedDebugHelpLock const &);
+		ScopedDebugHelpLock &operator=(ScopedDebugHelpLock const &);
+	};
 
    // ----------------------------------------------------------------------
 
@@ -347,7 +358,13 @@ namespace DebugHelpNamespace
 	{
 		UNREF(hProcess);
 		DEBUG_FATAL(hProcess!=process, ("Wrong process handle for module base lookup.\n"));
-		return _functionTableLookup(DWORD(dwAddr));
+#if defined(_M_X64)
+		// Native DbgHelp may reuse its function-table storage between calls.
+		// Retaining those pointers breaks subsequent x64 unwinds.
+		return symFunctionTableAccess64(hProcess, dwAddr);
+#else
+		return _functionTableLookup(dwAddr);
+#endif
 	}
 
    // ----------------------------------------------------------------------
@@ -379,7 +396,18 @@ void DebugHelp::install()
 {
 	DEBUG_FATAL(library, ("DebugHelp already installed"));
 
+#if defined(_M_X64)
+	// The bundled legacy DLL is Win32; use the native Windows implementation.
+	char debugHelpPath[MAX_PATH];
+	UINT const systemPathLength = GetSystemDirectoryA(debugHelpPath, sizeof(debugHelpPath));
+	if (systemPathLength && systemPathLength < sizeof(debugHelpPath) - sizeof("\\dbghelp.dll"))
+	{
+		strcat(debugHelpPath, "\\dbghelp.dll");
+		library = LoadLibraryA(debugHelpPath);
+	}
+#else
 	library = LoadLibrary("dbghelp_6.3.17.0.dll");
+#endif
 	if (library)
 	{
 		process = GetCurrentProcess();
@@ -475,6 +503,7 @@ bool DebugHelp::loadSymbolsForDll(const char *name)
 	if (!library)
 		return false;
 
+	ScopedDebugHelpLock const lock;
 	CallbackData callbackData = { name, false };
 	enumerateLoadedModules64(process, loadSymbolsForDllCallback, reinterpret_cast<void *>(&callbackData));
 	return callbackData.loaded;
@@ -483,7 +512,7 @@ bool DebugHelp::loadSymbolsForDll(const char *name)
 // ----------------------------------------------------------------------
 #pragma warning (disable: 4740 4748)
 // StackWalk64 mutates its context. Keep the original available to the OS and the dump writer.
-int DebugHelp::getExceptionCallStack(PEXCEPTION_POINTERS exception, uint32 *addresses, int capacity)
+int DebugHelp::getExceptionCallStack(PEXCEPTION_POINTERS exception, ULONG_PTR *addresses, int capacity)
 {
 	if (!library || !stackWalk64 || !symFunctionTableAccess64 || !symGetModuleBase64 ||
 		!exception->ContextRecord || capacity <= 0 || !TryEnterCriticalSection(&criticalSection))
@@ -495,16 +524,25 @@ int DebugHelp::getExceptionCallStack(PEXCEPTION_POINTERS exception, uint32 *addr
 		CONTEXT context = *exception->ContextRecord;
 		STACKFRAME64 frame = {};
 		frame.AddrPC.Mode = frame.AddrStack.Mode = frame.AddrFrame.Mode = AddrModeFlat;
-		frame.AddrPC.Offset = context.Eip;
+		#if defined(_M_X64)
+        DWORD const machine = IMAGE_FILE_MACHINE_AMD64;
+        frame.AddrPC.Offset = context.Rip;
+        frame.AddrStack.Offset = context.Rsp;
+        frame.AddrFrame.Offset = context.Rbp;
+#else
+        DWORD const machine = IMAGE_FILE_MACHINE_I386;
+        frame.AddrPC.Offset = context.Eip;
 		frame.AddrStack.Offset = context.Esp;
 		frame.AddrFrame.Offset = context.Ebp;
+#endif
+        DWORD64 const faultPc = frame.AddrPC.Offset;
 		for (int i = 0; i < capacity; ++i)
 		{
-			if (!stackWalk64(IMAGE_FILE_MACHINE_I386, process, GetCurrentThread(), &frame, &context,
+			if (!stackWalk64(machine, process, GetCurrentThread(), &frame, &context,
 				NULL, symFunctionTableAccess64, symGetModuleBase64, NULL) || !frame.AddrPC.Offset)
 				break;
-			uint32 const pc = static_cast<uint32>(frame.AddrPC.Offset);
-			if (i == 0 && pc == exception->ContextRecord->Eip)
+			ULONG_PTR const pc = static_cast<ULONG_PTR>(frame.AddrPC.Offset);
+			if (i == 0 && pc == faultPc)
 				continue;
 			addresses[count++] = pc;
 		}
@@ -518,7 +556,7 @@ int DebugHelp::getExceptionCallStack(PEXCEPTION_POINTERS exception, uint32 *addr
 
 // ----------------------------------------------------------------------
 
-void DebugHelp::getCallStack(uint32 *callStack, int sizeOfCallStack)
+void DebugHelp::getCallStack(uint64 *callStack, int sizeOfCallStack)
 {
 	{
 		for (int i = 0; i < sizeOfCallStack; ++i)
@@ -536,7 +574,10 @@ void DebugHelp::getCallStack(uint32 *callStack, int sizeOfCallStack)
 	//if (!GetThreadContext(GetCurrentThread(), &context))
 	//	return;
 
-	EnterCriticalSection(&criticalSection);
+	ScopedDebugHelpLock const lock;
+#if defined(_M_X64)
+	RtlCaptureContext(&context);
+#else
 	__asm
 	{
 		call GetEIP
@@ -546,23 +587,32 @@ void DebugHelp::getCallStack(uint32 *callStack, int sizeOfCallStack)
 		mov context.Esp, esp
 		mov context.Ebp, ebp
 	}
-	LeaveCriticalSection(&criticalSection);
+
+#endif
 
 	STACKFRAME64 stackFrame;
 	Zero(stackFrame);
 	stackFrame.AddrPC.Mode      = AddrModeFlat;
+#if defined(_M_X64)
+	stackFrame.AddrPC.Offset    = context.Rip;
+	stackFrame.AddrStack.Offset = context.Rsp;
+	stackFrame.AddrFrame.Offset = context.Rbp;
+	DWORD const machineType = IMAGE_FILE_MACHINE_AMD64;
+#else
 	stackFrame.AddrPC.Offset    = context.Eip;
 	stackFrame.AddrStack.Offset = context.Esp;
-	stackFrame.AddrStack.Mode   = AddrModeFlat;
 	stackFrame.AddrFrame.Offset = context.Ebp;
+	DWORD const machineType = IMAGE_FILE_MACHINE_I386;
+#endif
+	stackFrame.AddrStack.Mode   = AddrModeFlat;
 	stackFrame.AddrFrame.Mode   = AddrModeFlat;
 
 	for (int i = 0; i < sizeOfCallStack; ++i, ++callStack)
 	{
-		if (stackWalk64(IMAGE_FILE_MACHINE_I386, process, process, &stackFrame, &context, NULL, functionTableAccess, getModuleBase, NULL))
+		if (stackWalk64(machineType, process, GetCurrentThread(), &stackFrame, &context, NULL, functionTableAccess, getModuleBase, NULL))
 		{
 			const DWORD64 Offset = stackFrame.AddrPC.Offset;
-			*callStack = DWORD(Offset);
+			*callStack = Offset;
 		}
 	}
 }
@@ -574,7 +624,7 @@ void DebugHelp::reportCallStack(int const maxStackDepth)
 	// look up the call stack information
 	int const callStackOffset = 2;
 	int const callStackSize = callStackOffset + maxStackDepth;
-	uint32 * callStack = static_cast<uint32 *>(_alloca((callStackOffset + maxStackDepth) * sizeof(uint32)));
+	uint64 * callStack = static_cast<uint64 *>(_alloca((callStackOffset + maxStackDepth) * sizeof(uint64)));
 	getCallStack(callStack, callStackOffset + maxStackDepth);
 
 	// look up the caller's file and line
@@ -590,7 +640,7 @@ void DebugHelp::reportCallStack(int const maxStackDepth)
 				if (lookupAddress(callStack[i], lib, file, sizeof(file), line))
 					REPORT_LOG(true, ("\t%s(%d) : caller %d\n", file, line, i-callStackOffset));
 				else
-					REPORT_LOG(true, ("\tunknown(0x%08X) : caller %d\n", static_cast<int>(callStack[i]), i-callStackOffset));
+					REPORT_LOG(true, ("\tunknown(0x%08I64X) : caller %d\n", callStack[i], i-callStackOffset));
 			}
 		}
 	}
@@ -598,12 +648,14 @@ void DebugHelp::reportCallStack(int const maxStackDepth)
 
 // ----------------------------------------------------------------------
 
-bool DebugHelp::lookupAddress(uint32 address, char *libName, char *fileName, int fileNameLength, int &line)
+bool DebugHelp::lookupAddress(uint64 address, char *libName, char *fileName, int fileNameLength, int &line)
 {
 	UNREF(libName);
 
 	if (!library)
 		return false;
+
+	ScopedDebugHelpLock const lock;
 
 	// make sure the image is loaded
 	IMAGEHLP_MODULE64 imageHelpModule;
@@ -653,6 +705,7 @@ bool DebugHelp::writeMiniDump(char const *miniDumpFileName, PEXCEPTION_POINTERS 
 	if (!miniDumpWriteDump)
 		return false;
 
+	ScopedDebugHelpLock const lock;
 	char buffer[256];
 	if (!miniDumpFileName)
 	{

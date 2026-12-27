@@ -732,7 +732,7 @@ bool SwgCuiCommandParserDefault::performParsing (const NetworkId & userId, const
 			++hiter)
 			{
 				char buf [1024];
-				sprintf (buf, "%3d ]  %s\n", --index, Unicode::wideToNarrow(*hiter).c_str ());
+				sprintf (buf, "%3zu ]  %s\n", --index, Unicode::wideToNarrow(*hiter).c_str ());
 				result += Unicode::narrowToWide (buf);
 			}
 		}

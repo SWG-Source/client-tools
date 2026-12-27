@@ -2667,7 +2667,7 @@ bool Direct3d9Namespace::applyGammaCorrectionToXRGBSurface( IDirect3DSurface9 *s
 	for( unsigned nLine = 0; nLine != desc.Height; nLine++ )
 	{
 		// get the start of the line
-		PackedArgb * pBuffer = (PackedArgb *)((unsigned int)lockedRect.pBits + lockedRect.Pitch * nLine);
+		PackedArgb * pBuffer = reinterpret_cast<PackedArgb *>(static_cast<unsigned char *>(lockedRect.pBits) + static_cast<ptrdiff_t>(lockedRect.Pitch) * nLine);
 
 		// color correct the line
 		PackedArgb * pBufferEol = pBuffer + desc.Width;

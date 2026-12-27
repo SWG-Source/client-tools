@@ -433,7 +433,7 @@ void EditableAnimationState::removeChildState(EditableAnimationState *child)
 	const EditableAnimationStateVector::iterator findIt = std::find(m_childStates.begin(), m_childStates.end(), child);
 	if (findIt == m_childStates.end())
 	{
-		WARNING(true, ("removeChildState(): specified child [0x%08x] is not a child.", reinterpret_cast<int>(child)));
+		WARNING(true, ("removeChildState(): specified child [%p] is not a child.", static_cast<void const *>(child)));
 		return;
 	}
 
@@ -449,7 +449,7 @@ void EditableAnimationState::removeChildState(EditableAnimationState *child)
 void EditableAnimationState::removeAllChildStates()
 {
 	//-- Reset each child's parent.  If this isn't done, the child will explicitly remove itself from the parent, inefficient.
-	std::for_each(m_childStates.begin(), m_childStates.end(), VoidBindSecond(VoidMemberFunction(&EditableAnimationState::setParentState), 0));
+	std::for_each(m_childStates.begin(), m_childStates.end(), VoidBindSecond(VoidMemberFunction(&EditableAnimationState::setParentState), static_cast<EditableAnimationState *>(0)));
 
 	//-- Delete each child.
 	std::for_each(m_childStates.begin(), m_childStates.end(), PointerDeleter());
@@ -486,7 +486,7 @@ void EditableAnimationState::removeLink(EditableAnimationStateLink *link)
 	if (findIt)
 		UNREF(m_stateLinks.erase(findIt));
 	else
-		WARNING(true, ("tried to remove EditableAnimationStateLink (0x%08x) but state doesn't know about link.", reinterpret_cast<int>(link)));
+		WARNING(true, ("tried to remove EditableAnimationStateLink (%p) but state doesn't know about link.", static_cast<void const *>(link)));
 }
 
 // ----------------------------------------------------------------------

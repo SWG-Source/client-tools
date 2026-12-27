@@ -857,7 +857,20 @@ void RegistryKey::install(const char *productKeyRelativePath)
 	productUserKey = currentUserKey->createSubkey(useRegistryPath, AF_READ | AF_WRITE);
 
 	// create/open the product machine key
+#if defined(_WIN64)
+	// Read the original game's settings without creating a second HKLM key.
+	// A fresh installation may only have the per-user product key.
+	HKEY machine = 0;
+	LONG const result = RegOpenKeyEx(HKEY_LOCAL_MACHINE, useRegistryPath, 0, KEY_READ | KEY_WOW64_32KEY, &machine);
+	if (result == ERROR_SUCCESS)
+		productMachineKey = new RegistryKey(machine, true);
+	else if (result == ERROR_FILE_NOT_FOUND || result == ERROR_PATH_NOT_FOUND || result == ERROR_ACCESS_DENIED)
+		productMachineKey = currentUserKey->openSubkey(useRegistryPath, AF_READ);
+	else
+		FATAL(true, ("failed to open product registry key, error = %ld", result));
+#else
 	productMachineKey = localMachineKey->createSubkey(useRegistryPath, AF_READ);
+#endif
 
 	delete [] useRegistryPath;
 

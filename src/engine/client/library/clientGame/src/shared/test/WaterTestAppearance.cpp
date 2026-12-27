@@ -7,6 +7,7 @@
 // ======================================================================
 
 #include "clientGame/FirstClientGame.h"
+#include "../../../../clientGraphics/src/shared/PointerSortKey.h"
 #include "clientGame/WaterTestAppearance.h"
 
 #include "clientGraphics/Graphics.h"
@@ -92,7 +93,7 @@ float WaterTestAppearance::LocalShaderPrimitive::getDepthSquaredSortKey () const
 
 int WaterTestAppearance::LocalShaderPrimitive::getVertexBufferSortKey () const
 {
-	return reinterpret_cast<int> (&m_appearance.getVertexBuffer ());
+	return pointerSortKey(&m_appearance.getVertexBuffer ());
 }
 
 // ----------------------------------------------------------------------

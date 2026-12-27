@@ -14,6 +14,7 @@
 #include "clientGame/ClientEffectTemplate.h"
 #include "clientGame/ClientEffectTemplateList.h"
 #include "clientGame/Game.h"
+#include "../space/ShipFireTrace.h"
 #include "clientGame/ClientShipTargeting.h"
 #include "clientGame/CreatureObject.h"
 #include "sharedFoundation/ConfigFile.h"
@@ -705,6 +706,7 @@ void ProjectileManager::createClientProjectile(Object * const object, int const 
 	//-- at the orientation of the first muzzle
 	CreateProjectileMessage const createProjectileMessage(0, weaponIndex, projectileIndex, slot, serverProjectileTransform_p, GameNetwork::getServerSyncStampLong());
 	GameNetwork::send(createProjectileMessage, true);
+	ShipFireTrace::record("send", weaponIndex, projectileIndex);
 	Object const * const diagnosticTarget = playerCreature->getLookAtTarget().getObject();
 	// Bounded QA sample of the actual transmitted ray, independent of the rendered barrels.
 	static unsigned patrolSamples = 0;

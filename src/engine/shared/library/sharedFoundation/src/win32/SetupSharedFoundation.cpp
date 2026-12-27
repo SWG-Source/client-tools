@@ -52,7 +52,7 @@ using namespace SetupSharedFoundationNamespace;
 // ======================================================================
 
 // Symbol lookup is optional. Always retain the module offsets if symbols are unavailable.
-static void appendCrashFrame(char *report, size_t size, uint32 pc, int index)
+static void appendCrashFrame(char *report, size_t size, ULONG_PTR pc, int index)
 {
 	char location[MAX_PATH + 32];
 	CrashSummary::location(location, sizeof(location), pc);
@@ -70,8 +70,8 @@ static void appendCrashStack(char *report, size_t size, LPEXCEPTION_POINTERS poi
 {
 	__try
 	{
-		appendCrashFrame(report, size, reinterpret_cast<uint32>(pointers->ExceptionRecord->ExceptionAddress), 0);
-		uint32 addresses[11];
+		appendCrashFrame(report, size, reinterpret_cast<ULONG_PTR>(pointers->ExceptionRecord->ExceptionAddress), 0);
+		ULONG_PTR addresses[11];
 		int const count = DebugHelp::getExceptionCallStack(pointers, addresses, 11);
 		for (int i = 0; i < count; ++i)
 			appendCrashFrame(report, size, addresses[i], i + 1);

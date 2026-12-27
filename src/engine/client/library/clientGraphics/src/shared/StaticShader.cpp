@@ -6,6 +6,7 @@
 // ======================================================================
 
 #include "clientGraphics/FirstClientGraphics.h"
+#include "PointerSortKey.h"
 #include "clientGraphics/StaticShader.h"
 
 #include "clientGraphics/ConfigClientGraphics.h"
@@ -286,7 +287,7 @@ int StaticShader::getTextureSortKey() const
 
 int StaticShader::getShaderTemplateSortKey() const
 {
-	return reinterpret_cast<int>(&getStaticShaderTemplate());
+	return pointerSortKey(&getStaticShaderTemplate());
 }
 
 // ----------------------------------------------------------------------

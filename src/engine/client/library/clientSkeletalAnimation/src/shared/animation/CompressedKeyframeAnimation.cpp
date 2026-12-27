@@ -542,7 +542,7 @@ namespace CompressedKeyframeAnimationNamespace
 
 		//-- need to create it
 		char nameBuffer[256];
-		sprintf(nameBuffer, "CompressedKeyframeAnimation<%u>", elementSize);
+		sprintf(nameBuffer, "CompressedKeyframeAnimation<%zu>", elementSize);
 
 		// -TRF- this is so goofy, if only MBM copied the name (I tried, causes problems with DLL).
 		char *name = DuplicateString(nameBuffer);

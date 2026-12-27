@@ -29,7 +29,7 @@
 #ifdef FIELD_OFFSET
 #undef FIELD_OFFSET
 #endif
-#define FIELD_OFFSET(type, field)    ((int)&(((type *)0)->field))
+#define FIELD_OFFSET(type, field)    static_cast<int>(offsetof(type, field))
 
 // ======================================================================
 

@@ -1,4 +1,4 @@
-"""Build the Win32 movie decoder with MSVC, Git for Windows and local GNU Make."""
+"""Build the Windows movie decoder with MSVC, Git for Windows and local GNU Make."""
 import os
 from pathlib import Path
 import shutil
@@ -13,7 +13,7 @@ DIGEST = "8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac"
 MAKE = "make-4.4.1-3-x86_64.pkg.tar.zst"
 MAKE_HASH = "af0bdba17f06fe037f0194069adaa31a8fe45f1a11381501896aea1fae37bd5d"
 CONFIG = [
-    "--toolchain=msvc", "--arch=x86", "--enable-cross-compile", "--target-os=win32", "--disable-x86asm",
+    "--toolchain=msvc", "--arch=x86_64" if os.getenv("VSCMD_ARG_TGT_ARCH") == "x64" else "--arch=x86", "--enable-cross-compile", "--target-os=win32", "--disable-x86asm",
     "--disable-autodetect", "--disable-everything", "--disable-programs",
     "--disable-network", "--disable-avdevice", "--disable-avfilter",
     "--disable-doc", "--disable-debug", "--disable-iconv", "--disable-runtime-cpudetect",
@@ -42,8 +42,8 @@ exec "$linker" "$@"
 
 
 def build():
-    if os.getenv("VSCMD_ARG_TGT_ARCH") != "x86" or os.getenv("VisualStudioVersion") != "18.0":
-        raise SystemExit("Use a VS2026 x86 developer prompt.")
+    if os.getenv("VSCMD_ARG_TGT_ARCH") not in ("x86", "x64") or os.getenv("VisualStudioVersion") != "18.0":
+        raise SystemExit("Use a VS2026 x86 or x64 developer prompt.")
     if sys.version_info < (3, 14):
         raise SystemExit("Python 3.14+ is required for the Zstandard-compressed Make archive.")
     executable = shutil.which("git")
@@ -100,7 +100,7 @@ def build_player():
                     source / "MovieDecoder.cpp", source / "MoviePlayer.cpp"],
                    cwd=out, check=True)
     (PREFIX / "lib").mkdir(parents=True, exist_ok=True)
-    subprocess.run(["lib", "/nologo", "/machine:x86", "/out:" + str(PREFIX / "lib/swgmovie.lib"),
+    subprocess.run(["lib", "/nologo", "/machine:" + os.environ["VSCMD_ARG_TGT_ARCH"], "/out:" + str(PREFIX / "lib/swgmovie.lib"),
                     "MovieDecoder.obj", "MoviePlayer.obj"], cwd=out, check=True)
     for library in libs:
         shutil.copyfile(library, PREFIX / "lib" / library.name)

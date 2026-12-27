@@ -653,6 +653,7 @@ bool _Filebuf_base::_M_open(int file_no, ios_base::openmode init_mode) {
 
   _M_openmode = _SgI::flag_to_openmode(mode);
   
+  _M_file_id = (_STLP_fd)file_no;
 # elif defined(__MRC__) || defined(__SC__)		//*TY 02/26/2000 - added support for MPW compilers
   (void)init_mode;    // dwa 4/27/00 - suppress unused parameter warning
   switch( _iob[file_no]._flag & (_IOREAD|_IOWRT|_IORW) )
@@ -667,6 +668,7 @@ bool _Filebuf_base::_M_open(int file_no, ios_base::openmode init_mode) {
   	return false;
   }
   
+  _M_file_id = (_STLP_fd)file_no;
 # elif defined (_STLP_USE_UNIX_EMULATION_IO) || defined (_STLP_USE_STDIO_IO) 
   (void)init_mode;    // dwa 4/27/00 - suppress unused parameter warning
   int mode ;
@@ -685,6 +687,7 @@ bool _Filebuf_base::_M_open(int file_no, ios_base::openmode init_mode) {
   default:
     return false;
   }
+  _M_file_id = (_STLP_fd)file_no;
 # elif (defined(_STLP_USE_WIN32_IO) && defined (_MSC_VER) && !defined(_STLP_WINCE)) || \
         (defined(__MINGW32__) && defined(__MSVCRT__))
 
@@ -693,10 +696,9 @@ bool _Filebuf_base::_M_open(int file_no, ios_base::openmode init_mode) {
 
   HANDLE oshandle = (HANDLE)_get_osfhandle(file_no);
   
-  if ((long)oshandle != -1)
-	file_no = (int)oshandle;
-  else
+  if (oshandle == INVALID_HANDLE_VALUE)
     return false;
+  _M_file_id = oshandle;
   
   if (init_mode != ios_base::__default_mode)
     _M_openmode = init_mode;
@@ -713,7 +715,6 @@ bool _Filebuf_base::_M_open(int file_no, ios_base::openmode init_mode) {
   
 
   _M_is_open = true;
-  _M_file_id = (_STLP_fd)file_no;
   _M_should_close = false;
   _M_regular_file = _SgI::__is_regular_file(_M_file_id);
 

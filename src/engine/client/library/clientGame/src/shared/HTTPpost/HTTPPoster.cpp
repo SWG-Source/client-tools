@@ -273,7 +273,7 @@ void HTTPPoster::m_buildHTTPReqData( const std::string &ksURI, const PostedText 
 
 
         char tmp[ 1024 ];
-        snprintf( tmp, sizeof( tmp ), "Content-Length: %d\r\n\r\n", payload.length() );
+        snprintf( tmp, sizeof( tmp ), "Content-Length: %zu\r\n\r\n", payload.length() );
         tmp[ sizeof( tmp ) - 1 ] = '\0';
         entireMsg += ( tmp );
 

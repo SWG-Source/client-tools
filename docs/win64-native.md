@@ -1,0 +1,55 @@
+# Native Win64 development build
+
+The branch starts at Win32 candidate ba8a0ed3b. It uses selected architecture changes from client-tools 65d0e9336 with the VS2026 native renderer, miniaudio and FFmpeg. Keep the Win32 candidate and the regular game installation separate.
+
+## Build and test
+
+Use a VS2026 x64 developer prompt with v145, CMake, Git for Windows and Python 3.14 or later. Run from the repository root.
+
+```bat
+python tools\build-vs2026\build.py --x64 --native-scene
+python tools\test-archive-decoders\run.py
+python tools\build-vs2026\movietest.py "PATH_TO_TEST_GAME"
+python tools\build-vs2026\audiotest.py "PATH_TO_TEST_GAME"
+python -m unittest discover -s tools/build-vs2026
+```
+
+For incremental changes after building dependencies use `--client-only` with both build flags. The build audits the PE machine types, tracked link inputs and DLL imports. Run `python tools/build-vs2026/audit.py --x64 --native-scene` to repeat the audit. Use the x86 prompt without `--x64` for Win32.
+
+The generated solution is already included. Verify it with the commands below. Omitting `--check` from generate.py rewrites projects from the specified base and can discard subsequent project edits.
+
+```bat
+python tools\configure-client-x64\generate.py --base ba8a0ed3b --check
+python tools\configure-client-x64\check.py --base ba8a0ed3b
+```
+
+## Local launch
+
+Copy the matching Release files from src/compile/x64 into an isolated game directory. Preserve the PDBs from the same build for debugging.
+
+| Project | File |
+| --- | --- |
+| SwgClient | SwgClient_r.exe |
+| DllExport | DllExport.dll |
+| Direct3d9 | gl05_r.dll |
+| Direct3d9_ffp | gl06_r.dll |
+| Direct3d9_vsps | gl07_r.dll |
+
+Launch with that directory as the working directory. Confirm the intended server in login.cfg. The Win32 installer and packaging scripts remain Win32-only. Check login, existing character load, movement, rendering, audio, logout and reconnect before wider testing.
+
+## December 27, 2026 flight test
+
+The tester confirmed atmospheric guns, abilities and movement in a Jedi Starfighter on Rori with Win64 diagnostic build E7041E98 (executable SHA-256 prefix). The first 4,000 trace events include 90 ground projectile sends from the two guns in group 0. Group 0 was selected at mount. No retry-selection event occurred before the trace reached its cap. The earlier silent firing failure remains unexplained. Retest a fresh mount and a return from space with diagnostics disabled before closing the issue.
+
+## Packaging local Win64 QA builds
+
+Run the commands below from the VS2026 x64 prompt. ARCHIVE is a private folder containing all five binaries listed above and their matching PDB files. DEST is a new release directory. Keep symbols and configuration files private.
+
+```bat
+python tools\build-vs2026\package_native.py --x64 ARCHIVE DEST
+python tools\build-vs2026\check_native_setup.py --x64 DEST\SWG-Native-Win64-BUILDID-Setup.exe ARCHIVE
+```
+
+Replace BUILDID with the nine-character prefix printed in the setup filename. Win64 uses SHA-256 of the five-file checksum manifest as its build ID. Win32 continues to use the existing Git revision. The setup program is unsigned and copies the selected source installation into a separate directory.
+
+Candidate 290d3b69a passed the AMD64 audit, 89 tool tests, 39 archive checks and the installer fixture. The candidate replaces the pathfinding integer-to-pointer round trip with a typed pointer and folds both halves of each graphics pointer into a sort hint. Check repeated path searches, interiors, atmospheric weapons before and after space travel, and logout/reconnect on this exact build. The earlier flight test used E7041E98. Leave shipFireDiagnostics off during normal testing.

@@ -6,6 +6,7 @@
 // ======================================================================
 
 #include "FirstDirect3d9.h"
+#include "../../../../library/clientGraphics/src/shared/PointerSortKey.h"
 #include "Direct3d9_DynamicVertexBufferData.h"
 
 #include "ConfigDirect3d9.h"
@@ -259,7 +260,7 @@ int Direct3d9_DynamicVertexBufferData::getNumberOfLockableDynamicVertices(bool w
 
 int Direct3d9_DynamicVertexBufferData::getSortKey()
 {
-	return reinterpret_cast<int>(ms_d3dVertexBuffer);
+	return pointerSortKey(ms_d3dVertexBuffer);
 }
 
 // ----------------------------------------------------------------------

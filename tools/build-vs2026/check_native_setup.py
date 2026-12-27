@@ -7,7 +7,7 @@ import tempfile
 from package_native import FILES, digest
 
 
-def check(setup, archive):
+def check(setup, archive, x64=False):
     if setup.with_suffix(".sha256").read_text().split()[0] != digest(setup):
         raise ValueError("Setup checksum mismatch")
     with tempfile.TemporaryDirectory(prefix="SWG QA ") as tmp:
@@ -46,7 +46,9 @@ def check(setup, archive):
         for name in FILES:
             if digest(target / name) != digest(archive / name):
                 raise RuntimeError(f"Wrong payload {name}")
-        if (target / "BUILD.txt").read_text().strip() != (archive / "COMMIT.txt").read_text().strip():
+        from package_native import payload_id
+        expected_id = payload_id(archive) if x64 else (archive / "COMMIT.txt").read_text().strip()
+        if (target / "BUILD.txt").read_text().strip() != expected_id:
             raise RuntimeError("Build ID mismatch")
         for name in ("READ-ME.txt", "THIRD-PARTY.txt", "SHA256SUMS.txt"):
             if not (target / name).read_text(encoding="utf-8").strip():
@@ -58,5 +60,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("setup", type=Path)
     parser.add_argument("archive", type=Path)
+    parser.add_argument("--x64", action="store_true")
     args = parser.parse_args()
-    check(args.setup.resolve(), args.archive.resolve())
+    check(args.setup.resolve(), args.archive.resolve(), x64=args.x64)

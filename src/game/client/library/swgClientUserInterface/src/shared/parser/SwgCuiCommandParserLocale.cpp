@@ -90,7 +90,7 @@ bool SwgCuiCommandParserLocale::StringsParser::performParsing (const NetworkId &
 			result += name;
 			result.append (std::max (size_t (0), 30 - name.length ()), ' ');
 			char buf[32];
-			_snprintf (buf, 31, "%d\n", table.getMap ().size ());
+			_snprintf (buf, 31, "%zu\n", table.getMap ().size ());
 			const Unicode::String numStr (Unicode::narrowToWide (buf));
 			result.append (numStr);
 		}

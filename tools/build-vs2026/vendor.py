@@ -1,4 +1,4 @@
-"""Build pinned Win32 dependencies locally. No installers or system PATH changes."""
+"""Build pinned dependencies for the active VS target locally. No installers or system PATH changes."""
 import hashlib
 import os
 from pathlib import Path
@@ -9,7 +9,8 @@ import tempfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
-CACHE = ROOT / "src/compile/win32/vendor145"
+TARGET = "x64" if os.getenv("VSCMD_ARG_TGT_ARCH") == "x64" else "win32"
+CACHE = ROOT / "src/compile" / TARGET / "vendor145"
 PREFIX = CACHE / "prefix"
 JPEG = (
     "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz",

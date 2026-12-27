@@ -94,7 +94,7 @@ namespace SwgCuiAllTargetsSpaceNamespace
 	float const s_virtualjoystickCenterDelta = 1.0f / static_cast<float>(s_virtualjoystickImageCount + 1);
 
 	//fixme: this needs to be data driven
-	char const * const s_virtualjoystickSourceName = "ui_simjoystick_0%d";
+	char const * const s_virtualjoystickSourceName = "ui_simjoystick_0%zu";
 
 	int const cms_minimumWaypointIndicatorDistance = 50;
 	int const cms_scratchBufferSize = 64;

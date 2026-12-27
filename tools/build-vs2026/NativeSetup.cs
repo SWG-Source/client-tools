@@ -12,6 +12,11 @@ namespace SwgWin32
 {
     static class Setup
     {
+#if SWG_X64
+        const string PlatformName = "Win64";
+#else
+        const string PlatformName = "Win32";
+#endif
         static readonly string[] Payload = { "SwgClient_r.exe", "gl05_r.dll", "gl06_r.dll", "gl07_r.dll", "DllExport.dll" };
         static readonly HashSet<string> Assets = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             ".cfg", ".iff", ".tre", ".toc", ".bik", ".inc", ".ui", ".dds", ".stf", ".msh", ".sht", ".ini"
@@ -136,7 +141,7 @@ namespace SwgWin32
                 catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
             }
             Application.EnableVisualStyles();
-            var form = new Form { Text="SWG  |  Win32 public QA  " + Text("BUILD.txt").Substring(0,9), ClientSize=new Size(640,340),
+            var form = new Form { Text="SWG  |  " + PlatformName + " QA  " + Text("BUILD.txt").Substring(0,9), ClientSize=new Size(640,340),
                 StartPosition=FormStartPosition.CenterScreen, FormBorderStyle=FormBorderStyle.FixedDialog,
                 MaximizeBox=false, Font=new Font("Segoe UI",10), AutoScaleMode=AutoScaleMode.Dpi };
             var title = new Label { Text="Install a separate SWG test client", Left=22, Top=15,
@@ -150,7 +155,7 @@ namespace SwgWin32
             var status = new Label { Text="Select SwgClient_r.exe in a working game folder.", Left=24, Top=265, Width=445, Height=61 };
             var install = new Button { Text="Install copy", Left=495, Top=263, Width=120, Height=39, Enabled=false };
             form.Controls.AddRange(new Control[] {title,intro,source,target,select,choose,bar,status,install});
-            string folder = "SWG Native Win32 " + Text("BUILD.txt").Substring(0,9);
+            string folder = "SWG Native " + PlatformName + " " + Text("BUILD.txt").Substring(0,9);
             select.Click += delegate {
                 using (var pick = new OpenFileDialog { Filter="SWG client|SwgClient_r.exe",Title="Select the working client" })
                     if (pick.ShowDialog() == DialogResult.OK)

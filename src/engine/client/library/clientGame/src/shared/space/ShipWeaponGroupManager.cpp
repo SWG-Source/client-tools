@@ -11,6 +11,7 @@
 #include "clientDirectInput/ForceFeedbackEffectTemplate.h"
 #include "clientDirectInput/ForceFeedbackEffectTemplateList.h"
 #include "clientGame/Game.h"
+#include "../space/ShipFireTrace.h"
 #include "clientGame/ShipObject.h"
 #include "clientGame/ShipStation.h"
 #include "clientGame/ShipWeaponGroup.h"
@@ -317,6 +318,7 @@ void ShipWeaponGroupManager::getAllShipWeaponGroupsForShip(ShipWeaponGroupsForSh
 
 bool ShipWeaponGroupManager::fireWeaponGroupForCurrentShip(int groupId)
 {
+	ShipFireTrace::record("fire-group", groupId, Game::getPlayerPilotedShip() != 0);
 	CreatureObject * const player = Game::getPlayerCreature();
 
 	if (player == NULL)
@@ -339,6 +341,7 @@ bool ShipWeaponGroupManager::fireWeaponGroupForCurrentShip(int groupId)
 		int weaponsFired = 0;
 		{
 			int const weaponCount = shipWeaponGroup.getWeaponCount();
+			ShipFireTrace::record("group-size", groupId, weaponCount);
 
 			for (int weaponIndex = 0; weaponIndex < ShipChassisSlotType::cms_numWeaponIndices && weaponsFired < weaponCount; ++weaponIndex)
 			{
@@ -390,6 +393,15 @@ void ShipWeaponGroupManager::resetDefaultsForShip(NetworkId const & shipId, bool
 bool ShipWeaponGroupManager::fireCurrentWeaponGroupForShip(GroupType const groupType)
 {
 	VALIDATE_RANGE_INCLUSIVE_EXCLUSIVE(static_cast<GroupType>(0), groupType, GT_Types);
+	// A ground mount can finish before the initial group selection is available.
+	// Retry only an absent selection. Never cycle a valid group on cooldown.
+	if (!Game::isSpace() && groupType == GT_Projectile &&
+		s_currentGroupByGroupType[groupType] == cs_resetGroup && Game::getPlayerPilotedShip())
+	{
+		ShipFireTrace::record("retry-selection", groupType);
+		findCurrentGroup(groupType, false);
+	}
+	ShipFireTrace::record("fire-current", groupType, s_currentGroupByGroupType[groupType]);
 	return fireWeaponGroupForCurrentShip(s_currentGroupByGroupType[groupType]);
 }
 

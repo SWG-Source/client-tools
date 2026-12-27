@@ -1,4 +1,4 @@
-"""Build and check the Win32 STLport archive from a VS2026 x86 developer prompt."""
+"""Build and check the STLport archive from a matching VS2026 developer prompt."""
 import argparse
 from contextlib import contextmanager
 import os
@@ -50,29 +50,39 @@ def main():
     parser.add_argument("--check-crash-summary", action="store_true",
                         help="Also build and run the synthetic crash formatter test")
     parser.add_argument("--native-scene", action="store_true", help="Build experimental native visibility without dPVS")
+    parser.add_argument("--x64", action="store_true", help="Target x64 from the VS2026 x64 prompt")
+    parser.add_argument("--client-only", action="store_true", help="Use already built libraries")
     options = parser.parse_args()
-    if (os.getenv("VSCMD_ARG_TGT_ARCH") != "x86"
+    if options.x64 and not (options.streams_only or options.native_scene):
+        parser.error("Use --native-scene for the x64 client.")
+    arch = "x64" if options.x64 else "x86"
+    out = ROOT / "src/compile/x64/stlport145" if options.x64 else OUT
+    if (os.getenv("VSCMD_ARG_TGT_ARCH") != arch
             or os.getenv("VisualStudioVersion") != "18.0"):
-        parser.error("Run from the VS2026 x86 developer prompt.")
+        parser.error(f"Run from the VS2026 {arch} developer prompt.")
 
-    OUT.mkdir(parents=True, exist_ok=True)
+    if options.client_only:
+        if options.streams_only or options.check_crash_summary:
+            parser.error("--client-only cannot run dependency checks")
+        return build_client(options.native_scene, options.x64)
+    out.mkdir(parents=True, exist_ok=True)
     flags = ["/nologo", "/O2", "/MT", "/EHsc", "/Zc:wchar_t-", "/DNDEBUG",
              "/DWIN32", "/D_CRT_SECURE_NO_WARNINGS", "/I" + str(STL / "stlport")]
     sources = sorted((STL / "src").glob("*.cpp")) + [STL / "src/c_locale.c"]
-    run("cl", *flags, "/MP6", "/c", *sources)
-    run("lib", "/nologo", "/machine:x86", "/out:stlport_ucrt.lib",
-        *(s.with_suffix(".obj").name for s in sources))
+    run("cl", *flags, "/MP6", "/c", *sources, cwd=out)
+    run("lib", "/nologo", f"/machine:{arch}", "/out:stlport_ucrt.lib",
+        *(s.with_suffix(".obj").name for s in sources), cwd=out)
 
-    with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
         run("cl", *flags, Path(__file__).with_name("streamtest.cpp").resolve(),
-            "/link", "/LIBPATH:" + str(OUT), cwd=tmp)
+            "/link", "/LIBPATH:" + str(out), cwd=tmp)
         run(Path(tmp) / "streamtest.exe", cwd=tmp, input=b"9876\n")
 
     if options.check_crash_summary:
         # Keep the test binary available for inspection if Windows denies execution.
         run("cl", "/nologo", "/O2", "/MT", "/EHsc",
-            Path(__file__).with_name("crashsummarytest.cpp").resolve())
-        run(OUT / "crashsummarytest.exe")
+            Path(__file__).with_name("crashsummarytest.cpp").resolve(), cwd=out)
+        run(out / "crashsummarytest.exe", cwd=out)
 
     if not options.streams_only:
         import vendor
@@ -83,23 +93,25 @@ def main():
         import ffmpeg_build
         ffmpeg_build.build()
         ffmpeg_build.build_player()
-        build_client(options.native_scene)
+        build_client(options.native_scene, options.x64)
 
 
-def build_client(native=False):
+def build_client(native=False, x64=False):
     """Link using already built vendor libraries, then audit the result."""
     import vendor
+    platform = "x64" if x64 else "Win32"
+    out = ROOT / "src/compile/x64/stlport145" if x64 else OUT
     env = os.environ.copy()
     # VC targets replace LIB during evaluation. Supply the local archive to link.exe.
-    env["LINK"] = f'/LIBPATH:"{OUT}" ' + env.get("LINK", "")
+    env["LINK"] = f'/LIBPATH:"{out}" ' + env.get("LINK", "")
     with solution(native) as sln:
         run("MSBuild.exe", sln, "-nologo", "-m:8", "-t:SwgClient",
-            "-p:Configuration=Release", "-p:Platform=Win32", "-p:PlatformToolset=v145",
+            "-p:Configuration=Release", f"-p:Platform={platform}", "-p:PlatformToolset=v145",
             f"-p:SwgVendor={vendor.PREFIX}", "-p:MultiProcessorCompilation=false",
             f"-p:SwgNativeScene={str(native).lower()}", "-p:SwgVisibility=false",
             "-v:minimal", cwd=ROOT, env=env)
     from audit import audit
-    audit(native=native)
+    audit(native=native, x64=x64)
 
 
 if __name__ == "__main__":

@@ -178,22 +178,12 @@ PathSearchNode * PathSearchNode::getNeighbor ( int whichNeighbor )
 
 PathSearchNode * PathSearchNode::createSearchNode( PathNode const * node )
 {
-	// doing bad voodoo with the node marks
-
-	PathSearchNode * oldNode = NULL;
-
-	int mark = node->getMark(3);
-
-	if(mark != -1)
-	{
-		oldNode = (PathSearchNode*)((void*)mark);
-	}
-
-	delete oldNode;
+	delete node->m_searchNode;
+	node->m_searchNode = 0;
 
 	PathSearchNode * searchNode = new PathSearchNode(m_search,m_graph,node);
 
-	node->setMark( 3, (int)((void*)searchNode) );
+	node->m_searchNode = searchNode;
 
 	m_search->m_visitedNodes->push_back(node);
 
@@ -204,16 +194,7 @@ PathSearchNode * PathSearchNode::createSearchNode( PathNode const * node )
 
 PathSearchNode * PathSearchNode::getSearchNode( PathNode const * node )
 {
-	// doing bad voodoo with the node marks
-
-	PathSearchNode * searchNode = NULL;
-
-	int mark = node->getMark(3);
-
-	if(mark != -1)
-	{
-		searchNode = (PathSearchNode*)((void*)mark);
-	}
+	PathSearchNode * searchNode = node->m_searchNode;
 
 	if(searchNode == NULL)
 	{
@@ -493,15 +474,7 @@ void PathSearch::cleanup ( void )
 	{
 		PathNode const * visitedNode = m_visitedNodes->at(i);
 
-		int mark = visitedNode->getMark(3);
-
-		if(mark != -1)
-		{
-			PathSearchNode * searchNode = (PathSearchNode*)((void*)mark);
-
-			delete searchNode;
-		}
-
+		delete visitedNode->m_searchNode;
 		visitedNode->clearMarks();
 	}
 

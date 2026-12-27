@@ -27,6 +27,7 @@
 #include "clientGame/DynamicDebrisObject.h"
 #include "clientGame/FlyByCamera.h"
 #include "clientGame/Game.h"
+#include "../space/ShipFireTrace.h"
 #include "clientGame/GroundScene.h"
 #include "clientGame/MiningAsteroidController.h"
 #include "clientGame/MissileManager.h"
@@ -1624,6 +1625,7 @@ void ShipObject::onShipPilotMounted(CreatureObject* pilot)
 		setController(shipController);
 
 		ShipWeaponGroupManager::updateWeaponGroups();
+		ShipFireTrace::record("pilot-mounted", ShipWeaponGroupManager::getCurrentGroup(ShipWeaponGroupManager::GT_Projectile), Game::isHudSceneTypeSpace());
 	} //lint !e429 shipController not freed or returned.  The setController() call passes ownership of this memory
 
 	Transceivers::pilotMounted.emitMessage (*this);
@@ -1826,8 +1828,10 @@ bool ShipObject::isWeaponFiring(int weaponIndex) const
 
 bool ShipObject::fireWeapon(int weaponIndex)
 {
+	ShipFireTrace::record("attempt", weaponIndex);
 	if (hasCondition(TangibleObject::C_docking))
 	{
+		ShipFireTrace::record("docking", weaponIndex);
 		DEBUG_REPORT_LOG(true, ("ShipObject::fireWeapon() Rejecting projectile due to TangibleObject::C_docking condition.\n"));
 		return false;
 	}
@@ -1840,6 +1844,7 @@ bool ShipObject::fireWeapon(int weaponIndex)
 	{
 		if (playerShipController->isInputStateLocked())
 		{
+			ShipFireTrace::record("locked", weaponIndex);
 			DEBUG_REPORT_LOG(true, ("ShipObject::fireWeapon() Rejecting projectile due to PlayerShipController being locked.\n"));
 			return false;
 		}
@@ -1847,6 +1852,7 @@ bool ShipObject::fireWeapon(int weaponIndex)
 		//-- Make sure if the ship has wings, that the wings are opened
 		if (!isCountermeasure(weaponIndex) && hasWings() && !hasCondition(TangibleObject::C_wingsOpened))
 		{
+			ShipFireTrace::record("wings-closed", weaponIndex);
 			// only try to open the wings if we haven't tried in the last 2 seconds
 			unsigned long const currentTime = Clock::timeMs();
 			if (currentTime < s_lastOpenWingsTimeMs || currentTime > s_lastOpenWingsTimeMs+2000u)
@@ -1883,11 +1889,15 @@ bool ShipObject::fireWeapon(int weaponIndex)
 
 	//-- Verify that the refire rate is non-zero, the refire rate has elapsed and that there is enough energy in the capacitor
 	if (refireRate <= 0.f)
+	{
+		ShipFireTrace::record("no-refire-rate", weaponIndex);
 		return false;
+	}
 
 	Timer &refireTimer = m_shipWeaponStatusMap[weaponIndex].m_refireTimer;
 	if (refireTimer.isExpired())
 	{
+		ShipFireTrace::record("ready", weaponIndex);
 		float const energyReq       = getWeaponActualEnergyPerShot(weaponChassisSlotType);
 		float const energyAvailable = getCapacitorEnergyCurrent();
 						
@@ -1907,6 +1917,7 @@ bool ShipObject::fireWeapon(int weaponIndex)
 		
 		if (energyReq > energyAvailable)
 		{
+			ShipFireTrace::record("low-energy", weaponIndex);
 			CuiSoundManager::play(CuiSounds::negative);
 			if (isBeamFiring)
 				stopFiringWeapon(weaponIndex, true);
