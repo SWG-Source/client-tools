@@ -574,6 +574,7 @@ void SwgCuiDataStorage::performActivate ()
 
 	m_callback->connect (*this, &SwgCuiDataStorage::onContentsChanged,         static_cast<ClientObject::Messages::AddedToContainer *>     (0));
 	m_callback->connect (*this, &SwgCuiDataStorage::onContentsChanged,         static_cast<ClientObject::Messages::RemovedFromContainer *> (0));
+	m_callback->connect(*this, &SwgCuiDataStorage::onPlayerWaypointsChanged, static_cast<PlayerObject::Messages::WaypointsChanged *>(0));
 
 	setContainerObject (findPlayerDataStorage ());
 
@@ -590,6 +591,7 @@ void SwgCuiDataStorage::performDeactivate ()
 
 	m_callback->disconnect (*this, &SwgCuiDataStorage::onContentsChanged,         static_cast<ClientObject::Messages::AddedToContainer *>     (0));
 	m_callback->disconnect (*this, &SwgCuiDataStorage::onContentsChanged,         static_cast<ClientObject::Messages::RemovedFromContainer *> (0));
+	m_callback->disconnect(*this, &SwgCuiDataStorage::onPlayerWaypointsChanged, static_cast<PlayerObject::Messages::WaypointsChanged *>(0));
 
 	m_infoMediator->deactivate   ();
 
@@ -794,6 +796,15 @@ void SwgCuiDataStorage::onContentsChanged (const ClientObject::Messages::Contain
 		if (msg.first && msg.first->getNetworkId () == id)
 			populate();
 	}
+}
+
+//----------------------------------------------------------------------
+
+void SwgCuiDataStorage::onPlayerWaypointsChanged(PlayerObject const & player)
+{
+	// A reusable waypoint can move between planets without leaving the Datapad.
+	if (&player == Game::getPlayerObject() && m_waypointsCurrentPlanetOnly->IsChecked())
+		m_containerProviderWaypoints->setContentDirty(true);
 }
 
 //----------------------------------------------------------------------

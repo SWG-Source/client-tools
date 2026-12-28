@@ -16,6 +16,7 @@
 class CachedNetworkId;
 class ClientObject;
 class ClientWaypointObject;
+class PlayerObject;
 class SwgCuiContainerProviderDefault;
 class SwgCuiContainerProviderDraft;
 class SwgCuiContainerProviderPoi;
@@ -72,6 +73,7 @@ private:
 	SwgCuiDataStorage & operator= (const SwgCuiDataStorage & rhs);
 
 	void populate();
+	void onPlayerWaypointsChanged(PlayerObject const & player);
 
 	SwgCuiInventoryInfo *        m_infoMediator;
 	SwgCuiInventoryContainer *   m_containerWaypoints;
