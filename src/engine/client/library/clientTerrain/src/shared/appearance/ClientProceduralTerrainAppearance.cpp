@@ -364,6 +364,7 @@ ClientProceduralTerrainAppearance::ClientProceduralTerrainAppearance (const Proc
 	m_levelOfDetailFillComplete (false),
 	m_invalidateChunkRequestInfoList (NON_NULL (new ChunkRequestInfoList)),
 	m_invalidateRegionList (NON_NULL (new RegionList)),
+	m_rebuildRegion (),
 	m_numberOfChunksRendered (0),
 	m_totalChunkCreationTime (0),
 	m_totalChunkGenerationTime (0),

@@ -845,6 +845,7 @@ void ClientProceduralTerrainAppearance::retrieveCompletedChunkCreationRequests (
 	if (!ms_multiThreadedTerrainGeneration && m_requestThreadMode == RTM0_normal)
 		return;
 
+	bool notifyRebuild = false;
 	m_requestCriticalSection.enter ();
 	{
 		m_chunksGeneratedThisFrame = m_completedChunkRequestInfoList->size ();
@@ -1001,6 +1002,7 @@ void ClientProceduralTerrainAppearance::retrieveCompletedChunkCreationRequests (
 					}
 
 					//-- Clear lists
+					notifyRebuild = !m_completedChunkRequestInfoList->empty ();
 					m_completedChunkRequestInfoList->clear ();
 					m_invalidateChunkRequestInfoList->clear ();
 
@@ -1019,6 +1021,11 @@ void ClientProceduralTerrainAppearance::retrieveCompletedChunkCreationRequests (
 		}
 	}
 	m_requestCriticalSection.leave ();
+
+	// Resnap paths, footprints and markers after the replacement meshes
+	// are visible. Listeners query terrain, so release the queue lock first.
+	if (notifyRebuild)
+		TerrainObject::terrainChanged (m_rebuildRegion);
 }
 
 //-----------------------------------------------------------------
@@ -1145,7 +1152,9 @@ void ClientProceduralTerrainAppearance::clearInvalidRegionList ()
 	if (m_lockTerrainLevelOfDetail)
 		return;
 
-	const Rectangle2d extent2d = m_invalidateRegionList->back ();
+	// Retain this exact extent while subsequent edits queue up. The
+	// rebuilt nodes can include the root, which spans the entire world.
+	m_rebuildRegion = m_invalidateRegionList->back ();
 	m_invalidateRegionList->pop_back ();
 
 	//-- 
@@ -1175,7 +1184,7 @@ void ClientProceduralTerrainAppearance::clearInvalidRegionList ()
 			{
 				const BoxExtent& boxExtent = chunk->getBoxExtent ();
 				const Rectangle2d chunkExtent2d (boxExtent.getMin ().x, boxExtent.getMin ().z, boxExtent.getMax ().x, boxExtent.getMax ().z);
-				if (extent2d.intersects (chunkExtent2d))
+				if (m_rebuildRegion.intersects (chunkExtent2d))
 					m_invalidateChunkRequestInfoList->push_back (ChunkRequestInfo (node->getX (), node->getZ (), node->getSize (), 0));
 			}
 

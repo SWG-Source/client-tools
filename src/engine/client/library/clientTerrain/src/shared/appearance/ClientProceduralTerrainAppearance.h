@@ -11,6 +11,7 @@
 //-------------------------------------------------------------------
 
 #include "clientTerrain/ClientRadialFloraManager.h"
+#include "sharedMath/Rectangle2d.h"
 #include "sharedMath/Transform.h"
 #include "sharedMath/Volume.h"
 #include "sharedSynchronization/Gate.h"
@@ -265,6 +266,7 @@ private:
 	mutable bool                     m_levelOfDetailFillComplete;
 	ChunkRequestInfoList* const           m_invalidateChunkRequestInfoList;
 	RegionList* const                m_invalidateRegionList;
+	Rectangle2d                      m_rebuildRegion;
 
 	//-- debugging
 	mutable int                      m_numberOfChunksRendered;
