@@ -12,6 +12,7 @@
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/NetworkIdArchive.h"
 #include "sharedMathArchive/VectorArchive.h"
 
+class Command;
 class SharedWaypointObjectTemplate;
 class StringId;
 class Waypoint;
@@ -66,6 +67,9 @@ public:
 	static ClientWaypointObject *            createClientWaypoint (const Unicode::String & name, const std::string planetName, const Vector & location, const std::string& color, bool active, const char * appearance = NULL, bool isPoi = false, bool isGroupWaypoint = false);
 	static ClientWaypointObject *            createClientWaypoint (const ClientObject &target);
 	static ClientWaypointObject *            createClientWaypoint (const Waypoint & wd, bool isGroupWaypoint = false);
+
+	enum Registry { GuildRegistry, CityRegistry };
+	static Command const *                   findRegistryCommand  (Registry registry);
 
 	static void                              requestWaypoint      (const Unicode::String & name, const Vector & pos_w);
 	static void                              requestWaypoint      (const ClientObject & target);

@@ -30,6 +30,8 @@
 
 #include "sharedGame/SharedBuildoutAreaManager.h"
 #include "sharedFoundation/Timer.h"
+#include "sharedGame/Command.h"
+#include "sharedGame/CommandTable.h"
 #include "sharedGame/GroundZoneManager.h"
 #include "sharedGame/SharedWaypointObjectTemplate.h"
 #include "sharedGame/Waypoint.h"
@@ -683,6 +685,18 @@ const ClientWaypointObject::ConstWaypointVector & ClientWaypointObject::getPoiWa
 }
 
 //-----------------------------------------------------------------
+
+Command const * ClientWaypointObject::findRegistryCommand(Registry registry)
+{
+	// getCommand() inserts a null entry for a missing command. Older tables
+	// can omit either registry, and a disabled row also holds a null command.
+	uint32 const hash = Crc::normalizeAndCalculate(registry == GuildRegistry ? "guildWaypoints" : "cityWaypoints");
+	CommandTable::CommandMap const & commands = CommandTable::getCommandMap();
+	CommandTable::CommandMap::const_iterator const it = commands.find(hash);
+	return it == commands.end() || it->second.isNull() ? 0 : &it->second;
+}
+
+//----------------------------------------------------------------------
 
 void ClientWaypointObject::requestWaypoint (const ClientObject & target)
 {

@@ -561,6 +561,11 @@ void SwgCuiDataStorage::performActivate ()
 
 	updateGroupWaypointTab();
 
+	if (m_buttonGuildWaypoint)
+		m_buttonGuildWaypoint->SetEnabled(ClientWaypointObject::findRegistryCommand(ClientWaypointObject::GuildRegistry) != 0);
+	if (m_buttonCityWaypoint)
+		m_buttonCityWaypoint->SetEnabled(ClientWaypointObject::findRegistryCommand(ClientWaypointObject::CityRegistry) != 0);
+
 	m_infoMediator->activate ();
 
 	OnTabbedPaneChanged (m_tabs);
@@ -633,10 +638,13 @@ void SwgCuiDataStorage::OnButtonPressed( UIWidget *context )
 			ClientWaypointObject::requestWaypoint (Unicode::emptyString, player->getPosition_w ());
 		}
 	}
-	else if (m_buttonGuildWaypoint && context == m_buttonGuildWaypoint)
-		ClientCommandQueue::enqueueCommand("guildWaypoints", NetworkId::cms_invalid, Unicode::emptyString);
-	else if (m_buttonCityWaypoint && context == m_buttonCityWaypoint)
-		ClientCommandQueue::enqueueCommand("cityWaypoints", NetworkId::cms_invalid, Unicode::emptyString);
+	else if (context && (context == m_buttonGuildWaypoint || context == m_buttonCityWaypoint))
+	{
+		ClientWaypointObject::Registry const registry = context == m_buttonGuildWaypoint ? ClientWaypointObject::GuildRegistry : ClientWaypointObject::CityRegistry;
+		Command const * const command = ClientWaypointObject::findRegistryCommand(registry);
+		if (command)
+			ClientCommandQueue::enqueueCommand(*command, NetworkId::cms_invalid, Unicode::emptyString);
+	}
 }
 
 //----------------------------------------------------------------------

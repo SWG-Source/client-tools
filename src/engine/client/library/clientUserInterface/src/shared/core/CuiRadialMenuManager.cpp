@@ -1811,11 +1811,13 @@ bool CuiRadialMenuManager::populateMenu (CuiMenuInfoHelper & helper, const Objec
 			{
 				bool const canMail = CuiPersistentMessageManager::getCompositionWindowCount() > 0;
 				bool const registryWaypoint = player && isRegistryWaypoint(*waypoint, *player);
+				bool const guild = registryWaypoint && ClientWaypointObject::findRegistryCommand(ClientWaypointObject::GuildRegistry);
+				bool const city = registryWaypoint && ClientWaypointObject::findRegistryCommand(ClientWaypointObject::CityRegistry);
 
 				// The radial has eight slots. Keep the existing five actions and group
 				// the name and upload commands only if the optional actions need room.
-				int const extraActions = canAutopilot + canMail + PlayerObject::isAdmin();
-				int const parent = registryWaypoint && extraActions > 1
+				int const extraActions = canAutopilot + canMail + PlayerObject::isAdmin() + guild + city;
+				int const parent = extraActions > 3
 					? helper.addRootMenu(ITEM_WP_ACTIONS, StringId("ui", "datapad_tab_wps").localize())
 					: 0;
 				helper.addSubMenu(parent, SET_NAME, got);
@@ -1828,11 +1830,10 @@ bool CuiRadialMenuManager::populateMenu (CuiMenuInfoHelper & helper, const Objec
 				helper.addSubMenu(setColorMenuId, ITEM_WP_SETCOLOR_WHITE, got);
 				helper.addSubMenu(setColorMenuId, ITEM_WP_SETCOLOR_YELLOW, got);
 
-				if (registryWaypoint)
-				{
+				if (guild)
 					helper.addSubMenu(parent, ITEM_WP_MAKE_GUILD_WAYPOINT, StringId("ui_radial", "item_wp_make_guild_waypoint").localize());
+				if (city)
 					helper.addSubMenu(parent, ITEM_WP_MAKE_CITY_WAYPOINT, StringId("ui_radial", "item_wp_make_city_waypoint").localize());
-				}
 
 				if (canMail)
 				{
@@ -2333,8 +2334,10 @@ void CuiRadialMenuManager::performMenuAction (int sel, int index, bool serverNot
 		if (!serverNotify && waypoint && isRegistryWaypoint(*waypoint, *player))
 		{
 			// The registry resolves the player's waypoint and checks upload permission.
-			char const * const command = sel == ITEM_WP_MAKE_GUILD_WAYPOINT ? "guildWaypoints" : "cityWaypoints";
-			ClientCommandQueue::enqueueCommand(command, NetworkId::cms_invalid, Unicode::narrowToWide(waypoint->getNetworkId().getValueString()));
+			ClientWaypointObject::Registry const registry = sel == ITEM_WP_MAKE_GUILD_WAYPOINT ? ClientWaypointObject::GuildRegistry : ClientWaypointObject::CityRegistry;
+			Command const * const command = ClientWaypointObject::findRegistryCommand(registry);
+			if (command)
+				ClientCommandQueue::enqueueCommand(*command, NetworkId::cms_invalid, Unicode::narrowToWide(waypoint->getNetworkId().getValueString()));
 		}
 		return;
 	}
