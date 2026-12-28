@@ -14,7 +14,7 @@
 
 #include "sharedObject/Object.h"
 
-class TerrainObject;
+class Rectangle2d;
 
 // ======================================================================
 
@@ -29,15 +29,15 @@ public:
 	virtual ~ClientPathObject ();
 
 	void resetBoundary ();
+	bool resetBoundary (Rectangle2d const & extent);
 	virtual float alter(float time);
 
 private:
 
 	void create (stdvector<Vector>::fwd const & pointList);
 
-	void updatePath();
+	bool updatePath(Rectangle2d const * extent = 0);
 	void optimizePath();
-	void getTerrainHeight(TerrainObject const * const terrain, Vector & point);
 	void addPathNode(float distance = 0.0f);
 	void updateNodes();
 	void updateSpeedAndHeight();

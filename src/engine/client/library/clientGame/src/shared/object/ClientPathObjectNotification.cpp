@@ -67,18 +67,11 @@ void ClientPathObjectNotification::terrainChanged (Rectangle2d const & extent)
 
 	for (int i = 0; i < ms_objectList.getNumberOfObjects (); ++i)
 	{
-		Object * const object = ms_objectList.getObject (i);
-
-		Vector const & position_w = object->getPosition_w ();
-		Rectangle2d const rectangle2d (position_w.x - 128.f, position_w.z - 128.f, position_w.x + 128.f, position_w.z + 128.f);
-
-		if (extent.intersects (rectangle2d))
-		{
+		// The path object stays at the origin even when its points are
+		// kilometres away. Check the points against the changed area.
+		ClientPathObject * const path = safe_cast<ClientPathObject *>(ms_objectList.getObject (i));
+		if (path->resetBoundary (extent))
 			++ms_numberOfBoundaryResets;
-
-			ClientPathObject * const clientPathObject = safe_cast <ClientPathObject *> (object);
-			clientPathObject->resetBoundary ();
-		}
 	}
 }
 

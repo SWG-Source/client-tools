@@ -28,6 +28,7 @@
 #include "sharedFoundation/TemporaryCrcString.h"
 #include "sharedFoundation/Timer.h"
 #include "sharedGame/GroundZoneManager.h"
+#include "sharedMath/Rectangle2d.h"
 #include "sharedMath/Vector.h"
 #include "sharedMath/VectorArgb.h"
 #include "sharedObject/AlterResult.h"
@@ -91,6 +92,7 @@ class ClientPathObject::Implementation
 public:
 	Implementation() :
 	m_pointList(),
+	m_terrainPoints(),
 	m_dataMap(),
 	m_distanceMap(),
 	m_endPoint(new Object),
@@ -107,6 +109,7 @@ public:
 	}
 
 	PointList m_pointList;
+	std::vector<size_t> m_terrainPoints;
 	PathObjectDataMap m_dataMap;
 	PathObjectDistanceMap m_distanceMap;
 	Object * m_endPoint;
@@ -195,21 +198,46 @@ float ClientPathObject::alter(float const time)
 
 // ----------------------------------------------------------------------
 
-void ClientPathObject::updatePath()
-{	
+bool ClientPathObject::resetBoundary(Rectangle2d const & extent)
+{
+	return updatePath(&extent);
+}
+
+// ----------------------------------------------------------------------
+
+bool ClientPathObject::updatePath(Rectangle2d const * extent)
+{
+	// Server path points use world coordinates. Remember which ones asked
+	// for terrain height even after the first sample overwrites their zero.
+	PointList & pointList = m_pimpl->m_pointList;
+	TerrainObject const * const terrain = TerrainObject::getConstInstance();
+	bool changed = false;
+	if (terrain)
+	{
+		for (size_t index : m_pimpl->m_terrainPoints)
+		{
+			Vector & point = pointList[index];
+			if (extent && !extent->isWithin(point.x, point.z))
+				continue;
+
+			float height;
+			if (terrain->getHeight(point, height) && point.y != height + ms_playerHeight)
+			{
+				point.y = height + ms_playerHeight;
+				changed = true;
+			}
+		}
+	}
+	if (extent && !changed)
+		return false;
+
 	float const oldPathLength = m_pimpl->m_pathLength;
 	m_pimpl->m_pathLength = 0.0f;
 	m_pimpl->m_dataMap.clear();
 
-	PointList & pointList = m_pimpl->m_pointList;
 	int const size = static_cast<int>(pointList.size());
-	TerrainObject const * const terrainObject = TerrainObject::getConstInstance();
-
 	for (int i = 0; i < size; ++i)
 	{
-		// Snap point to the terrain if necessary.
-		getTerrainHeight(terrainObject, pointList[static_cast<size_t>(i)]);
-		
 		if (i) 
 		{
 			m_pimpl->m_pathLength += (pointList[static_cast<size_t>(i)] - pointList[static_cast<size_t>(i-1)]).magnitude();
@@ -230,10 +258,9 @@ void ClientPathObject::updatePath()
 	
 	m_pimpl->m_pathNodeTimer.setExpireTime(ms_expireTime);
 
-
-	Vector endPoint_p = m_pimpl->m_endPoint->getPosition_p();
-	getTerrainHeight(terrainObject, endPoint_p);
-	m_pimpl->m_endPoint->setPosition_p(endPoint_p);
+	if (!pointList.empty())
+		m_pimpl->m_endPoint->setPosition_p(pointList.back());
+	return true;
 }
 
 // ----------------------------------------------------------------------
@@ -248,32 +275,18 @@ void ClientPathObject::optimizePath()
 	// would generate a bogus path. This should be addressed in the future.
 
 
-	// Add the player height to the points that are not terrain height adjusted.
+	// Preserve explicit heights. The initial offset is also the fallback
+	// for a ground point until its terrain chunk becomes available.
+	m_pimpl->m_terrainPoints.clear();
 	PointList & pointList = m_pimpl->m_pointList;
 	int const size = static_cast<int>(pointList.size());
 	
 	for (int i = 0; i < size; ++i)
 	{
 		Vector & point = pointList[static_cast<size_t>(i)];
-		if (point.y != 0.0f) 
-		{
-			point.y += ms_playerHeight;
-		}
-	}
-}
-
-// ----------------------------------------------------------------------
-
-void ClientPathObject::getTerrainHeight(TerrainObject const * const terrain, Vector & point)
-{
-	// see ScriptMethodsTerrain::createClientPath && ScriptMethodsTerrain::createClientPathAdvanced 
-	// before modifying this code.
-	if (terrain && (point.y == 0.0f)) 
-	{
-		point = rotateTranslate_o2w(point);
-		IGNORE_RETURN(terrain->getHeight(point, point.y));
-		point = rotateTranslate_w2o(point);
-		point += (Vector::unitY * ms_playerHeight);
+		if (point.y == 0.0f)
+			m_pimpl->m_terrainPoints.push_back(static_cast<size_t>(i));
+		point.y += ms_playerHeight;
 	}
 }
 
