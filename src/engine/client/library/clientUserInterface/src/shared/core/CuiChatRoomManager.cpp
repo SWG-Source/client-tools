@@ -922,6 +922,19 @@ void CuiChatRoomManager::getRoomShortPath        (const CuiChatRoomDataNode & ro
 		shortPath.erase (0, prefix_game.size ());
 	if (!_strnicmp (shortPath.c_str (), prefix_cluster.c_str (), prefix_cluster.size ()))
 		shortPath.erase (0, prefix_cluster.size ());
+	// Keep the full path as the channel identity. Only the visible label
+	// and chat prefix should omit the private guild number.
+	if (!_strnicmp(shortPath.c_str(), "guild.", 6))
+	{
+		size_t const end = shortPath.find_first_not_of("0123456789", 6);
+		if (end != std::string::npos && end > 6 && !_stricmp(shortPath.c_str() + end, ".GuildWar"))
+		{
+			Unicode::String label;
+			shortPath = StringId("ui", "chat_channelid_guildwar").localize(label) ? Unicode::wideToNarrow(label) : "GuildWar";
+			return;
+		}
+	}
+
 	if (!_strnicmp (shortPath.c_str (), prefix_planet.c_str (), prefix_planet.size ()))
 		shortPath.erase (0, prefix_planet.size ());
 
