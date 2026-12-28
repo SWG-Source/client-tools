@@ -86,6 +86,7 @@ protected:
 	void                         onLocationsRequested      (const bool &);
 
 	void						 onGCWGroupValuesUpdated   (const GuildObject::Messages::GCWGroupScoreUpdatedThisGalaxy::Payload & obj);
+	void                         onGCWScoreUpdated         (const GuildObject::Messages::GCWScoreUpdatedThisGalaxy::Payload & obj);
 
 	void                         saveSettings              () const;
 	void                         loadSettings              ();
@@ -108,6 +109,7 @@ private:
 	void                         setupMarkersForType   (uint8 category, uint8 subCategory, const NetworkId & networkId, bool activeWaypointsOnly, bool skipActiveWaypoints, std::string const locationName = "");
 	UIPopupMenu *                createPopupForEntry   (const Vector2d & pos, const Unicode::String & entryName, const NetworkId & id);
 	void                         setupCurrentZone      ();
+	void                         updateWindowTitle     ();
 	void                         clearMarkers          ();
 	void                         updatePlayerIcon      ();
 	void                         setZoneSupermapMode   (bool active);
@@ -158,6 +160,8 @@ private:
 	UISize                       m_lastSize;
 
 	std::string                  m_lastZone;
+	std::string                  m_titleZone;
+	bool                         m_titleDirty;
 	std::string                  m_lastSelectedLocationPath;
 
 	typedef stdmap<UIButton *, UIText *>::fwd ButtonTextMap;

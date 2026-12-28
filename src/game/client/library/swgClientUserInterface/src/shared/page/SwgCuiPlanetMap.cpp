@@ -151,6 +151,11 @@ namespace SwgCuiPlanetMapNamespace
 
 	float const ms_mapTextureSize = 512.0f;
 	std::string const ms_regionNameTable("gcw_regions");
+
+	std::string getAirspaceScoreKey()
+	{
+		return Game::getNonInstanceSceneId() + "_airspace";
+	}
 }
 
 using namespace SwgCuiPlanetMapNamespace;
@@ -189,6 +194,8 @@ m_pageMaps                 (0),
 m_callback                 (new MessageDispatch::Callback),
 m_lastSize                 (),
 m_lastZone                 (),
+m_titleZone                (),
+m_titleDirty               (false),
 m_lastSelectedLocationPath (),
 m_buttonTextMap            (new ButtonTextMap),
 m_buttonRefresh            (0),
@@ -402,22 +409,8 @@ void SwgCuiPlanetMap::performActivate()
 		}
 		else if (m_textPlanetName)
 		{
-			// refresh window title as GCW planetary score may have changed
-			GuildObject const * const go = GuildObject::getGuildObject();
-			if (go)
-			{
-				std::map<std::string, int> const & gcwScoreMap = go->getGcwGroupImperialScorePercentileThisGalaxy();
-				std::map<std::string, int>::const_iterator const iterFind = gcwScoreMap.find(zone);
-				if (iterFind != gcwScoreMap.end())
-				{
-					char buffer[64];
-					snprintf(buffer, sizeof(buffer)-1, " (R:%d%% I:%d%%)", (100 - iterFind->second), iterFind->second);
-					buffer[sizeof(buffer)-1] = '\0';
-
-					Unicode::String const windowTitle = StringId("zone_n", zone).localize() + Unicode::narrowToWide(buffer);
-					m_textPlanetName->SetLocalText(windowTitle);
-				}
-			}
+			m_titleZone = zone;
+			updateWindowTitle();
 		}
 	}
 
@@ -442,6 +435,7 @@ void SwgCuiPlanetMap::performActivate()
 	m_callback->connect (*this, &SwgCuiPlanetMap::onWaypointChange,                 static_cast<ClientWaypointObject::Messages::LocationChanged *>     (0));
 	m_callback->connect (*this, &SwgCuiPlanetMap::onWaypointChange,                 static_cast<ClientWaypointObject::Messages::ActivatedChanged *>    (0));
 	m_callback->connect (*this, &SwgCuiPlanetMap::onGCWGroupValuesUpdated,          static_cast<GuildObject::Messages::GCWGroupScoreUpdatedThisGalaxy *>(0));
+	m_callback->connect (*this, &SwgCuiPlanetMap::onGCWScoreUpdated,               static_cast<GuildObject::Messages::GCWScoreUpdatedThisGalaxy *>(0));
 
 	m_pagePlanet->SetFocus ();
 
@@ -469,6 +463,7 @@ void SwgCuiPlanetMap::performDeactivate      ()
 	m_callback->disconnect (*this, &SwgCuiPlanetMap::onWaypointChange,                 static_cast<ClientWaypointObject::Messages::LocationChanged *>     (0));
 	m_callback->disconnect (*this, &SwgCuiPlanetMap::onWaypointChange,                 static_cast<ClientWaypointObject::Messages::ActivatedChanged *>    (0));
 	m_callback->disconnect (*this, &SwgCuiPlanetMap::onGCWGroupValuesUpdated,          static_cast<GuildObject::Messages::GCWGroupScoreUpdatedThisGalaxy *>(0));
+	m_callback->disconnect (*this, &SwgCuiPlanetMap::onGCWScoreUpdated,               static_cast<GuildObject::Messages::GCWScoreUpdatedThisGalaxy *>(0));
 	
 	setIsUpdating (false);
 
@@ -509,6 +504,8 @@ void SwgCuiPlanetMap::OnButtonPressed        (UIWidget * context)
 	}
 	else if (m_buttonRefresh == context)
 	{
+		updateWindowTitle();
+
 		// must set m_entriesRequested before calling requestEntries() because
 		// calling requestEntries() will result in an immediate callback on the
 		// onLocationsRequested() handler, which checks m_entriesRequested
@@ -974,6 +971,10 @@ void SwgCuiPlanetMap::update (float deltaTimeSecs)
 		deactivate();
 		return;
 	}
+
+	// Read replicated scores after the change callbacks have finished, including erases.
+	if (m_titleDirty)
+		updateWindowTitle();
 
 	const UIPoint & scrollLocation = m_pagePlanet->GetScrollLocation ();
 
@@ -1711,6 +1712,32 @@ void SwgCuiPlanetMap::updateLabelVisibility () const
 
 //----------------------------------------------------------------------
 
+void SwgCuiPlanetMap::updateWindowTitle()
+{
+	m_titleDirty = false;
+	Unicode::String title = StringId("zone_n", m_titleZone).localize();
+	GuildObject const * const guild = GuildObject::getGuildObject();
+	if (guild)
+	{
+		// Airspace is a planet-wide category even when the displayed map is a subzone.
+		bool const inAtmosphere = !Game::isSpace() && Game::getPlayerContainingShip();
+		std::map<std::string, int> const & scores = inAtmosphere
+			? guild->getGcwImperialScorePercentileThisGalaxy()
+			: guild->getGcwGroupImperialScorePercentileThisGalaxy();
+		std::map<std::string, int>::const_iterator const score = scores.find(inAtmosphere ? getAirspaceScoreKey() : m_titleZone);
+		if (score != scores.end())
+		{
+			char buffer[64];
+			snprintf(buffer, sizeof(buffer)-1, " (R:%d%% I:%d%%)", 100 - score->second, score->second);
+			buffer[sizeof(buffer)-1] = '\0';
+			title += Unicode::narrowToWide(buffer);
+		}
+	}
+	m_textPlanetName->SetLocalText(title);
+}
+
+//----------------------------------------------------------------------
+
 void SwgCuiPlanetMap::setupCurrentZone ()
 {
 	CreatureObject * const player = Game::getPlayerCreature ();
@@ -1744,27 +1771,8 @@ void SwgCuiPlanetMap::setupCurrentZone ()
 	if (ba)
 		zoneName = Game::getSceneId() + "__" + zoneName;
 
-	Unicode::String windowTitle = StringId ("zone_n", zoneName).localize ();
-
-	// include GCW planetary score in window title
-	{
-		GuildObject const * const go = GuildObject::getGuildObject();
-		if (go)
-		{
-			std::map<std::string, int> const & gcwScoreMap = go->getGcwGroupImperialScorePercentileThisGalaxy();
-			std::map<std::string, int>::const_iterator const iterFind = gcwScoreMap.find(zoneName);
-			if (iterFind != gcwScoreMap.end())
-			{
-				char buffer[64];
-				snprintf(buffer, sizeof(buffer)-1, " (R:%d%% I:%d%%)", (100 - iterFind->second), iterFind->second);
-				buffer[sizeof(buffer)-1] = '\0';
-
-				windowTitle += Unicode::narrowToWide(buffer);
-			}
-		}
-	}
-
-	m_textPlanetName->SetLocalText (windowTitle);
+	m_titleZone = zoneName;
+	updateWindowTitle();
 
 	UIWidget * widget = dynamic_cast<UIWidget *>(m_pageMaps->GetChild (zoneName.c_str ()));
 	if (!widget)
@@ -1825,6 +1833,9 @@ void SwgCuiPlanetMap::onAddedRemovedContainer (const ClientObject::Messages::Con
 	if (!player)
 		return;
 	
+	if (msg.second == player)
+		m_titleDirty = true;
+
 	ClientObject * const datapad = player->getDatapadObject ();
 	if (datapad == msg.first)
 	{
@@ -1926,6 +1937,17 @@ void SwgCuiPlanetMap::onGCWGroupValuesUpdated(const GuildObject::Messages::GCWGr
 {
 	if(_stricmp(obj.first.c_str(), m_lastZone.c_str()) == 0)
 		updateMarkers();
+
+	if (obj.first == m_titleZone)
+		m_titleDirty = true;
+}
+
+//----------------------------------------------------------------------
+
+void SwgCuiPlanetMap::onGCWScoreUpdated(const GuildObject::Messages::GCWScoreUpdatedThisGalaxy::Payload & obj)
+{
+	if (obj.first == getAirspaceScoreKey())
+		m_titleDirty = true;
 }
 
 //----------------------------------------------------------------------
