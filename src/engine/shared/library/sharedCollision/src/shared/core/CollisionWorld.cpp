@@ -733,15 +733,18 @@ void CollisionWorld::updateSegment ( CollisionProperty * collider, float time )
 
 	// This is done in the parent space of the destination point, because the cell we were in
 	// may have moved, and we need to do collision relative to the potentially moving cells.
-	Vector pointA_p = CollisionUtils::transformToCell(collider->getLastCell(), collider->getLastPos_p(), object->getParentCell());
+	CellProperty const * const destinationCell = object->getParentCell();
+	Vector pointA_p = CollisionUtils::transformToCell(collider->getLastCell(), collider->getLastPos_p(), destinationCell);
 	Vector pointB_p = object->getPosition_p();
 
 	Vector delta = pointB_p - pointA_p;
 
 	if((delta.x != 0.0f) || (delta.y != 0.0f))
 	{
-		Vector footPos_p = foot->getPosition_p();
-		Vector groundNormal_p = foot->getGroundNormal_p();
+		// A portal can change the object's parent before updatePreResolve moves
+		// the footprint. Project both the step and slope in the destination cell.
+		Vector const footPos_p = foot->getPosition_p(destinationCell);
+		Vector const groundNormal_p = CollisionUtils::rotateToCell(foot->getCell(), foot->getGroundNormal_p(), destinationCell);
 
 		if(groundNormal_p.y != 0.0f)
 		{
