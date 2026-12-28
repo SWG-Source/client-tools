@@ -74,6 +74,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
+#include <utility>
 
 //===================================================================
 // GroundEnvironmentNamespace
@@ -82,6 +84,7 @@
 namespace GroundEnvironmentNamespace
 {
 	const Tag TAG_CELS = TAG (C,E,L,S);
+	const Tag TAG_GSCL = TAG (G,S,C,L);
 	const Tag TAG_ENVM = TAG (E,N,V,M);
 	const Tag TAG_MOON = TAG (M,O,O,N);
 	const Tag TAG_SMOO = TAG (S,M,O,O);
@@ -115,6 +118,7 @@ namespace GroundEnvironmentNamespace
 	const int ms_skyEnvironmentTextureSize = 32;
 
 	GroundEnvironment * ms_instance = NULL;
+	uint32 ms_endgameCelestialSelector = 0;
 
 	bool s_installed = false;
 
@@ -237,6 +241,9 @@ public:
 	float                      m_supplementalMoonYaw;
 	float                      m_supplementalMoonPitch;
 	std::vector<CelestialData> m_celestialDataList;
+
+	// GSCL ends with a selector. It is never an unconditional CELS entry.
+	std::vector<std::pair<uint32, CelestialData> > m_eventCelestialDataList;
 	bool                       m_timeLocked;
 	float                      m_lockTime;
 	bool                       m_skyBoxCubeMap;
@@ -291,6 +298,7 @@ GroundEnvironment::Data::Data () :
 	m_supplementalMoonYaw (0.f),
 	m_supplementalMoonPitch (0.f),
 	m_celestialDataList (),
+	m_eventCelestialDataList (),
 	m_timeLocked(false),
 	m_lockTime(0.0f),
 	m_skyBoxCubeMap(false),
@@ -302,6 +310,7 @@ GroundEnvironment::Data::Data () :
 
 void GroundEnvironment::Data::load (const char* const fileName)
 {
+	m_eventCelestialDataList.clear ();
 	Iff iff;
 	if (iff.open (fileName, true))
 	{
@@ -343,6 +352,20 @@ void GroundEnvironment::Data::load (const char* const fileName)
 	}
 	else
 		DEBUG_WARNING (true, ("GroundEnvironment::Data::load: could not open %s", fileName));
+}
+
+//-------------------------------------------------------------------
+
+static bool readEventCelestialString (Iff& iff, std::string& value)
+{
+	while (iff.getChunkLengthLeft () > 0)
+	{
+		uint8 const c = iff.read_uint8 ();
+		if (!c)
+			return true;
+		value += static_cast<char> (c);
+	}
+	return false;
 }
 
 //-------------------------------------------------------------------
@@ -437,6 +460,28 @@ void GroundEnvironment::Data::load_0000 (Iff& iff)
 				}
 				break;
 
+			case TAG_GSCL:
+				{
+					iff.enterChunk (TAG_GSCL);
+					CelestialData entry;
+					if (readEventCelestialString (iff, entry.m_shaderTemplateName) && iff.getChunkLengthLeft () >= 4)
+					{
+						entry.m_size = iff.read_float ();
+						// Five floats and one uint32 follow the glow shader name.
+						if (readEventCelestialString (iff, entry.m_glowShaderTemplateName) && iff.getChunkLengthLeft () == 24)
+						{
+							entry.m_glowSize = iff.read_float ();
+							entry.m_yaw = convertDegreesToRadians (iff.read_float ());
+							entry.m_pitch = convertDegreesToRadians (iff.read_float ());
+							entry.m_pitchDirection = iff.read_float ();
+							entry.m_cycleTime = iff.read_float ();
+							m_eventCelestialDataList.push_back (std::make_pair (iff.read_uint32 (), entry));
+						}
+					}
+					iff.exitChunk (TAG_GSCL, true);
+				}
+				break;
+
 			case TAG_TLOK:
 				{
 					iff.enterChunk(TAG_TLOK);
@@ -524,6 +569,58 @@ void GroundEnvironment::Data::load_0000 (Iff& iff)
 		}
 
 	iff.exitForm (TAG_0000);
+}
+
+//-------------------------------------------------------------------
+
+void GroundEnvironment::setEndgameCelestial (int const selector)
+{
+	// These are exact values from Endor's GSCL chunks, not a bit mask.
+	uint32 const next = (selector == 2 || selector == 4 || selector == 8) ? static_cast<uint32> (selector) : 0;
+	if (ms_endgameCelestialSelector == next)
+		return;
+
+	// The server snapshot can arrive before the terrain is configured.
+	ms_endgameCelestialSelector = next;
+	if (ms_instance)
+		ms_instance->refreshEndgameCelestial ();
+}
+
+//-------------------------------------------------------------------
+
+void GroundEnvironment::refreshEndgameCelestial ()
+{
+	if (m_endgameCelestialObject)
+	{
+		RenderWorld::removeWorldEnvironmentObject (m_endgameCelestialObject);
+		delete m_endgameCelestialObject;
+		m_endgameCelestialObject = 0;
+	}
+
+	if (!ms_endgameCelestialSelector || !m_clientProceduralTerrainAppearance)
+		return;
+
+	Data::CelestialData const * match = 0;
+	for (size_t i = 0; i < m_data->m_eventCelestialDataList.size (); ++i)
+	{
+		if (m_data->m_eventCelestialDataList [i].first != ms_endgameCelestialSelector)
+			continue;
+		if (match)
+			return; // Ambiguous selector. Leave the ordinary sky intact.
+		match = &m_data->m_eventCelestialDataList [i].second;
+	}
+
+	// Endor's event records have a fixed orientation and no orbital cycle.
+	if (!match || match->m_shaderTemplateName.empty () || !(match->m_size > 0.f) || match->m_cycleTime != 0.f)
+		return;
+
+	Transform transform;
+	transform.yaw_l (match->m_yaw);
+	transform.pitch_l (match->m_pitch);
+	m_endgameCelestialObject = new CelestialObject (match->m_shaderTemplateName.c_str (), match->m_size, match->m_glowShaderTemplateName.c_str (), match->m_glowSize);
+	m_endgameCelestialObject->setTransform_o2p (transform);
+	m_endgameCelestialObject->setActive (false);
+	RenderWorld::addWorldEnvironmentObject (m_endgameCelestialObject);
 }
 
 //===================================================================
@@ -647,6 +744,7 @@ GroundEnvironment::GroundEnvironment() :
 	m_supplementalMoonCelestialObject (0),
 	m_currentSkyAlpha (0.f),
 	m_celestialObjectList (new ObjectList),
+	m_endgameCelestialObject (0),
 	m_currentInteriorEnvironmentBlock (0),
 	m_previousInteriorEnvironmentBlock (0),
 	m_skyEnvironmentMap (0),
@@ -1148,6 +1246,9 @@ void GroundEnvironment::apply (float const t)
 		celestialObject->setAlpha (currentCelestialAlpha);
 	}
 
+	if (m_endgameCelestialObject)
+		m_endgameCelestialObject->setAlpha (currentCelestialAlpha);
+
 	DEBUG_REPORT_PRINT (ms_debugReport, ("           star alpha = %1.2f\n", starAlpha));
 
 	if (m_nightStarsObject)
@@ -1414,6 +1515,12 @@ void GroundEnvironment::alter(float elapsedTime)
 				celestialObject->setActive (true);
 				celestialObject->update (elapsedTime, *m_referenceCamera);
 			}
+		}
+
+		if (m_endgameCelestialObject)
+		{
+			m_endgameCelestialObject->setActive (true);
+			m_endgameCelestialObject->update (elapsedTime, *m_referenceCamera);
 		}
 
 		// Faction Cruisers in the sky
@@ -1951,6 +2058,9 @@ GroundEnvironment & GroundEnvironment::getInstance()
 
 void GroundEnvironment::setClientProceduralTerrainAppearance(ClientProceduralTerrainAppearance * const clientProceduralTerrainAppearance, float const dayCycleTime)
 {
+	if (m_clientProceduralTerrainAppearance || !clientProceduralTerrainAppearance)
+		setEndgameCelestial (0);
+
 	if (clientProceduralTerrainAppearance) 
 	{
 		RenderWorld::setClearDepthAndStencilBufferAfterRenderingEnvironment(false);
@@ -1965,6 +2075,8 @@ void GroundEnvironment::setClientProceduralTerrainAppearance(ClientProceduralTer
 		char environmentDataFileName [1024];
 		sprintf (environmentDataFileName, "terrain/environment/%s.iff", fileName.getString());
 		m_data->load (environmentDataFileName);
+		if (std::strcmp (fileName.getString (), "endor") != 0)
+			m_data->m_eventCelestialDataList.clear ();
 
 		char environmentTableFileName [1024];
 		sprintf (environmentTableFileName, "datatables/environment/%s.iff", fileName.getString());
@@ -2181,12 +2293,15 @@ void GroundEnvironment::setClientProceduralTerrainAppearance(ClientProceduralTer
 
 
 	m_clientProceduralTerrainAppearance = clientProceduralTerrainAppearance;
+	if (ms_endgameCelestialSelector)
+		refreshEndgameCelestial ();
 }
 
 //----------------------------------------------------------------------
 
 void GroundEnvironment::destroyInstance()
 {
+	setEndgameCelestial (0);
 	delete ms_instance;
 	ms_instance = 0;
 }

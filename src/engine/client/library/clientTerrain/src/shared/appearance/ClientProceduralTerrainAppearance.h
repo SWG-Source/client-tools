@@ -15,6 +15,7 @@
 #include "sharedMath/Volume.h"
 #include "sharedSynchronization/Gate.h"
 #include "sharedSynchronization/Mutex.h"
+#include "sharedSynchronization/RecursiveMutex.h"
 #include "sharedTerrain/ProceduralTerrainAppearance.h"
 #include "sharedTerrain/TerrainQuadTree.h"
 #include "sharedThread/ThreadHandle.h"
@@ -273,6 +274,8 @@ private:
 
 	//-- multi-threaded terrain generation
 	Mutex                            m_requestCriticalSection;
+	RecursiveMutex                   m_partyTerrainMutex;
+	TerrainGenerator::Layer*         m_jabbaPartyLayer;
 	Gate                             m_requestGate;
 	ThreadHandle                     m_requestThread;
 	RequestThreadMode                m_requestThreadMode;
@@ -308,6 +311,7 @@ private:
 	void                  insertChunkCreationRequests (const ChunkRequestInfoList& requestInfoList);
 	void                  insertChunkRebuildRequests (const ChunkRequestInfoList& requestInfoList);
 	void                  clearInvalidRegionList ();
+	void                  removeJabbaPartyLayer ();
 
 	void                  initializeLevelOfDetail (int levels);
 	bool                  selectActualLevelOfDetail (const Camera* camera, const Object* referenceObject, const Volume* frustum);
@@ -426,6 +430,7 @@ public:
 	virtual void            getPolygonSoup (const Rectangle2d& extent2d, IndexedTriangleList& indexedTriangleList) const;
 
 	virtual void            invalidateRegion (const Rectangle2d& extent2d);
+	void                    applyEndgameStage (int stage);
 	virtual void            debugDump () const;
 
 	const EnvironmentBlock* getCurrentEnvironmentBlock () const;

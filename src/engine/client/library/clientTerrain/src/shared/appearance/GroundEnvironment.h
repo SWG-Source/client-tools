@@ -41,6 +41,9 @@ public:
 	static GroundEnvironment & getInstance();
 	static void destroyInstance();
 
+	// Supply a confirmed Endor restart selector, or zero to clear it.
+	static void setEndgameCelestial(int selector);
+
 	void setReferenceCamera(Camera * referenceCamera);
 	void setReferenceObject(Object const * referenceObject);
 	void setWeatherIndex(int weatherIndex);
@@ -82,6 +85,7 @@ private:
 	GroundEnvironment& operator= (const GroundEnvironment&);
 
 	void        apply (float t);
+	void        refreshEndgameCelestial();
 	void        updateFactionCelestials();
 	void        cleanUpFactionCelestials();
 
@@ -141,6 +145,7 @@ private:
 	CelestialObject*                         m_supplementalMoonCelestialObject;
 	float                                    m_currentSkyAlpha;
 	ObjectList* const                        m_celestialObjectList;
+	CelestialObject*                         m_endgameCelestialObject;
 
 	const InteriorEnvironmentBlock*          m_currentInteriorEnvironmentBlock;
 	const InteriorEnvironmentBlock*          m_previousInteriorEnvironmentBlock;

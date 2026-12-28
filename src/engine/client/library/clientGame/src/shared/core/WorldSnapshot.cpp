@@ -123,6 +123,70 @@ namespace WorldSnapshotNamespace
 
 	//------------------------------------------------------------------------------------------------------------------
 
+	// SWG-790 / SWG-1041. The server streams the Endor fort only during
+	// restart. The closing endor_5_2 tile also contains a permanent copy.
+	// Match its raw IDs, shared templates and cell links before area ID
+	// qualification. Keep the bannerpole, flower and any unrelated additions.
+	static bool isEndorRestartFortObject(int objectId, uint32 templateCrc, int containerId, unsigned int cellIndex)
+	{
+		struct FortObject
+		{
+			int objectId;
+			uint32 templateCrc;
+			int containerId;
+			unsigned int cellIndex;
+		};
+
+		static FortObject const objects[] =
+		{
+			{ -2105280022, 0x78a74e2du,           0, 0 },
+			{ -2041845666, 0xc85601c3u,           0, 0 },
+			{ -1987677515, 0xc85601c3u,           0, 0 },
+			{ -1911800575, 0x78a74e2du,           0, 0 },
+			{ -1691024863, 0xc85601c3u,           0, 0 },
+			{ -1534334578, 0x78a74e2du,           0, 0 },
+			{ -1330932287, 0xc85601c3u,           0, 0 },
+			{ -1304076086, 0x4d29f904u,           0, 0 },
+			{  -697127601, 0x0c5401eeu, -1304076086, 1 },
+			{ -2110471779, 0x0c5401eeu, -1304076086, 2 },
+			{ -1213917057, 0x78a74e2du,           0, 0 },
+			{ -1165067516, 0xc85601c3u,           0, 0 },
+			{  -818066549, 0x2d7f6c7cu,           0, 0 },
+			{  -707493294, 0xe54616a4u,           0, 0 },
+			{  -643910250, 0xc85601c3u,           0, 0 },
+			{  -586249718, 0x78a74e2du,           0, 0 },
+			{  -567595117, 0x78a74e2du,           0, 0 },
+			{  -475107385, 0x78a74e2du,           0, 0 },
+			{  -227025763, 0x4d29f904u,           0, 0 },
+			{  -956730735, 0x0c5401eeu,  -227025763, 1 },
+			{ -1243863613, 0x0c5401eeu,  -227025763, 2 },
+			{  -203762560, 0xc85601c3u,           0, 0 },
+			{  -168654661, 0x4d29f904u,           0, 0 },
+			{ -1833337538, 0x0c5401eeu,  -168654661, 1 },
+			{ -1692516976, 0x0c5401eeu,  -168654661, 2 },
+			{  -131736155, 0x4d29f904u,           0, 0 },
+			{  -447777615, 0x0c5401eeu,  -131736155, 1 },
+			{ -1220923999, 0x0c5401eeu,  -131736155, 2 },
+			{   -11971076, 0xbb64f2e4u,           0, 0 },
+			{ -1059321523, 0x2d7f6c7cu,           0, 0 },
+			{ -1939617456, 0xc85601c3u,           0, 0 },
+			{ -1774837489, 0xc85601c3u,           0, 0 },
+			{ -1427391061, 0xbb64f2e4u,           0, 0 },
+			{ -1294561782, 0xc85601c3u,           0, 0 },
+			{ -1919322850, 0xc85601c3u,           0, 0 },
+		};
+
+		for (size_t i = 0; i < sizeof(objects) / sizeof(objects[0]); ++i)
+		{
+			FortObject const & object = objects[i];
+			if (object.objectId == objectId)
+				return object.templateCrc == templateCrc && object.containerId == containerId && object.cellIndex == cellIndex;
+		}
+		return false;
+	}
+
+	//------------------------------------------------------------------------------------------------------------------
+
 	const SharedObjectTemplate *fetchObjectTemplate(const WorldSnapshotReaderWriter& reader, const WorldSnapshotReaderWriter::Node* const node)
 	{
 		const char* const objectTemplateName = reader.getObjectTemplateName (node->getObjectTemplateNameIndex ());
@@ -454,11 +518,17 @@ void WorldSnapshot::load (char const *sceneName)
 
 	//-- load area buildouts
 	SharedBuildoutAreaManager::load(sceneName);
+	bool const isEndor = _stricmp(sceneName, "endor") == 0;
 	const std::vector<BuildoutArea> &buildoutAreas = SharedBuildoutAreaManager::getBuildoutAreasForCurrentScene();
 
 	for (std::vector<BuildoutArea>::const_iterator buildoutAreaIter = buildoutAreas.begin(); buildoutAreaIter != buildoutAreas.end(); ++buildoutAreaIter)
 	{
 		const BuildoutArea &buildoutArea = *buildoutAreaIter;
+
+		// The shared registry also lists this server-only table. Never
+		// open it as a client buildout or create a second event layer.
+		if (isEndor && buildoutArea.areaName == "eow_endor_restart_layout" && buildoutArea.getRequiredEventName() == "eow_restart_layout")
+			continue;
 
 		char areaFilename[256];
 		IGNORE_RETURN(snprintf(areaFilename, sizeof(areaFilename)-1, "datatables/buildout/%s/%s.iff", sceneName, buildoutArea.areaName.c_str()));
@@ -527,7 +597,7 @@ void WorldSnapshot::load (char const *sceneName)
 			
 				DEBUG_REPORT_LOG (ms_reportBuildoutVersions, ("WorldSnapshot::load - Buildout table [%s] is version [%d]\n", areaFilename, buildOutFileVersion));
 
-
+				bool const filterEndorFort = isEndor && buildoutArea.areaName == "endor_5_2" && requiredEvent.empty() && buildOutFileVersion == 2;
 				for (int buildoutRow = 0; buildoutRow < buildoutRowCount; ++buildoutRow)
 				{
 					int64 objId       = 0;
@@ -537,6 +607,11 @@ void WorldSnapshot::load (char const *sceneName)
 					const uint32       portalLayoutCrc   = static_cast<uint32>(areaBuildoutTable.getIntValue(portalLayoutCrcColumn, buildoutRow));
 
 					uint32 const sharedTemplateCrc = static_cast<uint32>(areaBuildoutTable.getIntValue(sharedTemplateCrcColumn, buildoutRow));
+					if (filterEndorFort && isEndorRestartFortObject(
+						areaBuildoutTable.getIntValue(objIdColumn, buildoutRow), sharedTemplateCrc,
+						areaBuildoutTable.getIntValue(containerColumn, buildoutRow), cellIndex))
+						continue;
+
 					float const  radius            = areaBuildoutTable.getFloatValue(radiusColumn, buildoutRow);
 
 					// ------------------------------------------------------------------------------------------------------

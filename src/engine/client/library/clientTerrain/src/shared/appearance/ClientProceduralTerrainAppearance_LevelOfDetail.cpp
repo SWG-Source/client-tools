@@ -840,7 +840,9 @@ void ClientProceduralTerrainAppearance::threadRoutine()
 
 void ClientProceduralTerrainAppearance::retrieveCompletedChunkCreationRequests ()
 {
-	if (!ms_multiThreadedTerrainGeneration)
+	// In single-thread mode invalidation still locks LOD until this
+	// rebuild is installed. Only ordinary creation skips the queue.
+	if (!ms_multiThreadedTerrainGeneration && m_requestThreadMode == RTM0_normal)
 		return;
 
 	m_requestCriticalSection.enter ();
@@ -908,7 +910,14 @@ void ClientProceduralTerrainAppearance::retrieveCompletedChunkCreationRequests (
 					//-- We have no requests to clear, so set our state to 
 					//   rebuilding and enqueue the requests to build dirty 
 					//   chunks
-					insertChunkRebuildRequests (*m_invalidateChunkRequestInfoList);
+					if (ms_multiThreadedTerrainGeneration)
+						insertChunkRebuildRequests (*m_invalidateChunkRequestInfoList);
+					else
+					{
+						*m_completedChunkRequestInfoList = *m_invalidateChunkRequestInfoList;
+						for (ChunkRequestInfoList::iterator i = m_completedChunkRequestInfoList->begin (); i != m_completedChunkRequestInfoList->end (); ++i)
+							i->m_chunk = createClientChunk (i->m_x, i->m_z, i->m_size, 0);
+					}
 
 					m_requestThreadMode = RTM2_rebuilding;
 				}
@@ -980,8 +989,15 @@ void ClientProceduralTerrainAppearance::retrieveCompletedChunkCreationRequests (
 						//-- Remove the existing chunk
 						node->removeChunk (node->getChunk (), true);
 
-						//-- Add the new chunk
-						node->addChunk (requestInfo.m_chunk, requestInfo.m_size);
+						// Removal decrements every ancestor. Reinsert through the
+						// root and restore the visible mesh even for a fixed camera.
+						IGNORE_RETURN (getChunkTree ()->addChunk (requestInfo.m_chunk, requestInfo.m_size));
+						if (node->isSelectedForRender ())
+						{
+							if (node->getHasAnyLargerNeighbors ())
+								requestInfo.m_chunk->resetIndices (node->getHasLargerNeighbors ());
+							selectChunkForRender (node);
+						}
 					}
 
 					//-- Clear lists

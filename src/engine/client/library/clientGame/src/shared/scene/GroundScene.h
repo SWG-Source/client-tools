@@ -109,6 +109,8 @@ private:
 	bool                    m_loading;
 	bool                    m_sentSceneChannel;
 	bool                    m_receivedSceneReady;
+	int                     m_endgameStage;
+	int                     m_endgameCelestial;
 	bool                    m_noDraw;
 	int                     m_currentLoadCount;
 
@@ -162,6 +164,7 @@ private:
 	void         load_0010 (Iff& iff);
 
 	void         load (const char* terrainFilename, float timeInSeconds);
+	void         applyEndgamePresentation ();
 	void         preload (void);
 	void         postload (void);
 

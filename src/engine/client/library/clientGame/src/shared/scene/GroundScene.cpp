@@ -857,6 +857,8 @@ void GroundScene::init (const char* const terrainFilename, CreatureObject* const
 	connectToMessage (CreateClientPathMessage::cms_name);
 	connectToMessage (DestroyClientPathMessage::cms_name);
 	connectToMessage ("CmdSceneReady");
+	connectToMessage ("EndgameStage");
+	connectToMessage ("EndgameCelestial");
 	connectToMessage (UpdatePvpStatusMessage::MessageType);
 	connectToMessage ("CreateProjectileMessage");
 	connectToMessage (CreateNebulaLightningMessage::MessageType);
@@ -908,6 +910,8 @@ GroundScene::GroundScene(
 	m_loading (true),
 	m_sentSceneChannel(false),
 	m_receivedSceneReady(true), // in single player the server doesn't need to be ready
+	m_endgameStage(0),
+	m_endgameCelestial(0),
 	m_noDraw(false),
 	m_currentLoadCount (0),
 	m_debugKeyContext (0),
@@ -1017,6 +1021,8 @@ GroundScene::GroundScene(
 	m_loading (true),
 	m_sentSceneChannel(false),
 	m_receivedSceneReady(false),
+	m_endgameStage(0),
+	m_endgameCelestial(0),
 	m_noDraw(false),
 	m_currentLoadCount (0),
 	m_debugKeyContext (0),
@@ -1072,6 +1078,9 @@ GroundScene::GroundScene(
 
 GroundScene::~GroundScene (void)
 {
+	if (m_endgameCelestial && (!Game::getScene() || Game::getScene() == this))
+		GroundEnvironment::setEndgameCelestial(0);
+
 	IGNORE_RETURN (CuiCachedAvatarManager::saveScenePlayer ());
 
 	Audio::stopAllSounds ();
@@ -1291,6 +1300,26 @@ const GameCamera* GroundScene::getCurrentCamera (void) const
 
 //-------------------------------------------------------------------
 
+// These snapshots belong to this scene only. A local terrain reload does
+// not perform another login, so restore the last authoritative presentation.
+void GroundScene::applyEndgamePresentation ()
+{
+	if (Game::getSceneId() == "tatooine")
+	{
+		TerrainObject * const object = TerrainObject::getInstance();
+		ClientProceduralTerrainAppearance * const terrain = object ? dynamic_cast<ClientProceduralTerrainAppearance *>(object->getAppearance()) : 0;
+		if (terrain)
+			terrain->applyEndgameStage(m_endgameStage);
+	}
+	else if (Game::getSceneId() == "endor")
+		GroundEnvironment::setEndgameCelestial(m_endgameStage == 2 ? m_endgameCelestial : 0);
+
+	// The server streams the restart sites. Do not instantiate a second
+	// client snapshot for the fort, Coronet or Theed.
+}
+
+//-------------------------------------------------------------------
+
 void GroundScene::reloadTerrain ()
 {
 	TerrainObject* const terrain = TerrainObject::getInstance ();
@@ -1309,6 +1338,7 @@ void GroundScene::reloadTerrain ()
 		delete TerrainObject::getInstance ();
 		AppearanceTemplateList::garbageCollect();
 		load (terrainFileName, ConfigClientTerrain::getEnvironmentStartTime ());
+		applyEndgamePresentation ();
 
 		delete [] terrainFileName;
 	}
@@ -2779,6 +2809,47 @@ void GroundScene::receiveMessage(const MessageDispatch::Emitter &, const Message
 				}
 			}
 		}
+	}
+
+	//----------------------------------------------------------------------
+
+	else if (message.isType("EndgameStage") || message.isType("EndgameCelestial"))
+	{
+		Archive::ReadIterator ri = NON_NULL(gnm)->getByteStream().begin();
+		GenericValueTypeMessage<std::pair<std::string, int> > const update(ri);
+		std::pair<std::string, int> const & state = update.getValue();
+		std::string const & scene = state.first;
+		if (Game::getScene() != this || Game::getSceneId() != scene ||
+			(scene != "tatooine" && scene != "endor" && scene != "corellia" && scene != "naboo"))
+			return;
+
+		// Game::getSceneId strips instance suffixes. Only the named surface
+		// may consume these messages, never an instance of the same planet.
+		TerrainObject const * const object = TerrainObject::getConstInstance();
+		Appearance const * const appearance = object ? object->getAppearance() : 0;
+		AppearanceTemplate const * const terrain = appearance ? appearance->getAppearanceTemplate() : 0;
+		if (!terrain || !terrain->getName() || "terrain/" + scene + ".trn" != terrain->getName())
+			return;
+
+		if (message.isType("EndgameStage"))
+		{
+			// Unknown stages cannot keep a previous event presentation active.
+			m_endgameStage = (state.second == 1 || state.second == 2) ? state.second : 0;
+			if (m_endgameStage != 2)
+				m_endgameCelestial = 0;
+		}
+		else
+		{
+			// Only a separate, explicit server selection may light the sky.
+			// Neither the restart itself nor a winner determines a variant.
+			if (scene != "endor" || m_endgameStage != 2)
+				return;
+
+			int const selector = state.second;
+			m_endgameCelestial = (selector == 2 || selector == 4 || selector == 8) ? selector : 0;
+		}
+
+		applyEndgamePresentation ();
 	}
 
 	//----------------------------------------------------------------------

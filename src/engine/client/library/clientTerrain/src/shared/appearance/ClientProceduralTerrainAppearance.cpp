@@ -45,7 +45,9 @@
 #include "sharedFoundation/VoidMemberFunction.h"
 #include "sharedObject/AlterResult.h"
 #include "sharedObject/AppearanceTemplateList.h"
+#include "sharedSynchronization/Guard.h"
 #include "sharedTerrain/Affector.h"
+#include "sharedTerrain/AffectorHeight.h"
 #include "sharedTerrain/AffectorRibbon.h"
 #include "sharedTerrain/AffectorRiver.h"
 #include "sharedTerrain/Boundary.h"
@@ -367,6 +369,8 @@ ClientProceduralTerrainAppearance::ClientProceduralTerrainAppearance (const Proc
 	m_totalChunkGenerationTime (0),
 	m_totalNumberOfChunksCreated (0),
 	m_requestCriticalSection (),
+	m_partyTerrainMutex (),
+	m_jabbaPartyLayer (0),
 	m_requestGate (false),
 	m_requestThread (0),
 	m_requestThreadMode (RTM0_normal),
@@ -531,6 +535,9 @@ ClientProceduralTerrainAppearance::~ClientProceduralTerrainAppearance ()
 		m_requestGate.open();
 	m_requestCriticalSection.leave ();
 	m_requestThread->wait();
+
+	// The template and its generator may outlive this instance.
+	removeJabbaPartyLayer ();
 
 	// free up the memory used to communicate with the thread
 	m_pendingChunkRequestInfoMap->clear();
@@ -743,6 +750,73 @@ const ClientProceduralTerrainAppearance::LevelOfDetail& ClientProceduralTerrainA
 
 //-----------------------------------------------------------------
 
+void ClientProceduralTerrainAppearance::removeJabbaPartyLayer ()
+{
+	if (m_jabbaPartyLayer)
+	{
+		removeLayer (m_jabbaPartyLayer);
+		delete m_jabbaPartyLayer;
+		m_jabbaPartyLayer = 0;
+	}
+}
+
+//-------------------------------------------------------------------
+
+void ClientProceduralTerrainAppearance::applyEndgameStage (int stage)
+{
+	bool const active = stage == 1 || stage == 2;
+	if (active == (m_jabbaPartyLayer != 0))
+		return;
+
+	Rectangle2d extent;
+	{
+		// The terrain worker releases the request lock before generating.
+		// Protect the generator directly and never wait on the queue here.
+		Guard const guard (m_partyTerrainMutex);
+		if (active)
+		{
+			BoundaryCircle* const boundary = new BoundaryCircle;
+			boundary->setCircle (-6248.f, -3400.f, 70.f);
+			boundary->setFeatherFunction (TGFF_easeInOut);
+			boundary->setFeatherDistance (0.383f);
+
+			// This is a fixed-height replacement, not a building foundation.
+			AffectorHeightConstant* const plateau = new AffectorHeightConstant;
+			plateau->setOperation (TGO_replace);
+			plateau->setHeight (20.f);
+
+			m_jabbaPartyLayer = new TerrainGenerator::Layer;
+			m_jabbaPartyLayer->setName ("jabba_party");
+			m_jabbaPartyLayer->addBoundary (boundary);
+			m_jabbaPartyLayer->addAffector (plateau);
+			m_jabbaPartyLayer->setModificationHeight (20.f);
+			addLayer (m_jabbaPartyLayer);
+			prepareGenerator ();
+			extent = m_jabbaPartyLayer->getExtent ();
+		}
+		else
+		{
+			extent = m_jabbaPartyLayer->getExtent ();
+			removeJabbaPartyLayer ();
+			prepareGenerator ();
+		}
+	}
+
+	// A stop or replay can arrive halfway through an earlier rebuild.
+	// Drain its old results before regenerating the same node list.
+	m_requestCriticalSection.enter ();
+	if (m_requestThreadMode == RTM2_rebuilding)
+	{
+		m_pendingChunkRequestInfoMap->clear ();
+		m_requestThreadMode = RTM1_clearingRequests;
+	}
+	m_requestCriticalSection.leave ();
+
+	invalidateRegion (extent);
+}
+
+//-------------------------------------------------------------------
+
 ClientProceduralTerrainAppearance::ClientChunk *ClientProceduralTerrainAppearance::createClientChunk (const int x, const int z, const int chunkSize, unsigned hasLargerNeighborFlags)
 {
 	PerformanceTimer timer;
@@ -816,7 +890,10 @@ ClientProceduralTerrainAppearance::ClientChunk *ClientProceduralTerrainAppearanc
 	generatorChunkData.upperPad             = upperPad;
 	generatorChunkData.distanceBetweenPoles = distanceBetweenPoles;
 
-	terrainGenerator->generateChunk (generatorChunkData);
+	{
+		Guard const guard (m_partyTerrainMutex);
+		terrainGenerator->generateChunk (generatorChunkData);
+	}
 
 	timer.stop ();
 
