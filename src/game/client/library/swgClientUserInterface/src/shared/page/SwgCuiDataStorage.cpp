@@ -424,6 +424,8 @@ m_callbackReceiverShowGroupWaypoints(0)
 		UISize minimum = page.GetMinimumSize();
 		minimum.x = std::max(minimum.x, page.GetWidth() - p->GetWidth() + right + m_waypointsCurrentPlanetOnly->GetLocation().x);
 		page.SetMinimumSize(minimum);
+		// Pack both capacity tracks before populate() measures their widths.
+		page.ForcePackChildren();
 	}
 
 	m_containerWaypoints = new SwgCuiInventoryContainer (*p, SwgCuiInventoryContainer::T_waypointsSelf);
