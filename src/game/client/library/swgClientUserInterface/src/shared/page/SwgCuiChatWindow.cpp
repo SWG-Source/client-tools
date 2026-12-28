@@ -857,7 +857,11 @@ void SwgCuiChatWindow::onChatStartInput(const Game::Messages::ChatStartInput::Pa
 
 void SwgCuiChatWindow::onSystemMessageReceived(const CuiSystemMessageManagerData & msg)
 {
-	if (msg.gcwBaseAnnouncement)
+	// Rank notices are private to the ranked character, guild members or city citizens.
+	static Unicode::String const rankPrefix = Unicode::narrowToWide("[GCW Leaderboard] ");
+	bool const rankNotice = msg.flags == CuiSystemMessageManagerData::F_personal && msg.oob.empty()
+		&& msg.msg.compare(0, rankPrefix.size(), rankPrefix) == 0;
+	if (msg.gcwBaseAnnouncement || rankNotice)
 		appendTextToChannel(ChannelId(CT_gcw), ClientTextManager::colorAndFilterText(msg.translated, ClientTextManager::TT_systemMessage, false));
 	else if ((msg.flags & CuiSystemMessageManagerData::F_quest) != 0)
 		appendTextToChannel(ChannelId(CT_quest), ClientTextManager::colorAndFilterText(msg.translated, ClientTextManager::TT_systemMessage, false));
