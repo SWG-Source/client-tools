@@ -29,6 +29,7 @@
 
 #include <map>
 #include <algorithm>
+#include <cstring>
 
 //======================================================================
 
@@ -41,6 +42,17 @@ namespace SwgCuiStatusSpaceNamespace
 	TangibleObject const * getAtmosphericGroundTarget(TangibleObject const * tangible)
 	{
 		return ClientShipTargeting::isAtmosphericGroundTarget(tangible) ? tangible : NULL;
+	}
+
+	bool isInvasionTurret(TangibleObject const & target)
+	{
+		// City kits and HQ defenses share the atmospheric marker. Only the city kits use these heat turrets.
+		if (!target.hasCondition(TangibleObject::C_atmosphericHqTurret))
+			return false;
+
+		char const * const name = target.getObjectTemplateName();
+		return name && (std::strcmp(name, "object/installation/turret/gcw/shared_adv_turret_block_large_heat.iff") == 0 ||
+			std::strcmp(name, "object/installation/turret/gcw/shared_adv_turret_dish_large_heat.iff") == 0);
 	}
 
 	void textClear(UIText * const widget)
@@ -301,7 +313,17 @@ void SwgCuiStatusSpace::updateAtmosphericGroundTarget(TangibleObject const & tar
 	widgetSetVisible(m_shieldsPercent, false);
 	widgetSetVisible(m_armorPercent, false);
 	widgetSetVisible(m_systemPercent, false);
-	widgetSetVisible(m_chassisPercent, false);
+	int const maximum = isInvasionTurret(target) ? target.getMaxHitPoints() : 0;
+	widgetSetVisible(m_chassisPercent, maximum > 0);
+	if (m_chassisPercent && maximum > 0)
+	{
+		int const remaining = maximum - clamp(0, target.getDamageTaken(), maximum);
+		int const percent = static_cast<int>(100.0 * remaining / maximum);
+		snprintf(buffer, sizeof(buffer), "%d%%", percent);
+		Unicode::String const text = Unicode::narrowToWide(buffer);
+		if (text != m_chassisPercent->GetLocalText())
+			m_chassisPercent->SetLocalText(text);
+	}
 	widgetSetVisible(m_textComponent, false);
 	updateButtonBar(NULL);
 }
