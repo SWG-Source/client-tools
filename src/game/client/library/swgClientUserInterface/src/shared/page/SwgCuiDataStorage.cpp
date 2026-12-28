@@ -685,7 +685,8 @@ void SwgCuiDataStorage::OnCheckboxUnset              (UIWidget * context)
 
 	if (context == m_waypointsCurrentPlanetOnly)
 	{
-		m_filterWps->setShowCurrentPlanetOnly(m_waypointsCurrentPlanetOnly->IsChecked());		
+		m_filterWps->setShowCurrentPlanetOnly(m_waypointsCurrentPlanetOnly->IsChecked());
+		updateContainer = true;
 	}
 	else if (context == m_waypointsSingleWaypointMode)
 	{
