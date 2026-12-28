@@ -242,8 +242,14 @@ private:
 
 private:  
 
+	struct Region
+	{
+		Rectangle2d extent;
+		bool        circular;
+	};
+
 	typedef stdvector<ClientRadialFloraManager*>::fwd FloraManagerList;
-	typedef stdvector<Rectangle2d>::fwd RegionList;
+	typedef stdvector<Region>::fwd RegionList;
 	typedef stdvector<WaterManager*>::fwd WaterManagerList;
 
 private:

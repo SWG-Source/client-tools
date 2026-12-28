@@ -1137,7 +1137,8 @@ void ClientProceduralTerrainAppearance::insertChunkRebuildRequests (const ChunkR
 
 void ClientProceduralTerrainAppearance::invalidateRegion (const Rectangle2d& extent2d)
 {
-	m_invalidateRegionList->push_back (extent2d);
+	Region const region = { extent2d, false };
+	m_invalidateRegionList->push_back (region);
 }
 
 //-----------------------------------------------------------------
@@ -1154,7 +1155,8 @@ void ClientProceduralTerrainAppearance::clearInvalidRegionList ()
 
 	// Retain this exact extent while subsequent edits queue up. The
 	// rebuilt nodes can include the root, which spans the entire world.
-	m_rebuildRegion = m_invalidateRegionList->back ();
+	Region const region = m_invalidateRegionList->back ();
+	m_rebuildRegion = region.extent;
 	m_invalidateRegionList->pop_back ();
 
 	//-- 
@@ -1184,7 +1186,21 @@ void ClientProceduralTerrainAppearance::clearInvalidRegionList ()
 			{
 				const BoxExtent& boxExtent = chunk->getBoxExtent ();
 				const Rectangle2d chunkExtent2d (boxExtent.getMin ().x, boxExtent.getMin ().z, boxExtent.getMax ().x, boxExtent.getMax ().z);
-				if (m_rebuildRegion.intersects (chunkExtent2d))
+				bool affected = m_rebuildRegion.intersects (chunkExtent2d);
+				if (!affected && region.circular)
+				{
+					// The party layer also changes edge normals one sample beyond
+					// the mesh. Test this LOD's sample bounds against the circle,
+					// keeping the original extent for terrain listeners.
+					float const spacing = chunk->getChunkWidthInMeters () / (2.f * getNumberOfTilesPerChunk ());
+					float const radius = m_rebuildRegion.getWidth () * 0.5f;
+					float const x = m_rebuildRegion.x0 + radius;
+					float const z = m_rebuildRegion.y0 + radius;
+					float const dx = std::max (0.f, std::max (chunkExtent2d.x0 - x, x - chunkExtent2d.x1) - spacing);
+					float const dz = std::max (0.f, std::max (chunkExtent2d.y0 - z, z - chunkExtent2d.y1) - spacing);
+					affected = dx * dx + dz * dz < radius * radius;
+				}
+				if (affected)
 					m_invalidateChunkRequestInfoList->push_back (ChunkRequestInfo (node->getX (), node->getZ (), node->getSize (), 0));
 			}
 

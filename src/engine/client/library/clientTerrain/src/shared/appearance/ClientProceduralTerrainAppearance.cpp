@@ -813,7 +813,8 @@ void ClientProceduralTerrainAppearance::applyEndgameStage (int stage)
 	}
 	m_requestCriticalSection.leave ();
 
-	invalidateRegion (extent);
+	Region const region = { extent, true };
+	m_invalidateRegionList->push_back (region);
 }
 
 //-------------------------------------------------------------------
