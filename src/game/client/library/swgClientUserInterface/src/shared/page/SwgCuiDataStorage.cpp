@@ -46,6 +46,8 @@
 #include "UIText.h"
 #include "UnicodeUtils.h"
 
+#include <algorithm>
+
 // ======================================================================
 
 namespace SwgCuiDataStorageNamespace
@@ -367,6 +369,8 @@ m_capacityLabel     (0),
 m_capacityBarWp     (0),
 m_capacityLabelWp   (0),
 m_buttonNewWaypoint (0),
+m_buttonGuildWaypoint(0),
+m_buttonCityWaypoint(0),
 m_tabs              (0),
 m_waypointsCurrentPlanetOnly(0),
 m_waypointsSingleWaypointMode(0),
@@ -391,6 +395,8 @@ m_callbackReceiverShowGroupWaypoints(0)
 	getCodeDataObject (TUIText,       m_capacityLabelWp,   "capacityLabelwp");
 	getCodeDataObject (TUITabbedPane, m_tabs,              "tabs");
 	getCodeDataObject (TUIButton,     m_buttonNewWaypoint, "buttonNewWaypoint");
+	getCodeDataObject (TUIButton,     m_buttonGuildWaypoint, "buttonGuildWaypoint", true);
+	getCodeDataObject (TUIButton,     m_buttonCityWaypoint, "buttonCityWaypoint", true);
 	getCodeDataObject (TUICheckbox,   m_waypointsCurrentPlanetOnly, "checkWaypointCurrentPlanetOnly");
 	getCodeDataObject (TUICheckbox,   m_waypointsSingleWaypointMode, "checkWaypointSingleWaypointMode");
 	getCodeDataObject (TUICheckbox,   m_waypointsOnScreen, "checkWaypointShowWaypointIndicators");
@@ -408,6 +414,18 @@ m_callbackReceiverShowGroupWaypoints(0)
 	//set up wp tab
 	UIPage * p = 0;
 	getCodeDataObject (TUIPage, p, "containerWaypoints");
+
+	// Both registry controls are to the right of the waypoint filters. Keep
+	// their right edges inside the resizable page, including on saved layouts.
+	if (m_buttonGuildWaypoint || m_buttonCityWaypoint)
+	{
+		long const right = std::max(m_buttonGuildWaypoint ? m_buttonGuildWaypoint->GetRect().right : 0L,
+		                            m_buttonCityWaypoint ? m_buttonCityWaypoint->GetRect().right : 0L);
+		UISize minimum = page.GetMinimumSize();
+		minimum.x = std::max(minimum.x, page.GetWidth() - p->GetWidth() + right + m_waypointsCurrentPlanetOnly->GetLocation().x);
+		page.SetMinimumSize(minimum);
+	}
+
 	m_containerWaypoints = new SwgCuiInventoryContainer (*p, SwgCuiInventoryContainer::T_waypointsSelf);
 	m_containerWaypoints->fetch     ();
 	m_containerProviderWaypoints->setFilter (m_filterWps);
@@ -445,6 +463,10 @@ m_callbackReceiverShowGroupWaypoints(0)
 
 	registerMediatorObject (*m_tabs,              true);
 	registerMediatorObject (*m_buttonNewWaypoint, true);
+	if (m_buttonGuildWaypoint)
+		registerMediatorObject (*m_buttonGuildWaypoint, true);
+	if (m_buttonCityWaypoint)
+		registerMediatorObject (*m_buttonCityWaypoint, true);
 	registerMediatorObject (*m_waypointsCurrentPlanetOnly, true);
 	registerMediatorObject (*m_waypointsSingleWaypointMode, true);
 	registerMediatorObject (*m_waypointsOnScreen, true);
@@ -470,6 +492,8 @@ SwgCuiDataStorage::~SwgCuiDataStorage ()
 	m_capacityLabelWp = 0;
 	m_tabs            = 0;
 	m_buttonNewWaypoint = 0;
+	m_buttonGuildWaypoint = 0;
+	m_buttonCityWaypoint = 0;
 	m_waypointsCurrentPlanetOnly = 0;
 	m_waypointsSingleWaypointMode = 0;
 	m_waypointsOnScreen = 0;
@@ -607,6 +631,10 @@ void SwgCuiDataStorage::OnButtonPressed( UIWidget *context )
 			ClientWaypointObject::requestWaypoint (Unicode::emptyString, player->getPosition_w ());
 		}
 	}
+	else if (m_buttonGuildWaypoint && context == m_buttonGuildWaypoint)
+		ClientCommandQueue::enqueueCommand("guildWaypoints", NetworkId::cms_invalid, Unicode::emptyString);
+	else if (m_buttonCityWaypoint && context == m_buttonCityWaypoint)
+		ClientCommandQueue::enqueueCommand("cityWaypoints", NetworkId::cms_invalid, Unicode::emptyString);
 }
 
 //----------------------------------------------------------------------

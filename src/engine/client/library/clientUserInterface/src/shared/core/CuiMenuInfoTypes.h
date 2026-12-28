@@ -180,6 +180,11 @@ namespace Cui
 			SERVER_MENU2 = CLIENT_MENU_LAST + 2,
 			SERVER_PET_MOUNT = CLIENT_MENU_LAST + 178,
 			SERVER_VEHICLE_ENTER_EXIT = CLIENT_MENU_LAST + 183,
+
+			// Local datapad actions only. Keep the shared menu IDs and server offsets unchanged.
+			ITEM_WP_ACTIONS = 0x7ffd,
+			ITEM_WP_MAKE_GUILD_WAYPOINT = 0x7ffe,
+			ITEM_WP_MAKE_CITY_WAYPOINT = 0x7fff,
 		};
 
 		void                  install ();

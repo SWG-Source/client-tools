@@ -84,6 +84,8 @@ private:
 	UIPage *                     m_capacityBarWp;
 	UIText *                     m_capacityLabelWp;
 	UIButton *                   m_buttonNewWaypoint;
+	UIButton *                   m_buttonGuildWaypoint;
+	UIButton *                   m_buttonCityWaypoint;
 	UITabbedPane *               m_tabs;
 	UICheckbox *                 m_waypointsCurrentPlanetOnly;
 	UICheckbox *                 m_waypointsSingleWaypointMode;

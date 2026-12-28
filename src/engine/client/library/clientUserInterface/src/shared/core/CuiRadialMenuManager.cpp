@@ -112,6 +112,14 @@ using namespace Cui::MenuInfoTypes;
 
 namespace CuiRadialMenuManagerNamespace
 {
+	bool isRegistryWaypoint(ClientWaypointObject const & waypoint, CreatureObject const & player)
+	{
+		NetworkId const & id = waypoint.getNetworkId();
+		ClientObject const * const datapad = player.getDatapadObject();
+		return datapad && waypoint.getContainedBy() == datapad && !waypoint.isPoi() && !waypoint.isGroupWaypoint() &&
+			id.isValid() && !ClientObject::isFakeNetworkId(id) && Waypoint::getWaypointById(id).isValid();
+	}
+
 	class CanBeManipulatedManager
 	{
 	public:
@@ -1790,8 +1798,8 @@ bool CuiRadialMenuManager::populateMenu (CuiMenuInfoHelper & helper, const Objec
 			else
 				helper.addRootMenu (ITEM_ACTIVATE, got);
 
-			if ((waypoint->getPlanetName() == Game::getNonInstanceSceneId())				
-				&& Game::getPlayerPilotedShip())
+			bool const canAutopilot = waypoint->getPlanetName() == Game::getNonInstanceSceneId() && Game::getPlayerPilotedShip();
+			if (canAutopilot)
 			{
 				helper.addRootMenu (WAYPOINT_AUTOPILOT, got);
 			}
@@ -1801,7 +1809,16 @@ bool CuiRadialMenuManager::populateMenu (CuiMenuInfoHelper & helper, const Objec
 
 			if(!waypoint->isPoi() && !waypoint->isGroupWaypoint())
 			{
-				helper.addRootMenu(SET_NAME, got);
+				bool const canMail = CuiPersistentMessageManager::getCompositionWindowCount() > 0;
+				bool const registryWaypoint = player && isRegistryWaypoint(*waypoint, *player);
+
+				// The radial has eight slots. Keep the existing five actions and group
+				// the name and upload commands only if the optional actions need room.
+				int const extraActions = canAutopilot + canMail + PlayerObject::isAdmin();
+				int const parent = registryWaypoint && extraActions > 1
+					? helper.addRootMenu(ITEM_WP_ACTIONS, StringId("ui", "datapad_tab_wps").localize())
+					: 0;
+				helper.addSubMenu(parent, SET_NAME, got);
 
 				int const setColorMenuId = helper.addRootMenu(ITEM_WP_SETCOLOR, got);
 				helper.addSubMenu(setColorMenuId, ITEM_WP_SETCOLOR_BLUE, got);
@@ -1811,7 +1828,13 @@ bool CuiRadialMenuManager::populateMenu (CuiMenuInfoHelper & helper, const Objec
 				helper.addSubMenu(setColorMenuId, ITEM_WP_SETCOLOR_WHITE, got);
 				helper.addSubMenu(setColorMenuId, ITEM_WP_SETCOLOR_YELLOW, got);
 
-				if (CuiPersistentMessageManager::getCompositionWindowCount () > 0)
+				if (registryWaypoint)
+				{
+					helper.addSubMenu(parent, ITEM_WP_MAKE_GUILD_WAYPOINT, StringId("ui_radial", "item_wp_make_guild_waypoint").localize());
+					helper.addSubMenu(parent, ITEM_WP_MAKE_CITY_WAYPOINT, StringId("ui_radial", "item_wp_make_city_waypoint").localize());
+				}
+
+				if (canMail)
 				{
 					helper.addRootMenu (ITEM_MAIL, got);
 				}
@@ -2303,6 +2326,18 @@ void CuiRadialMenuManager::performMenuAction (int sel, int index, bool serverNot
 		return;
 
 	ClientObject * const clientObject = object ? object->asClientObject() : NULL;
+
+	if (sel == ITEM_WP_MAKE_GUILD_WAYPOINT || sel == ITEM_WP_MAKE_CITY_WAYPOINT)
+	{
+		ClientWaypointObject const * const waypoint = dynamic_cast<ClientWaypointObject const *>(clientObject);
+		if (!serverNotify && waypoint && isRegistryWaypoint(*waypoint, *player))
+		{
+			// The registry resolves the player's waypoint and checks upload permission.
+			char const * const command = sel == ITEM_WP_MAKE_GUILD_WAYPOINT ? "guildWaypoints" : "cityWaypoints";
+			ClientCommandQueue::enqueueCommand(command, NetworkId::cms_invalid, Unicode::narrowToWide(waypoint->getNetworkId().getValueString()));
+		}
+		return;
+	}
 
 	// Atmospheric POB launch reuses the stock ship/group launch interface.
 	// Fighters keep the existing one-click server radial.  The packed ship is
