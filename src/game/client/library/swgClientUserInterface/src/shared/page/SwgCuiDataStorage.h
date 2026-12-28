@@ -48,6 +48,7 @@ public:
 	~SwgCuiDataStorage ();
 		
 	void                       OnButtonPressed     (UIWidget *context);
+	void                       OnSizeChanged       (UIWidget * context);
 	void                       OnTabbedPaneChanged (UIWidget * Context);
 	void                       OnCheckboxSet       (UIWidget * context);
 	void                       OnCheckboxUnset     (UIWidget * context);

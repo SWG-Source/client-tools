@@ -463,6 +463,8 @@ m_callbackReceiverShowGroupWaypoints(0)
 
 	setContainerObject(findPlayerDataStorage());
 
+	registerMediatorObject (*m_capacityBar->GetParent (), true);
+	registerMediatorObject (*m_capacityBarWp->GetParent (), true);
 	registerMediatorObject (*m_tabs,              true);
 	registerMediatorObject (*m_buttonNewWaypoint, true);
 	if (m_buttonGuildWaypoint)
@@ -805,6 +807,20 @@ void SwgCuiDataStorage::onPlayerWaypointsChanged(PlayerObject const & player)
 	// A reusable waypoint can move between planets without leaving the Datapad.
 	if (&player == Game::getPlayerObject() && m_waypointsCurrentPlanetOnly->IsChecked())
 		m_containerProviderWaypoints->setContentDirty(true);
+}
+
+//----------------------------------------------------------------------
+
+void SwgCuiDataStorage::OnSizeChanged(UIWidget * context)
+{
+	if (context == m_capacityBar->GetParent() || context == m_capacityBarWp->GetParent())
+	{
+		// The fill scales with the whole track, but the margins stay fixed.
+		populate();
+		// SetWidth skips the packing update if rounding kept the old width.
+		m_capacityBar->ResetPackSizeInfo();
+		m_capacityBarWp->ResetPackSizeInfo();
+	}
 }
 
 //----------------------------------------------------------------------
