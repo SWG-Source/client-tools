@@ -476,6 +476,7 @@ void SwgCuiCollections::addCollection(std::string const & bookName, std::string 
 		{
 			icons->Clear();
 
+			bool const leaderboard = pageName == "gcw_leaderboard" || pageName == "fishing_leaderboard";
 			std::string const baseCollectionPath = "slot." + bookName + "." + pageName + "." + collectionName + ".";
 
 			for (std::vector<CollectionsDataTable::CollectionInfoSlot const *>::const_iterator slotIter = slots.begin(); slotIter != slots.end(); ++slotIter)
@@ -488,6 +489,12 @@ void SwgCuiCollections::addCollection(std::string const & bookName, std::string 
 				std::string const & slotName = slotInfo->name;
 
 				bool const completed = playerObject->hasCompletedCollectionSlot(**slotIter);
+
+				// Unlimited win counters never complete. Show recorded wins without
+				// changing completion or revealing unearned ranks.
+				unsigned long wins = 0;
+				bool const showWins = leaderboard && slotInfo->counterTypeSlot && !slotInfo->maxSlotValue &&
+					playerObject->getCollectionSlotValue(*slotInfo, wins) && wins > 0;
 
 				int showIfNotYetEarned;
 				
@@ -505,7 +512,7 @@ void SwgCuiCollections::addCollection(std::string const & bookName, std::string 
 
 				UIImageStyle * style = 0;
 
-				if (completed)
+				if (completed || showWins)
 					style = getImageStyle(imageStylePath, false);
 				else if (showIfNotYetEarned == CollectionsDataTable::SE_gray)
 					style = getImageStyle(imageStylePath, true);
@@ -524,7 +531,7 @@ void SwgCuiCollections::addCollection(std::string const & bookName, std::string 
 
 					Unicode::String tooltip;
 					
-					if (showIfNotYetEarned == CollectionsDataTable::SE_gray || completed)
+					if (showIfNotYetEarned == CollectionsDataTable::SE_gray || completed || showWins)
 						tooltip = StringId("collection_n", slotName).localize();
 					else
 						tooltip = StringId("ui", "tooltip_collection_unknown").localize();
@@ -548,6 +555,27 @@ void SwgCuiCollections::addCollection(std::string const & bookName, std::string 
 					}
 					else
 						bar->SetVisible(false);
+
+					if (showWins)
+					{
+						FormattedString<64> fs;
+						Unicode::String const count = Unicode::narrowToWide(fs.sprintf("%lu", wins));
+						tooltip.append(Unicode::narrowToWide(" ")).append(count);
+
+						if (collectionNameText)
+						{
+							UIText * const label = NON_NULL(safe_cast<UIText *>(collectionNameText->DuplicateObject()));
+							label->SetName("winCount");
+							iconPage->InsertChildBefore(label, icon);
+							label->Link();
+							label->SetGetsInput(false);
+							label->SetSize(UISize(iconPage->GetWidth(), label->GetHeight()));
+							label->SetLocation(0, iconPage->GetHeight() - label->GetHeight());
+							label->SetTextAlignment(UITextStyle::Center);
+							label->SetDropShadow(true);
+							label->SetLocalText(count);
+						}
+					}
 
 					if (isMyCollection && completed)
 					{
