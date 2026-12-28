@@ -420,7 +420,15 @@ void CuiMenuInfoHelper::updateRadialMenu (UIRadialMenu & radial, int got)
 void CuiMenuInfoHelper::purgeLabels ()
 {
 	for (DataVector::iterator it = m_dataVector->begin (); it != m_dataVector->end (); ++it)
-		(*it).m_label.clear ();
+	{
+		// These local waypoint actions have no shared menu label to restore.
+		if (it->m_menuItemType == Cui::MenuInfoTypes::ITEM_WP_ACTIONS ||
+		    it->m_menuItemType == Cui::MenuInfoTypes::ITEM_WP_MAKE_GUILD_WAYPOINT ||
+		    it->m_menuItemType == Cui::MenuInfoTypes::ITEM_WP_MAKE_CITY_WAYPOINT)
+			continue;
+
+		it->m_label.clear ();
+	}
 }
 
 //----------------------------------------------------------------------
