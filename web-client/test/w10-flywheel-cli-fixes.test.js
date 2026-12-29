@@ -4,7 +4,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -120,6 +119,17 @@ test('W10 flywheel-doctor: preserves locked invariants and strips all 17 git/loa
   assert.match(src, /timeout:\s*15_000/, 'gitRun must set timeout: 15_000');
 });
 
+test('a nested Web Client cannot publish the parent repository', t => {
+  const { root, env } = initRepo(t);
+  const tools = join(root, 'web-client', 'tools');
+  mkdirSync(tools, { recursive: true });
+  const script = join(tools, 'flywheel-ship.mjs');
+  copyFileSync(join(repoRoot, 'tools', 'flywheel-ship.mjs'), script);
+  const result = spawnSync(process.execPath, [script], { env, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Publishing from a nested Web Client directory is disabled/);
+});
+
 test('W10 flywheel-doctor: allows ..foo.js inside public/ and fails closed if git branch --show-current fails', async t => {
   // ..foo.js is a legitimate relative filename inside public/, not traversal.
   const fx = makeTmp(t, 'w10-dotdot-');
@@ -175,7 +185,9 @@ if (args.includes('branch') && args.includes('--show-current')) {
   const cannotPass = [
     ...(checkOriginRemote(repoRoot).ok ? [] : ['origin']),
     ...(checkForkRemote(repoRoot).ok ? [] : ['fork']),
-    ...(existsSync(join(repoRoot, '.git')) ? [] : ['trackedFiles']),
+    ...(spawnSync('git', ['-C', repoRoot, 'rev-parse', '--is-inside-work-tree'], {
+      env: repo.env, encoding: 'utf8',
+    }).stdout?.trim() === 'true' ? [] : ['trackedFiles']),
   ];
   assert.equal(linkRes.status, cannotPass.length ? 1 : 0, linkRes.stderr || linkRes.stdout);
   const report = JSON.parse(linkRes.stdout);

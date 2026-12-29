@@ -4,13 +4,13 @@
 
 The Web Client brings the game’s C++ interface and controls to the browser. On a compatible server you can choose a character, enter the world, move around and use the in-game menus. The browser saves your key bindings and window layouts separately for each installation.
 
-![A patched SWG installation supplies the game data. The C++ build produces SwgClient.mjs and SwgClient.wasm. An authorized account connects you to a compatible server.](assets/classic-requirements.svg)
+![The Web Client needs a patched game folder, SwgClient.mjs and SwgClient.wasm from the same build, and an authorized account on a compatible server.](assets/classic-requirements.svg)
 
 ## Supported features
 
 You’ll need an SWG installation patched for your server and an account you have permission to use. Your browser needs WebGL 2 and shared 64-bit WebAssembly memory (Memory64).
 
-[Build the Web Client](../native/README.md) and run `npm run web` from the repository root. In Chrome or Edge, open the link beside **SWG Web Client** in the terminal.
+[Build the Web Client](../native/README.md) and run `npm run web` from `web-client/`. In Chrome or Edge, open the link beside **SWG Web Client** in the terminal.
 
 The game follows `client.cfg` to find [patches with server-specific filenames](NATIVE.md). Enter the public server’s address and UDP login port even if your files list them. Blank fields on a fresh gateway use the installation’s settings under the [default connection limits](SECURITY-ISOLATION.md#allowed-server-addresses).
 

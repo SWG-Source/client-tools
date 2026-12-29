@@ -6,7 +6,7 @@ Open separate game sessions in one browser tab with **MULTI**. Each character si
 
 ## Build and launch
 
-Use the [Web Client toolchain](../native/README.md#toolchain) on Linux or WSL2. From the repository root, run the following commands.
+Use the [Web Client toolchain](../native/README.md#toolchain) on Linux or WSL2. From `web-client/`, run the following commands.
 
 ```sh
 npm ci --ignore-scripts

@@ -8,7 +8,7 @@ The amount shared depends on **which assets are resident at the same time**. Two
 
 The **Est. … shared** reading measures duplicate storage avoided for the objects the host tracks. For each object, the first reference pays for one copy. Every additional reference saves another copy of that size.
 
-![Four clients reference the same 12 MiB of static assets. The pool holds 12 MiB in place of 48 MiB, a difference of 36 MiB. Each client keeps its own render targets.](../assets/shared-vram.svg)
+![Example with four clients sharing 12 MiB of assets. The pool estimates 36 MiB of duplicate storage avoided. Each client keeps separate render targets.](../assets/shared-vram.svg)
 
 For example, suppose a group of buildings uses 12 MiB of matching textures and buffers. Four clients refer to the whole group. If one leaves and releases everything, three references remain and the estimate drops from **36 MiB to 24 MiB**. It falls to zero when only one client still needs the assets.
 

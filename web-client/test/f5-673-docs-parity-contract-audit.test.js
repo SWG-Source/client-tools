@@ -239,7 +239,8 @@ test('docs/*.md internal anchors, npm run scripts, and tools matrix stay consist
   };
   const internal = [...Object.values(publishing), 'flywheel-remotes.mjs', 'flywheel-activity.mjs', 'activity-graphic.mjs'];
   for (const [alias, file] of Object.entries(publishing)) {
-    assert.equal(pkg.scripts[alias], `node tools/${file}`);
+    assert.equal(pkg.scripts[alias], undefined);
+    assert.ok(!Object.values(pkg.scripts).some(command => command.includes(`tools/${file}`)));
   }
   const toolsRef = readUtf8('docs/TOOLS-CLI-REFERENCE.md');
   const actualTools = readdirSync(join(REPO_ROOT, 'tools')).filter((f) => f.endsWith('.mjs')).sort();
@@ -255,5 +256,5 @@ test('docs/*.md internal anchors, npm run scripts, and tools matrix stay consist
     .filter(([, cmd]) => cmd.includes('tools/'))
     .map(([name]) => name)
     .sort();
-  assert.deepEqual([...matrixAliases, ...Object.keys(publishing)].sort(), pkgToolAliases);
+  assert.deepEqual(matrixAliases, pkgToolAliases);
 });

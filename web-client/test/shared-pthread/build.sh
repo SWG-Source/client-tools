@@ -8,7 +8,7 @@ case "${1:-}" in
   '') ;;
   *) printf '%s\n' 'Usage: bash build.sh [--modules-only]' >&2; exit 2 ;;
 esac
-base=${B:-"$(git -C "$here" rev-parse --show-toplevel)"}
+base=${B:-"$(cd -- "$here/../.." && pwd -P)"}
 sdk=${EMSDK:-"$HOME/emsdk"}
 draw=$base/native/graphics/webgl/draw
 frame=$base/native/platform/wasm/frame

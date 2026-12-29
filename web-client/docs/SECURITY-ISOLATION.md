@@ -6,7 +6,7 @@ Your computer serves the page at `127.0.0.1`. **Your sign-in and game traffic go
 
 ## Connection settings
 
-1. Start a [trusted build](../native/README.md#launch-verification) with `npm run web` from the repository root. Open the address beside **SWG Web Client**, normally `http://127.0.0.1:8787/`.
+1. Start a [trusted build](../native/README.md#launch-verification) with `npm run web` from `web-client/`. Open the address beside **SWG Web Client**, normally `http://127.0.0.1:8787/`.
 2. Choose a dedicated game installation separate from the build directory. Confirm the path under **Game files ready**.
 3. Verify **Server address** and **Login port** with the server operator. The port in the browser’s address bar belongs to the local gateway.
 4. For a public server, fill in both fields and choose **Use server for play**. Check the IP and port beside **Selected**.
@@ -88,7 +88,7 @@ If the gateway forgets your folder, check `game-folders.json`. Its saved path ta
 
 For ordinary startup, the gateway holds one pending sign-in in memory. **The game can collect it once within five minutes.** A collection attempt clears it, even after expiry. A new sign-in replaces it. Only `#sign-in` appears in the URL. The [browser](../native/platform/wasm/userfs/library_swg_userfs.js#L498-L507) excludes the temporary file from profile saves.
 
-![The folder path and layouts stay local. The game can collect a pending sign-in from the gateway once within five minutes. Check which login and game servers receive sign-in and game traffic over UDP.](assets/local-and-server.svg)
+![The single client stores layouts locally and can collect a pending sign-in once within five minutes. Login and game traffic use UDP. MULTI uses in-game sign-in.](assets/local-and-server.svg)
 
 **For support, share the last step and the error.** A route and error code such as `GET /native/archive/manifest` with `409 noMounts` identify the failure without disclosing filenames.
 
@@ -247,7 +247,7 @@ The `OWN` map reserves 21 routes. Files in the build directory cannot replace th
 
 ## Isolation tests
 
-Run these checks with synthetic data from the repository root.
+Run these checks with synthetic data from `web-client/`.
 
 ```sh
 node --test test/native-route-security.test.js \

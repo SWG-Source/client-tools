@@ -5,7 +5,7 @@ param(
     [string]$Address,
     [ValidateRange(1,65535)][int]$LoginPort,
     [string]$NativeAppDir,
-    [string]$OutputPath = (Join-Path $PSScriptRoot '..\..\SWG-Web-Client-Windows-x64.zip')
+    [string]$OutputPath = (Join-Path $PSScriptRoot '..\..\..\SWG-Web-Client-Windows-x64.zip')
 )
 $ErrorActionPreference = 'Stop'
 

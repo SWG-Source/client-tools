@@ -225,7 +225,7 @@ export function activityGraphic(report) {
   label(65, 1068, count(t.bulkLines) + ' in ' + plural(t.bulkCommits, 'bulk commit') + '  ·  ' + part(t.bulkLines, all), 22, white, 600);
   label(1615, 1068, count(lines(t)) + ' in all other commits', 22, cyan, 600, 'end');
   label(65, 1125, 'Git author times. First and last intervals can be partial. Additions and deletions include repeated edits. Merge commits and binary lines excluded.', 19);
-  label(65, 1156, 'Akilleez-QA/swg-web-client    /    ' + base.slice(0, 7) + '..' + tip.slice(0, 7), 18, muted, 500);
+  label(65, 1156, 'SWG-Source/client-tools    /    ' + base.slice(0, 7) + '..' + tip.slice(0, 7), 18, muted, 500);
   out.push('</g></svg>');
   return out.join('\n') + '\n';
 }

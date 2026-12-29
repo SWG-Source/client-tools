@@ -8,7 +8,7 @@ The recording used one uncapped client in headless Chromium on a GeForce RTX 408
 
 At 120 Hz a new frame is due every 8.33 ms. A 6 ms frame and a 10 ms frame average 8 ms, but the 10 ms interval still exceeds that budget. Each bar shows the share of recorded intervals in one time range.
 
-![Of 6,052 intervals in the running-only windows, 3,522 fit 120 Hz and 2,530 took longer. Four exceeded the 60 Hz budget.](../assets/running-intervals.svg)
+![Of 6,052 intervals in five running-only windows, 3,522 met the 120 Hz budget and 2,530 took longer. Four exceeded the 60 Hz budget.](../assets/running-intervals.svg)
 
 The median interval was **7.73 ms**. The 95th percentile (p95) was **12.37 ms**, so 95% of intervals took that long or less. The longest was **17.69 ms**. That left just four intervals over the 60 Hz budget of 16.67 ms.
 
@@ -16,7 +16,7 @@ The median interval was **7.73 ms**. The 95th percentile (p95) was **12.37 ms**,
 
 Each bar covers about ten seconds. Eight windows contained only standing, five only running and fifteen a mix of activities. The five running windows lasted **50.01 seconds** in total. Only windows 23–25 were consecutive.
 
-![Frame rate across 28 consecutive windows. The running-only windows were 9, 16, 23, 24 and 25. They ranged from 106.4 to 135.9 FPS.](../assets/route-windows.svg)
+![Mean engine FPS across 28 windows ranged from 106.4 to 299.4. Running-only windows 9, 16, 23, 24 and 25 averaged 106, 133, 123, 107 and 136 FPS.](../assets/route-windows.svg)
 
 The engine also recorded shorter runs inside mixed windows. Counting **every** interval marked running gives 151.4 FPS over 127.96 seconds. Counting **only full running windows** gives 121.0 FPS. The second group is part of the first.
 
@@ -41,9 +41,9 @@ Of the 49,355 intervals on the route, **18** exceeded one 60 Hz refresh period. 
 
 ## Stationary views
 
-At the first stop the client averaged **280.7 FPS** while standing still. Even there, only 74.02% of intervals met the 4.17 ms budget for 240 Hz. The market averaged 123.2 FPS. Back at the first stop the average was 200.0 FPS.
+Standing at the market, the client averaged **123.2 FPS**. Only 1,355 of 2,464 intervals (**54.99%**) met the 120 Hz budget. At the first stop, 99.97% met it. The chart uses elapsed wall time for FPS. Each percentage counts the intervals at or below 8.33 ms, using the full precision of the threshold.
 
-![Standing and turning rates in FPS. First stop 280.7 and 265.2, market 123.2 and 116.8, open land 175.1 and 159.2, return 200.0 and 148.7.](../assets/location-rates.svg)
+![Standing at the market averaged 123.2 FPS. Only 54.99% of engine intervals fit 120 Hz, compared with 99.97% at the first stop, 97.69% on open land and 95.35% on return.](../assets/location-rates.svg)
 
 Standing samples lasted 20 to 25 seconds. Turns were shorter, from 1.15 to 4.68 seconds. These checks overlap the route. Camera direction, visible objects and time all varied, so the readings cannot isolate the cost of turning.
 

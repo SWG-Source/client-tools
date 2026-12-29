@@ -1,4 +1,4 @@
-# SWG Web Client setup
+# Game files and launch diagnostics
 
 <a name="native-client-route-native"></a>
 
@@ -8,12 +8,12 @@
 
 The Web Client uses shared 64-bit WebAssembly memory (Memory64) to run the game and WebGL 2 to draw it. Your SWG installation supplies the data and patches. You can play without a separate data pack or `indices.json`.
 
-After you [install the toolchain](../native/README.md#toolchain) and [build the Web Client](../native/README.md#first-build), run `npm run web` from the repository root. Leave the terminal open while you play.
+After you [install the toolchain](../native/README.md#toolchain) and [build the Web Client](../native/README.md#first-build), run `npm run web` from `web-client/`. Leave the terminal open while you play.
 
 <details>
 <summary><strong>First build</strong></summary>
 
-Use Node.js 24+, Emscripten 7.0.5 and Python 3.10+ with libclang on a case-sensitive Linux filesystem. On Windows, use WSL2. Run these commands from the repository root.
+Use Node.js 24+, Emscripten 7.0.5 and Python 3.10+ with libclang on a case-sensitive Linux filesystem. On Windows, use WSL2. Run these commands from `web-client/`.
 
 ```sh
 npm ci --ignore-scripts
@@ -107,7 +107,7 @@ Read the last message before you reload. **Start page** lets you change the game
 
 | Gateway message or symptom | First step |
 | --- | --- |
-| The terminal asks for `npm ci --ignore-scripts` | Run that command from the repository root and restart the gateway. |
+| The terminal asks for `npm ci --ignore-scripts` | Run that command from `web-client/` and restart the gateway. |
 | `Invalid --native-app directory` | Point the gateway to the folder containing [both build files](#build-and-launch). |
 | `indices.json is invalid` | Move the optional list out of the build folder and restart the gateway. |
 
@@ -130,7 +130,7 @@ Margins preserve the game’s aspect ratio as you resize the browser. To change 
 
 If a layout is missing, check the browser profile, gateway address and port, then the installation path. Switching only the login server keeps the same saves. Layouts also depend on the account, galaxy and character ID.
 
-![Two installations on one gateway have separate IndexedDB profiles. Each name ends with the first 12 hexadecimal digits of the resolved path’s SHA-256 hash.](assets/profile-paths.svg)
+![Single client IndexedDB profiles use the first 12 hex digits of the resolved game path’s SHA-256 hash. MULTI profiles stay in memory until reload.](assets/profile-paths.svg)
 
 Each resolved installation path gets an IndexedDB profile named `swg-v1-source-` followed by 12 hexadecimal digits. Compare `profile=` in [the gateway diagnostics](#launch-diagnostics) before and after switching folders.
 
@@ -181,7 +181,7 @@ The gateway listens on `127.0.0.1` and checks the host and origin. By default th
 
 ## Launch diagnostics
 
-With the gateway running, open a second terminal in the repository root and run `npm run native:diag`. For port 8788, use `npm run native:diag -- --port 8788`.
+With the gateway running, open a second terminal in `web-client/` and run `npm run native:diag`. For port 8788, use `npm run native:diag -- --port 8788`.
 
 **A final `ok` means the gateway answered both requests.** You can still get `ok` with `ready=false` or an offline game server.
 
@@ -215,7 +215,7 @@ To record a pause, run this in the console and play at one resolution for 20 sec
 }
 ```
 
-Save only the printed JSON array in `samples.json`. Run the [frame delivery check](TOOLS-CLI-REFERENCE.md#frame-delivery-tests) from the repository root.
+Save only the printed JSON array in `samples.json`. Run the [frame delivery check](TOOLS-CLI-REFERENCE.md#frame-delivery-tests) from `web-client/`.
 
 ```sh
 node tools/check-native-presentation.mjs < samples.json
@@ -225,7 +225,7 @@ Read `reason` in the result. If `shown` stays flat for ten seconds, the checker 
 
 ## Archive manifest generation
 
-Normal play doesn’t require `indices.json`. To compare installations or measure archive transfers, set `GAME_DIR` to your installation path and run the [pin generator](TOOLS-CLI-REFERENCE.md#toolsgenerate-native-pinsmjs) from the repository root before starting the gateway.
+Normal play doesn’t require `indices.json`. To compare installations or measure archive transfers, set `GAME_DIR` to your installation path and run the [pin generator](TOOLS-CLI-REFERENCE.md#toolsgenerate-native-pinsmjs) from `web-client/` before starting the gateway.
 
 ```sh
 GAME_DIR="/Games/SWG"

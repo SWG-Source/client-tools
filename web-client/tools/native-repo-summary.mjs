@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Zero-dependency, strictly read-only CLI summarizing Akilleez-QA/swg-web-client
+// Zero-dependency, strictly read-only CLI summarizing SWG-Source/client-tools
 // repository counts, doc link integrity, native/platform <-> native/replacement
 // mirror pairs, and lib/native-app.js OWN routes.
 import { createHash } from 'node:crypto';
@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url';
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const REPOSITORY_NAME = 'Akilleez-QA/swg-web-client';
+const REPOSITORY_NAME = 'SWG-Source/client-tools';
 const MAX_READ_BYTES = 8 * 1024 * 1024;
 const UTF8_FATAL = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 

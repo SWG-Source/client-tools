@@ -17,6 +17,8 @@ The 4K and 1080p recordings used different builds and scenes. The two 4K recordi
 
 ## Subsystems
 
+![Pointer events reach the C++ worker. WebGL draws into the canvas. Only a cache miss makes a round trip to the local gateway.](../assets/frame-path.svg)
+
 | Chapter | What to look for |
 | --- | --- |
 | [Runtime](runtime.md) | The page handles browser events while a worker runs the C++ game loop. |
@@ -38,9 +40,11 @@ At a zoom speed of 20%, the camera closes one fifth of the remaining distance to
 
 ### Model queue
 
+![In the Memory64 replay with STLport, median time for 512 requests fell from 372.03 to 35.03 µs. Four requests took slightly longer with the new queue.](../assets/detail-queue.svg)
+
 The client searches a short list directly. When a new request arrives with 64 already waiting, it builds an index to detect duplicates and a heap to select the nearest model.
 
-In the [Memory64 replay](world-streaming.md#model-queue-benchmarks), the new queue took slightly longer to process four requests. The median rose from **0.046 to 0.065 µs**. At 4,096 requests, the median fell from **23.48 to 0.39 ms**. The replay measured the time to fill and drain the queue. It excluded file reads, model creation and drawing.
+In the [STLport Memory64 replay](world-streaming.md#model-queue-benchmarks), the new queue took slightly longer to process four requests. The median rose from **0.046 to 0.065 µs**. At 4,096 requests, the median fell from **23.48 to 0.39 ms**. The replay measured the time to fill and drain the queue. It excluded file reads, model creation and drawing.
 
 ### 4K readback bandwidth
 

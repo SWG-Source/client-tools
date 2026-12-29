@@ -6,7 +6,7 @@ Those figures came from a stationary [1080p city test](multi-performance.md#test
 
 ## Character count
 
-![With one, four, eight and twenty characters the tracked CPU demand was 1.52, 2.10, 3.00 and 6.06 logical cores. Job RAM rose from 1.95 to 24.84 GiB and browser graphics memory from 377 to 3,867 MiB.](../assets/client-resources.svg)
+![With only slot 1 drawing, one to twenty characters used 1.52 to 6.06 logical cores, 1.95 to 24.84 GiB of job RAM and 377 to 3,867 MiB in the browser GPU process.](../assets/client-resources.svg)
 
 Each bar shows the median during one sample with the first camera selected. Each column has its own scale. One launch supplied the 1, 10, 19 and 20 character samples. A second supplied 2, 4 and 8. Both used the same client revision. The differences between adjacent rows include changes in camera workload and assets already in memory.
 
@@ -29,7 +29,7 @@ Each bar shows the median during one sample with the first camera selected. Each
 
 Each game starts its own [pool of 23 workers](multithreading.md#worker-counts). Twenty games accounted for **460 dedicated workers**. Chromium also runs threads for graphics, audio, networking and its own event loops.
 
-![Of 680 tracked threads at 20 characters, a median of 121 gained CPU time during a sample. Total CPU demand was equivalent to 6.06 busy logical cores.](../assets/thread-activity.svg)
+![A median of 121 of 680 tracked threads gained CPU time. Total CPU demand was equivalent to 6.06 of 32 logical cores, or 18.9% of available CPU time.](../assets/thread-activity.svg)
 
 A thread counts as active if it gained any CPU time between readings about a second apart. Many threads ran for only part of that second. One logical core means one second of CPU work per elapsed second. The processor exposed 32 logical cores.
 
@@ -41,7 +41,7 @@ The host can keep a single copy of a static texture or mesh buffer that several 
 
 With four views drawing in one city, duplicate data accounted for **74.85%** of eligible bytes. Across four planets the share was **35.51%**. Both samples used the first camera for input.
 
-![Four city views referenced 301.7 MiB, including 75.9 MiB of distinct data. Four planets referenced 371.4 MiB, including 239.5 MiB of distinct data.](../assets/asset-overlap.svg)
+![With four views drawing, duplicate data accounted for 225.8 of 301.7 MiB of eligible references in one city (74.85%) and 131.9 of 371.4 MiB across four planets (35.51%).](../assets/asset-overlap.svg)
 
 In the separate 20-character test, the pool counted **1,594.0 MiB** of references to **82.6 MiB** of distinct objects. The difference, **1,511.4 MiB**, estimates duplicate data in those references. Each view still needs its own render targets, and many resources fall outside the pool.
 

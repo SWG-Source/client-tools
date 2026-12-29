@@ -321,6 +321,11 @@ function evaluate(retry) {
 }
 
 function main() {
+  // This legacy helper can only operate on a standalone repository.
+  // A nested package must never commit or push its enclosing project.
+  if (run('git', ['rev-parse', '--show-prefix']).stdout.trim()) {
+    throw Error('Publishing from a nested Web Client directory is disabled.');
+  }
   const originState = checkDestinations();
   const { msg, msgIssue } = parseMsg(process.argv.slice(2));
   ensureNoRebaseInProgress();

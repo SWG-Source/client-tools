@@ -8,7 +8,7 @@ The desktop client reads physical controls through DirectInput and typed text th
 
 The game processes window messages before polling devices. It holds text until DirectInput can merge it with the clicks and keystrokes that preceded it.
 
-![The game thread merges DirectInput clicks and Win32 text in sequence. Chat gains focus before the letter e arrives. Unhandled input continues to the ground scene and chase camera.](../assets/input-order.svg)
+![The game thread buffers text from Win32 key messages and merges it with DirectInput events in sequence. A click gives chat focus before the letter e arrives.](../assets/input-order.svg)
 
 - **Key position** determines the scan code. The browser’s `KeyW` becomes DirectInput `0x11`, and your keymap assigns an action to that position.
 - **Typed text** follows the keyboard layout. On a French keyboard, pressing the circumflex dead key followed by `e` sends Win32 a single `ê`.
@@ -112,7 +112,7 @@ Under **Options → Controls**, **Zoom speed** sets the fraction of the remainin
 
 At 20% zoom speed, one 60 Hz frame leaves 80% of the gap. In the same time at 120 Hz, two full steps would leave only 64%. The Web Client multiplies the gap by `√0.8` on each half-length frame, so **two short frames leave the same 80%**.
 
-![At 16.67 ms the camera has 80% of the zoom gap left at both 60 and 120 Hz. Two unadjusted steps would leave only 64%.](../assets/zoom.svg)
+![At 20% zoom speed, one 60 Hz step and two adjusted 120 Hz steps both leave 80% of the gap after 16.67 ms. Two full steps leave 64%.](../assets/zoom.svg)
 
 With frame rules enabled, the camera splits the step only for frames shorter than 1/66 second. All other frames take one ordinary step. A collision can still shorten the final distance. [Compare 100 ms of zoom at four update rates](desktop-and-web.md#zoom-speed-by-frame-rate).
 
@@ -148,7 +148,7 @@ The [Graphics option](../../native/source/game/client/library/swgClientUserInter
 
 ## Input tests
 
-Run the camera and UI checks offline from the checkout root with Python 3 and a C++ compiler. Neither check requires game files.
+Run the camera and UI checks offline from `web-client/` with Python 3 and a C++ compiler. Neither check requires game files.
 
 ```sh
 out=$(mktemp -d)

@@ -86,12 +86,11 @@ function collectDocsScriptsSync(rootDir) {
   };
 }
 
-test('document all native commands and keep the four repository helpers private', () => {
+test('document all native commands and exclude private repository helpers', () => {
   const res = collectDocsScriptsSync(repoRoot);
   assert.ok(res.definedScripts.some(name => name.startsWith('native:')));
-  assert.deepEqual(res.undocumented, [
-    'flywheel', 'flywheel:doctor', 'flywheel:ship', 'flywheel:summary',
-  ]);
+  assert.deepEqual(res.undocumented, []);
+  assert.deepEqual(res.definedScripts.filter(name => name.startsWith('flywheel')), []);
 });
 
 test('every documented npm run (flywheel|native:)[a-z:-]* exists in package.json', () => {

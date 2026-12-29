@@ -10,6 +10,8 @@ The Web Client reads game files from the installation you select. The server sup
 
 When a patch appears to leave an old texture in place, check for a loose copy first. For example, `texture/sample.dds` in the installation folder overrides the same path in every mounted archive. Otherwise the [archive reader](../../native/source/engine/shared/library/sharedFile/src/shared/TreeFile.cpp#L469-L499) uses the first match in priority order.
 
+![A loose copy of texture/sample.dds in the installation wins. Without it, the priority 8 archive beats priority 4. The gateway skips a priority 5 search folder because it ranks below the top archive.](../assets/texture-priority.svg)
+
 Suppose two archives have priorities 8 and 4, and a `searchPath` folder has priority 5. The priority 8 archive should win. Mounting the folder as loose files would give it priority over both archives, so the [gateway skips that folder](../../lib/player-archives.js#L194-L214). The [loose resource rules](../SECURITY-ISOLATION.md#loose-game-resources) explain which files the client can load directly.
 
 ### Command names and error messages
@@ -29,6 +31,8 @@ If sign-in works but you can’t enter the world, confirm the galaxy’s address
 ### Movement between rooms
 
 Two rooms can both contain a position `(2, 1)`. The coordinates are local to each room, so [movement updates](../../native/source/engine/client/library/clientGame/src/shared/controller/ClientController.cpp#L362-L395) also carry the parent ID.
+
+![In metres along X and Z, the same local point (2, 1) becomes (12, 21) in room 41 and (32, 21) in room 42. Both rooms face the same way. The receiver skips the update if it cannot find the room.](../assets/room-position.svg)
 
 At a doorway, compare the parent ID and local position on either side. The [receiving controller](../../native/source/engine/client/library/clientGame/src/shared/controller/ClientController.cpp#L501-L529) skips the update if it can’t find the new room. Applying the coordinates to the previous room would put the character in the wrong place.
 

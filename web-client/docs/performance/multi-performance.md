@@ -8,7 +8,7 @@ The [MULTI host](../MULTI.md) gave one character keyboard input at a time. In th
 
 The characters stood in a player city on Tatooine. The first and last character slots took turns receiving input. The columns follow slot order, even when the last slot went first. The test target was **95% of intervals within budget in each camera**. The largest counts that met it were **two characters at 60 Hz** and **eight at 30 Hz**.
 
-![At 60 Hz the lower on-time share was 98.56% for two characters, 79.86% for four and 0.28% for eight. At 30 Hz eight still met 99.86%, but ten fell to 52.71%.](../assets/client-budgets.svg)
+![At 60 Hz the lower on-time share was 98.56% for two characters, 79.86% for four and 0.28% for eight. At 30 Hz eight reached 99.86% and ten reached 52.71%.](../assets/client-budgets.svg)
 
 | Characters | First view FPS | Last view FPS | Slower p95 |
 | ---: | ---: | ---: | ---: |
@@ -26,7 +26,7 @@ The p95 column gives the higher of the cameras’ 95th percentile frame times. E
 
 An engine interval starts when the client calls the presentation function and ends when it starts the next call. At four characters in the plaza, the call took **0.91 ms** on average. The client spent another **14.31 ms** between calls.
 
-![The gap between calls alone exceeded the 60 Hz budget in 82 of 206 late intervals at four characters and 692 of 700 at eight.](../assets/frame-gaps.svg)
+![In slot 1 the gap between calls alone exceeded the 60 Hz budget in 82 of 206 misses at four characters (39.8%) and 692 of 700 at eight (98.9%).](../assets/frame-gaps.svg)
 
 At eight characters, 447 intervals in a row missed the deadline. Frames kept arriving throughout those 9.95 seconds. The gap includes game updates, drawing commands, scheduling and waits. The timer cannot separate those costs or measure when the GPU finished.
 
@@ -34,7 +34,7 @@ At eight characters, 447 intervals in a row missed the deadline. Frames kept arr
 
 When four clients drew the city at once, the browser returned **642 frames in 15 seconds**. That works out to **42.8 FPS across the tab**. Just 124 of those frames belonged to the selected character.
 
-![The selected view received 8.27 FPS. The other views received 10.27, 10.93 and 13.33 FPS over the same 15 seconds.](../assets/view-share.svg)
+![Four city views returned 642 frames in 15 seconds, or 42.8 FPS combined. The selected slot returned 124 of those frames (19.31%) and averaged 8.27 FPS.](../assets/view-share.svg)
 
 Each column below gives the selected camera’s rate during its own turn. With the last character selected, the fourth view averaged 13.13 FPS. In the chart above, that same view averaged 13.33 FPS while the first character held focus.
 

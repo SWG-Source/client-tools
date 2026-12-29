@@ -1,6 +1,6 @@
 # WebGL 2 renderer
 
-SWG Web Client replaces the Direct3D 9 device with a WebGL 2 renderer on the game worker. The C++ game still chooses the objects, materials and draw order.
+The Web Client uses WebGL 2 in place of the Windows Direct3D 9 device. For a single client, the game worker owns the graphics context. In [MULTI](../MULTI.md#shared-vram), the host page owns one context for all clients. Each C++ game still chooses its objects, materials and draw order.
 
 A crate hidden behind a wall can fail the visibility test before the game issues a draw call. The renderer prepares shaders in advance, combines compatible draws and skips redundant state changes.
 
@@ -14,7 +14,7 @@ At 3840 × 2160, displaying the worker’s canvas directly avoids a **31.64 MiB*
 
 The Windows client loads a renderer DLL and looks up `GetApi`. The Web Client calls the linked function directly. Both return the same C++ graphics interface.
 
-![Both clients use the same 119-slot C++ graphics interface. The Windows client loads GetApi from a Direct3D 9 renderer DLL. The Web Client calls the linked GetApi for WebGL 2 on the game worker.](../assets/renderer-interface.svg)
+![Both clients use a 119-slot C++ graphics interface. Windows looks up GetApi in a Direct3D 9 DLL. A single Web Client uses WebGL 2 on the game worker. MULTI shares one context on the host page.](../assets/renderer-interface.svg)
 
 The renderer translates material passes, buffer bindings and indexed draws into WebGL 2 calls. Game configuration files and saved graphics settings can override the defaults below.
 
@@ -297,7 +297,7 @@ The [gamma pass](../../native/graphics/webgl/draw/Gamma.inc) saves the original 
 
 The page keeps one canvas for pointer input and transfers another to the game worker. Both paths require cross-origin isolation, `OffscreenCanvas` and shared memory.
 
-![Direct presentation avoids CPU pixel readback. Copying a full 4K RGBA8 frame reads 31.64 MiB before the page flips and paints the rows.](../assets/presentation.svg)
+![For a single client, direct presentation avoids CPU pixel readback. Copying one full 3840 × 2160 RGBA8 frame reads 31.64 MiB, or about 1.85 GiB/s at 60 copies per second.](../assets/presentation.svg)
 
 **Direct delivery** displays the worker’s canvas in place. The Web Client requests this path by default. It avoids reading back the entire image and sending a message to the page every frame.
 
@@ -358,7 +358,7 @@ The [renderer discards device state](../../native/graphics/webgl/draw/State.inc#
 
 ### Offline tests
 
-Run these commands from the repository root with Node.js 24 or later, Bash and a C++17 compiler. The visibility script calls `g++`.
+Run these commands from `web-client/` with Node.js 24 or later, Bash and a C++17 compiler. The visibility script calls `g++`.
 
 ```sh
 node --test test/native-webgl-handoff.test.js

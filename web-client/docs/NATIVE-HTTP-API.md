@@ -6,7 +6,7 @@ Use [`GET /native/status.json`](#gateway-status) to check readiness. Without a l
 
 ## Gateway status
 
-After [building the Web Client](../native/README.md#first-build), run `npm run web` from the repository root. In a second terminal, use the printed port (`8787` unless you set `SWG_WEB_PORT`).
+After [building the Web Client](../native/README.md#first-build), run `npm run web` from `web-client/`. In a second terminal, use the printed port (`8787` unless you set `SWG_WEB_PORT`).
 
 ```sh
 curl -fsS http://127.0.0.1:8787/api/target
@@ -79,7 +79,7 @@ On the shared gateway, sign in inside each game client. The start page hides the
 
 `GET /native` redirects to `/native/` with `308`. The [boot module](../public/native/boot.mjs) uses a `bootId` to detect changes during startup.
 
-![Poll status.json to check readiness without changing a launch. A ready config.json request without X-SWG-Boot can commit a launch. Send the bootId in that header to probe instead. If the ID is missing or changed, reload even on HTTP 200.](assets/gateway-snapshot.svg)
+![Poll status.json. Probe config.json with X-SWG-Boot before profile restore and startup. Reload if bootId is missing or any launch field differs, even on HTTP 200.](assets/gateway-snapshot.svg)
 
 1. **Start** with `GET /native/config.json` without `X-SWG-Boot`. Save the `bootId`. With no folder selected, expect `{"ready":false,"edition":null,"profileNamespace":null}`.
 2. **Load** the [manifest](#get-nativearchivemanifest), entry script, WebAssembly module and [settings](#configuration). Send `X-SWG-Boot` with that ID on the manifest and settings requests.

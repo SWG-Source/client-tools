@@ -1,13 +1,14 @@
-# SWG Web Client
+# SWG Source Web Client
 
-Play Star Wars Galaxies in Chrome or Edge. The original C++ game engine runs as 64-bit WebAssembly. WebGL 2 renders the world. You supply a patched SWG installation and an account on a compatible server.
+Play Star Wars Galaxies in Chrome or Edge with your own patched SWG installation and server account. The C++ game runs as 64-bit WebAssembly. WebGL 2 draws the world, and a local Node.js gateway reads your game files and connects to the server.
 
-**[Read the documentation](docs/README.md)** · [Download the illustrated guide (ZIP)](https://github.com/Cekis/swg-web-client/archive/refs/heads/gh-pages.zip)
+[**Web Client guide**](https://swg-source.github.io/client-tools/) · [Documentation](docs/README.md) · [Offline ZIP](https://github.com/SWG-Source/client-tools/archive/refs/heads/gh-pages.zip)
 
-- [Build on Linux or WSL2](native/README.md)
-- [Choose your game folder and sign in](docs/PLAYING.md#web-client-startup)
-- [Run multiple clients with shared textures and mesh buffers](docs/MULTI.md)
-- [4K frame times](docs/performance/4k-performance.md) · [Multiple-client performance](docs/performance/multi-performance.md) · [CPU and memory](docs/performance/cpu-and-memory.md)
-- [Explore the architecture](docs/ARCHITECTURE-64BIT.md) and [changes from the Windows client](docs/performance/changes.md)
+Run the build and launch commands from `web-client/` on the `web-client` branch.
 
-[Contributing and tests](docs/TESTING-AND-BENCH.md) · [Third-party notices](THIRD-PARTY-NOTICES.txt) · [LGPL 2.1](COPYING.LGPLv2.1)
+- **Setup** — [Requirements](docs/GETTING-STARTED.md) · [Web Client build](native/README.md) · [Sign-in](docs/PLAYING.md#server-and-sign-in)
+- **Play** — [Controls and 4K settings](docs/PLAYING.md#controls-and-settings) · [Multiple clients](docs/MULTI.md) · [Troubleshooting](docs/PLAYING.md#troubleshooting)
+- **Performance** — [4K frame times](docs/performance/4k-performance.md) · [Multiple clients](docs/performance/multi-performance.md) · [CPU and memory](docs/performance/cpu-and-memory.md)
+- **Development** — [Architecture](docs/ARCHITECTURE-64BIT.md) · [Changes from Windows](docs/performance/changes.md) · [Tests and benchmarks](docs/TESTING-AND-BENCH.md)
+
+[Third-party notices](THIRD-PARTY-NOTICES.txt) · [LGPL 2.1](COPYING.LGPLv2.1)

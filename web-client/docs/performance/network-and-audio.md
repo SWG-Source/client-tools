@@ -96,7 +96,7 @@ The game thread selects the sounds to play. Once playback starts, the browser’
 
 The Web Client mixes voices and reverb at the original **22,050 Hz**, then resamples the combined channels at **48,000 Hz** for Web Audio.
 
-![The game thread reads files and picks voices. An AudioWorklet mixes voices, reverb and queued movie audio at 22,050 Hz. The mixer resamples the combined channels to 48,000 Hz for Web Audio. The same millisecond contains more output samples.](../assets/audio-mix.svg)
+![The game thread chooses voices. Two background readers fetch uncached sounds by default. An AudioWorklet mixes voices, reverb and queued movie audio at 22,050 Hz, then resamples the mix to 48,000 Hz.](../assets/audio-mix.svg)
 
 <details>
 <summary><strong>Audio thread scheduling</strong></summary>
@@ -178,7 +178,7 @@ The offline checks cover packet handling and the sound clock. Live server latenc
 <details>
 <summary><strong>Relay and audio tests</strong></summary>
 
-From the repository root, use Node.js 24 or later to check queue handling, counter direction and worklet response headers with synthetic inputs.
+From `web-client/`, use Node.js 24 or later to check queue handling, counter direction and worklet response headers with synthetic inputs.
 
 ```sh
 node --test test/udp-relay-hotpath-fixes.test.js \
@@ -190,7 +190,7 @@ node --test test/udp-relay-hotpath-fixes.test.js \
 <details>
 <summary><strong>Offline clock test</strong></summary>
 
-After [building the Web Client](../../native/README.md) on Linux, activate Emscripten and set `EMSDK` to its SDK directory. Run the [offline clock test](../../native/app/tests/audio_suspended_clock_test.sh) from the repository root to check suspended playback on the host and in Memory64 under Node.js.
+After [building the Web Client](../../native/README.md) on Linux, activate Emscripten and set `EMSDK` to its SDK directory. Run the [offline clock test](../../native/app/tests/audio_suspended_clock_test.sh) from `web-client/` to check suspended playback on the host and in Memory64 under Node.js.
 
 ```sh
 export SWG_PORT_ROOT="$PWD/native"

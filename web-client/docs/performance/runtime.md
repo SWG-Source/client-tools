@@ -10,7 +10,7 @@ Before starting C++, the page checks browser support, loads the WebAssembly modu
 
 The page receives input on `#canvas` and the worker renders to `#draw`. The canvases share a rectangle, so pointer coordinates stay consistent whether the browser displays `#draw` directly or the page paints a copy.
 
-![The browser page starts the game pthread with callMain and queues input in shared Wasm memory. The game reads events and exchanges work with archive and network workers through memory. WebGL draws to #draw, which the browser shows after a yield. For the fallback, the game reads back pixels and the page paints the copy.](../assets/worker-map.svg)
+![In a single client, the page queues input and the game worker draws to #draw with WebGL 2. The browser shows the canvas after a yield or the page paints a fallback copy.](../assets/worker-map.svg)
 
 The [archive reader](asset-streaming.md) and [network code](network-and-audio.md) can transfer data on their own workers. The game thread must resume before it can apply the results to the scene.
 
@@ -149,7 +149,7 @@ Inspect `globalThis.__swgBootTelemetry` in the browser console. Compare `moduleI
 <details>
 <summary><strong>Memory64 and worker tests</strong></summary>
 
-Run the offline tests from the repository root with Node.js 24 or later.
+Run the offline tests from `web-client/` with Node.js 24 or later.
 
 ```sh
 node --test test/native-width.test.js test/native-memory64.test.js test/native-start-threads.test.js test/native-boot-telemetry.test.js

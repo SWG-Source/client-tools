@@ -51,7 +51,7 @@ The shared budget is off by default. When enabled, it [estimates the cost of the
 
 After processing window messages and sampling the clock, the game handles input, network traffic and world updates. It draws and presents the frame before the limiter checks the deadline.
 
-![The game handles messages, samples the clock, updates and draws. Direct presentation yields for refresh and checks a GPU fence. Copy mode sends pixels only if the page is ready. Both paths finish the frame. The limiter waits only for spare time before the next loop.](../assets/frame-loop.svg)
+![A single client processes messages, updates and draws. It presents directly or copies pixels before the limiter checks how much frame time remains.](../assets/frame-loop.svg)
 
 ### Simulation time
 
@@ -186,7 +186,7 @@ Repeat the same camera turn with each presentation path. Check which path ran, s
 <details>
 <summary><strong>Offline timing tests</strong></summary>
 
-Run these offline checks from the repository root with Node.js 24 or later and a host C++ compiler.
+Run these offline checks from `web-client/` with Node.js 24 or later and a host C++ compiler.
 
 ```bash
 node --test test/native-clock-frame-wait.test.js test/native-browser-objects.test.js \

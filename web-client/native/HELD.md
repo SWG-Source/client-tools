@@ -10,7 +10,7 @@
 
 The five history records cover one earlier file still in the checkout, one proposed audio file and three paths also listed among the 669 held files.
 
-To look up a filename, search from the repository root. Check the **whole path** for each match.
+To look up a filename, search from `web-client/`. Check the **whole path** for each match.
 
 ```sh
 grep -nF 'ShaderPrimitiveSorter.cpp' native/HELD.md

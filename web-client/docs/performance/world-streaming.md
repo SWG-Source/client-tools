@@ -118,13 +118,13 @@ A model can have several levels of detail (LOD). While the preferred level loads
 
 The game prioritizes deferred requests by squared distance to the camera. During play, it checks the **4 ms** allowance after each request, so even one request can exceed it. Scene loading skips this time check.
 
+![The queue compares squared camera distances. B at 10 m comes first, then C at 20 m. A and D tie at 40 m, so the earlier request for A goes third.](../assets/model-priority.svg)
+
 ### Queue indexing threshold
 
 The earlier browser queue scanned a list for duplicates, scanned again for the nearest request and shifted entries on removal. Draining 512 distinct requests required 511 comparisons, then 510, down to one. That totals **130,816 distance comparisons** for selection alone.
 
 The Web Client keeps small batches in a linear list. With 64 entries waiting, the next request normally builds an index to detect duplicates and a heap to select the nearest model. Even a repeat request can trigger this transition.
-
-![Three queued requests in order of squared distance from the camera. With these example distances, model B at 10 m comes first, C at 20 m second and A at 40 m third. Equal distances preserve first-request order.](../assets/model-priority.svg)
 
 <details>
 <summary>Request priority and cancellation</summary>
@@ -184,7 +184,7 @@ If an object reuses a memory address, it must never inherit the previous objectâ
 <details>
 <summary>Offline queue tests</summary>
 
-From the repository root on Linux, use Bash, GNU C++14, `sed` and `timeout`. Neither check needs game files.
+From `web-client/` on Linux, use Bash, GNU C++14, `sed` and `timeout`. Neither check needs game files.
 
 ```sh
 bash native/app/tests/detail_wanted_test.sh
@@ -231,7 +231,7 @@ A second experiment ran both queues on Linux x86-64 and in Memory64 under Node.j
 <details>
 <summary>Compiler results by batch size</summary>
 
-On Linux x86-64, activate the [Emscripten SDK](../../native/README.md#toolchain). Use Node.js 24 or newer, Python 3 and a host C++ toolchain. Run the benchmark from the repository root.
+On Linux x86-64, activate the [Emscripten SDK](../../native/README.md#toolchain). Use Node.js 24 or newer, Python 3 and a host C++ toolchain. Run the benchmark from `web-client/`.
 
 ```sh
 CXX="$EMSDK/upstream/bin/clang++" NODE="$(command -v node)" \

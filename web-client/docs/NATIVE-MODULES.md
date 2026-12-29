@@ -4,7 +4,7 @@ The ordinary gateway serves 13 browser modules. The [shared graphics host](#shar
 
 If startup stalls, trace the requests in the browser’s Network panel. For installation and sign-in, see [running the Web Client](NATIVE.md).
 
-![On a normal launch the page loads boot, perf and haptics. Screenshots, two profile tools and the archive cache load under specific conditions. The other six modules run outside startup.](assets/module-imports.svg)
+![The standard gateway serves 13 modules. Three load at startup, four depend on storage or settings and six stay outside normal startup. MULTI adds five modules for shared graphics.](assets/module-imports.svg)
 
 ## Module index
 
@@ -491,7 +491,7 @@ Choose **Open first client** or **New client** to create a game frame. The host 
 
 ## Module tests
 
-Run these checks from the repository root with Node.js 24 or newer. The tests use synthetic data and a local gateway.
+Run these checks from `web-client/` with Node.js 24 or newer. The tests use synthetic data and a local gateway.
 
 ```sh
 npm run native:modules

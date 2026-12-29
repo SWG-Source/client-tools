@@ -4,7 +4,7 @@ This fixture runs the multi-client host with synthetic WebGL2 programs. It uses 
 
 ## Fast tests
 
-From the repository root run the UI and owner simulations. They use Node's test runner without a browser.
+From `web-client/` run the UI and owner simulations. They use Node's test runner without a browser.
 
 ```sh
 node --test test/shared-gpu-host.test.js test/shared-gpu-ui.test.js

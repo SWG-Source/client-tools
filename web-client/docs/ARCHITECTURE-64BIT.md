@@ -1,16 +1,16 @@
 # 64-bit Web Client architecture
 
-A browser worker runs the C++ game and draws frames with WebGL 2. A local Node.js gateway serves the program, reads game files and relays network traffic.
+The C++ game runs on a WebAssembly worker. In a single client, that worker also draws frames with WebGL 2. In [MULTI](MULTI.md#shared-vram), the page owns the shared graphics context. A local Node.js gateway serves the program, reads game files and relays network traffic.
 
 [Build outputs](#build-outputs) · [Routes](#route-map) · [Profiles](#settings-files-and-profile-isolation) · [Isolation](#security-isolation-contract) · [Commands](#build-and-diagnostic-commands)
 
 ## Components
 
-To load a texture, the worker requests a byte range over HTTP. To reach the game server, it opens a WebSocket to the gateway’s UDP relay.
+By default, the archive reader requests byte ranges over HTTP. A separate network worker connects to the gateway’s UDP relay over a WebSocket. A slow texture read can delay a draw while incoming game messages continue to queue.
 
 [Thread ownership](performance/multithreading.md#thread-ownership) separates work on the game thread from the archive reader, terrain workers, network worker and audio callback.
 
-![The page and game worker exchange events and display updates. The page uses HTTP and the worker uses byte ranges and WebSocket with the local gateway. The gateway reads program and game files and connects its relay to login and game servers over UDP.](assets/classic-runtime.svg)
+![The archive reader uses HTTP ranges. The network worker uses a WebSocket to the UDP relay. The game worker owns WebGL 2 in a single client. In MULTI the host owns it.](assets/classic-runtime.svg)
 
 <details>
 <summary><strong>Source files</strong></summary>
@@ -27,14 +27,14 @@ To load a texture, the worker requests a byte range over HTTP. To reach the game
 
 ## Build outputs
 
-Run `npm run build:web` from the repository root with the [Linux toolchain](../native/README.md). Keep **`native-app/SwgClient.mjs` and `native-app/SwgClient.wasm` together**. The loader and compiled game must match.
+Run `npm run build:web` from `web-client/` with the [Linux toolchain](../native/README.md). Keep **`native-app/SwgClient.mjs` and `native-app/SwgClient.wasm` together**. The loader and compiled game must match.
 
 You need game files only at launch. Choose an installation patched for your server. Selecting a server leaves the files untouched.
 
 <details>
 <summary><strong>Compilation and linking</strong></summary>
 
-![npm run build:web uses the C++ tree, frozen platform code, patches and compiler flags to build libraries and archives, then links and checks SwgClient.mjs and SwgClient.wasm. Run npm run web to serve both at /native/.](assets/classic-build.svg)
+![In web-client/, npm run build:web creates SwgClient.mjs and SwgClient.wasm. The gateway serves both at /native/ with npm run web.](assets/classic-build.svg)
 
 </details>
 

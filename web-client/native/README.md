@@ -53,14 +53,19 @@ The steps below build a single client. For several games in one tab, use the [mu
 
 ### 1. Open the checkout
 
-If you already cloned the repository, go to the folder containing `server.js` and skip to [Check the setup](#2-check-the-setup). Otherwise, download the source.
+The Web Client lives in `web-client/` on the [`web-client` branch](https://github.com/SWG-Source/client-tools/tree/web-client/web-client). If you already have that branch checked out, open the directory containing `server.js` and skip to [Check the setup](#2-check-the-setup).
+
+For a new checkout, use sparse checkout to download just the Web Client and the repository’s top-level files.
 
 ```bash
-git clone https://github.com/Cekis/swg-web-client.git "$HOME/swg-web-client"
+git clone --branch web-client --single-branch --filter=blob:none --sparse \
+  https://github.com/SWG-Source/client-tools.git "$HOME/swg-web-client"
 cd "$HOME/swg-web-client"
+git sparse-checkout set web-client
+cd web-client
 ```
 
-Run the remaining commands here. The `native/` subfolder has its own `package.json`, but the build commands belong to the repository root.
+Run the following npm commands from `$HOME/swg-web-client/web-client`. In a new terminal, use `cd "$HOME/swg-web-client/web-client"` to return here.
 
 ### 2. Check the setup
 
@@ -94,7 +99,7 @@ If the command stops before printing both checksums, [find the first failure](#b
 
 ## Launch verification
 
-Start the gateway in the repository root. Keep this terminal open.
+Start the gateway in `web-client/`. Keep this terminal open.
 
 ```bash
 npm run web
@@ -105,7 +110,7 @@ In Chrome or Edge, open the link beside **SWG Web Client**, usually `http://127.
 <details>
 <summary><strong>Gateway test without game files</strong></summary>
 
-Open a second terminal, [activate the SDK](#shell-environment) and return to the repository root. Use the port printed beside **SWG Web Client**.
+Open a second terminal, [activate the SDK](#shell-environment) and return to `web-client/`. Use the port printed beside **SWG Web Client**.
 
 ```bash
 npm run native:diag -- --port 8787
@@ -129,6 +134,8 @@ node server.js --native-app "/path/to/app"
 Use this command in place of `npm run web`, which already sets `--native-app`.
 
 </details>
+
+![Reuse the two build files for new game folders, servers or settings. Rebuild both files after changes to C++, headers, the renderer or linked JavaScript.](../docs/assets/build-pair.svg)
 
 ## Rebuilds
 

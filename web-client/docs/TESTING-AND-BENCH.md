@@ -2,7 +2,7 @@
 
 **You can run the full suite without a game installation or an account.** The tests use local fixtures. A live session checks sign-in and gameplay separately.
 
-Start in the repository root with **Node.js 24 or newer**, npm, Git and Bash. The examples use Linux and standard shell utilities.
+Start in `web-client/` with **Node.js 24 or newer**, npm, Git and Bash. The examples use Linux and standard shell utilities.
 
 ```sh
 npm ci --ignore-scripts

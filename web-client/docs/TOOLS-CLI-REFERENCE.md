@@ -1,6 +1,6 @@
 # Command-line tools
 
-Use **Node.js 24 or newer**. From the repository root, install dependencies once with `npm ci --ignore-scripts`. See [Testing and benchmarking](TESTING-AND-BENCH.md) to choose a test or interpret a result.
+Use **Node.js 24 or newer**. From `web-client/`, install dependencies once with `npm ci --ignore-scripts`. See [Testing and benchmarking](TESTING-AND-BENCH.md) to choose a test or interpret a result.
 
 [Build](#build-and-launch-commands) · [Archive lists](#archive-list-generation) · [Windows](#windows-shortcuts) · [Command index](#command-options) · [Exit codes](#exit-codes)
 

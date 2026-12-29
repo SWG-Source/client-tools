@@ -4,7 +4,7 @@
 set -euo pipefail
 umask 077
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
-base=${B:-"$(git -C "$here" rev-parse --show-toplevel)"}
+base=${B:-"$(cd -- "$here/../.." && pwd -P)"}
 src=$base/public/native
 out=$here/site/public/native
 test=$here/site/test

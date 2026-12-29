@@ -41,7 +41,7 @@ An untimed run before warm-up counted synchronous file operations on the Node.js
 
 ### Startup benchmark
 
-Run the [startup benchmark](../../tools/bench-classic-start.mjs) from the repository root with Node.js 24 or newer. It generates a temporary folder and needs no game installation, gateway, browser or Git history.
+Run the [startup benchmark](../../tools/bench-classic-start.mjs) from `web-client/` with Node.js 24 or newer. It generates a temporary folder and needs no game installation, gateway, browser or Git history.
 
 ```sh
 node tools/bench-classic-start.mjs
@@ -96,7 +96,7 @@ The C++ client resolves a virtual filename to an archive and byte offset. On Win
 
 The Web Client retains the archive lookup and decoding code. Its browser file layer can satisfy a read from cached blocks. On a miss, a worker normally requests the missing byte range from the gateway.
 
-![A game or loader read copies cached bytes straight to the caller. On a miss, adjacent blocks form ranges. A browser worker requests a range, the gateway checks the file and reads at the offset, then the worker validates the reply and fills Wasm memory before the copy.](../assets/archive-range.svg)
+![A cache hit copies bytes straight to the caller. On a miss, a browser worker fetches a range from the gateway, validates the reply and fills the shared cache before the caller receives a copy.](../assets/archive-range.svg)
 
 ### Concurrent reads
 

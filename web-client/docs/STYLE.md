@@ -25,6 +25,10 @@ For example, **Choose client folder** takes the directory containing `client.cfg
 
 Name the revision, hardware, scene, renderer, resolution, frame cap, clock and sample window. State what the test measured and what it excluded.
 
+![In eight seconds on Tatooine at 4K with a 60 FPS cap, 470 engine intervals had a median of 16.7 ms and a maximum of 51 ms, just over three 60 Hz refresh periods.](assets/interval-scale.svg)
+
+In the [4K Tatooine recording](performance/measurements.md#4k-recording-on-tatooine), the median interval was 16.7 ms. The longest lasted 51 ms. The median alone would hide the stall.
+
 The [model queue replay](performance/world-streaming.md#model-queue-benchmarks) times a C++ algorithm. To compare the frame rates players experience, [record comparable sessions](performance/desktop-and-web.md#benchmark-setup) in the same scene.
 
 ## Review checklist

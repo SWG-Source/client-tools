@@ -2,7 +2,7 @@
 
 Use the [host test](#vertex-shader-tests) to isolate vertex translation and cache errors. The [wasm64 build](#wasm64-libraries) checks the renderer and program linker against the game’s headers and compiler flags.
 
-Run both checks from the repository root.
+Run both checks from `web-client/`.
 
 ## Vertex shader tests
 
@@ -15,6 +15,8 @@ bash native/graphics/webgl/tests/classic_vertex_test.sh
 The test translates assembly and HLSL into GLSL and checks that an empty program returns an error. Translating the assembly twice must read its include file once and produce identical bytes.
 
 If installed, `glslangValidator` checks both generated shaders. A successful run ends with **WebGL vertex translation passed**.
+
+![The host test submits the same vertex assembly twice. The translator reads coordinates.inc once. The cmp command checks that assembly.vert and cached.vert match byte for byte.](../../../docs/assets/shader-cache.svg)
 
 ### Missing draw calls
 
@@ -37,7 +39,7 @@ The default is off. Set `skyNoise=0` and restart to return to the original shade
 
 For a visual check, compare the same sky and camera twice at native resolution. Inspect a smooth section of the sky for banding, then move the camera and check that the pattern stays fixed on screen. Also inspect clouds, water and text, which should look unchanged.
 
-Run this optional host check from the repository root. It uses a synthetic constant-colour shader and requires a C++14 compiler. It checks the program filter and generated source. If available, `glslangValidator` also checks the fragment shader.
+Run this optional host check from `web-client/`. It uses a synthetic constant-colour shader and requires a C++14 compiler. It checks the program filter and generated source. If available, `glslangValidator` also checks the fragment shader.
 
 ```bash
 (

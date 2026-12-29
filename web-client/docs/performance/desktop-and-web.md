@@ -64,7 +64,7 @@ With the background loader active, the [Web Client’s detail selector](../../na
 
 ## Model queue benchmarks
 
-![One batch of 512 requests went from 110.39 to 35.12 microseconds on Linux x86-64 and from 537.14 to 36.79 in Memory64 under Node.js.](../assets/queue-targets.svg)
+![With the default C++ libraries, median time per 512-request batch fell from 110.39 to 35.12 µs on Linux x86-64 and from 537.14 to 36.79 µs in Memory64 under Node.js.](../assets/queue-targets.svg)
 
 For a batch of 512 requests, the median time to fill and drain the queue fell from **110.39 to 35.12 µs** on Linux x86-64 and from **537.14 to 36.79 µs** in Memory64 under Node.js. The current queue finished sooner than the earlier list in all 28 measured pairs on each target.
 

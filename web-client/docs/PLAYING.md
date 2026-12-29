@@ -91,6 +91,17 @@ Click in the world and try your movement and inventory keys. If letters appear i
 
 To return to character selection, enter `/ui action gameMenuActivate` in chat and choose **Disconnect**. When you finish playing, log out before closing the tab. Stop the gateway with <kbd>Ctrl</kbd> + <kbd>C</kbd> in the terminal.
 
+### Frame limit
+
+The [default limit](../native/source/game/client/application/SwgClient/src/win32/ClientMain.cpp#L224) is **60 FPS**. To change it, log out and close the game tab. Back up a configuration file that `client.cfg` includes. In its `[SharedFoundation]` section, set `frameRateLimit` and relaunch.
+
+```ini
+[SharedFoundation]
+frameRateLimit=60
+```
+
+A value of `0` removes the game’s cap. The browser can still wait for the graphics card or the next display refresh. See [Frame pacing](performance/frame-pacing.md#frame-limiter) for the timing rules.
+
 ### 4K resolution
 
 Resizing the browser scales the picture. The game still draws each frame at the resolution set in your game files.
@@ -108,9 +119,17 @@ screenHeight=2160
 uiScalingFactor=2.0
 ```
 
+For other display sizes, use the values below as a starting point. The UI scale keeps menus at roughly the same proportion of the game view.
+
+| Resolution | `screenWidth` | `screenHeight` | `uiScalingFactor` |
+| --- | ---: | ---: | ---: |
+| 1080p | 1920 | 1080 | 1.0 |
+| 1440p | 2560 | 1440 | 1.33 |
+| 4K | 3840 | 2160 | 2.0 |
+
 Save and relaunch. If nothing changes, check for overrides in later files.
 
-At **3840 × 2160**, `2.0` keeps menus roughly the same relative size as `1.0` at 1920 × 1080. Changing resolution can move [windows off screen](#off-screen-windows). To revert, restore your backup and relaunch.
+If [a window moves off screen](#off-screen-windows), restore your backup and relaunch.
 
 ## Saved profiles
 

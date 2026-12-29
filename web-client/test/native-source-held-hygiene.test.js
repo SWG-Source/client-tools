@@ -187,33 +187,32 @@ function listNativeEntries(rootDir) {
   const nativeAbs = join(rootDir, 'native');
   assert.ok(existsSync(nativeAbs), `Missing native directory: ${nativeAbs}`);
 
-  if (existsSync(join(rootDir, '.git'))) {
-    try {
-      const raw = execFileSync('git', ['-C', rootDir, 'ls-files', '-s', '-z', 'native/'], {
-        encoding: 'utf8',
-        maxBuffer: GIT_MAX_BUFFER,
-        stdio: ['ignore', 'pipe', 'pipe'],
+  // Git metadata can live above this package or in a linked worktree.
+  try {
+    const raw = execFileSync('git', ['-C', rootDir, 'ls-files', '-s', '-z', 'native/'], {
+      encoding: 'utf8',
+      maxBuffer: GIT_MAX_BUFFER,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const entries = [];
+    for (const record of raw.split('\0')) {
+      if (!record) continue;
+      const tabIdx = record.indexOf('\t');
+      if (tabIdx === -1) continue;
+      const mode = record.slice(0, record.indexOf(' '));
+      const relPath = record.slice(tabIdx + 1);
+      entries.push({
+        path: relPath,
+        mode,
+        isSymlink: mode === '120000',
+        isGitlink: mode === '160000',
       });
-      const entries = [];
-      for (const record of raw.split('\0')) {
-        if (!record) continue;
-        const tabIdx = record.indexOf('\t');
-        if (tabIdx === -1) continue;
-        const mode = record.slice(0, record.indexOf(' '));
-        const relPath = record.slice(tabIdx + 1);
-        entries.push({
-          path: relPath,
-          mode,
-          isSymlink: mode === '120000',
-          isGitlink: mode === '160000',
-        });
-      }
-      if (entries.length > 0) {
-        return { source: 'git', entries };
-      }
-    } catch {
-      // Fall back to filesystem walk when git metadata is unavailable or unusable.
     }
+    if (entries.length > 0) {
+      return { source: 'git', entries };
+    }
+  } catch {
+    // Fall back to filesystem walk when git metadata is unavailable or unusable.
   }
 
   return walkNativeDirFallback(rootDir);

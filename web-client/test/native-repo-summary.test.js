@@ -111,7 +111,7 @@ function createValidFixtureRoot() {
 test('summarizeRepo reports valid counts and invariants on repository root', () => {
   const summary = summarizeRepo(ROOT);
   assert.equal(summary.schemaVersion, 1);
-  assert.equal(summary.repository, 'Akilleez-QA/swg-web-client');
+  assert.equal(summary.repository, 'SWG-Source/client-tools');
   assert.equal(summary.checkOk, true);
 
   assert.ok(summary.publicNativeModules.count > 0);
@@ -151,7 +151,7 @@ test('CLI produces deterministic Markdown and JSON without host path leaks', () 
   assert.equal(md1.status, 0);
   assert.equal(md2.status, 0);
   assert.equal(md1.stdout, md2.stdout);
-  assert.match(md1.stdout, /# Akilleez-QA\/swg-web-client Repository Summary/);
+  assert.match(md1.stdout, /# SWG-Source\/client-tools Repository Summary/);
   assert.match(md1.stdout, /`public\/native\/\*\.mjs` modules/);
   assert.match(md1.stdout, /`test\/\*\.test\.js` suites/);
   assert.match(md1.stdout, /`docs\/\*\.md` broken links/);

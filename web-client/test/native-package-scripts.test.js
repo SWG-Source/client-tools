@@ -375,6 +375,10 @@ function validateToolsWiring(rootDir, pkg) {
   const docs = collectDocumentationTexts(rootDir);
   // Internal entry points and imported helpers are verified here, outside the client guide.
   const internal = new Map([
+    ['flywheel-eval.mjs', ['flywheel-ship.mjs', "'tools/flywheel-eval.mjs'"]],
+    ['flywheel-ship.mjs', ['flywheel-ship.mjs', 'Publishing from a nested Web Client directory is disabled.']],
+    ['flywheel-doctor.mjs', ['flywheel-doctor.mjs', 'flywheel:doctor:']],
+    ['flywheel-summary.mjs', ['flywheel-summary.mjs', 'Usage: node tools/flywheel-summary.mjs']],
     ['flywheel-activity.mjs', ['flywheel-activity.mjs', 'Usage: node tools/flywheel-activity.mjs']],
     ['activity-graphic.mjs', ['flywheel-activity.mjs', "'./activity-graphic.mjs'"]],
     ['flywheel-remotes.mjs', ['flywheel-eval.mjs', "'./flywheel-remotes.mjs'"]],
