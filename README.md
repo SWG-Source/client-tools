@@ -1,7 +1,11 @@
-# SWG Source Web Client guide
+# SWG Source Client Tools
 
-[**Read online**](https://swg-source.github.io/client-tools/) · [Download the offline ZIP](https://github.com/SWG-Source/client-tools/archive/refs/heads/gh-pages.zip) · [Web Client source](https://github.com/SWG-Source/client-tools/tree/web-client/web-client)
+[Client Tools](https://swg-source.github.io/client-tools/) · [Windows client and tools](https://github.com/SWG-Source/client-tools/tree/master) · [Web Client guide](https://swg-source.github.io/client-tools/web-client/)
 
-For offline use, extract the ZIP and open `index.html`. Keep `assets/` beside the HTML files. Search, charts and diagrams work without a connection. Links to source files open GitHub.
+## Web Client
 
-This branch serves the static guide. Edit the [Markdown articles](https://github.com/SWG-Source/client-tools/tree/web-client/web-client/docs) and [build instructions](https://github.com/SWG-Source/client-tools/blob/web-client/web-client/native/README.md) on the `web-client` branch.
+[Source and build instructions](https://github.com/SWG-Source/client-tools/tree/web-client/web-client) · [Offline guide](https://github.com/SWG-Source/client-tools/archive/refs/heads/gh-pages.zip)
+
+For offline use, extract the ZIP and open `web-client/index.html`. Keep the `web-client/assets/` directory beside the guide’s HTML files. Search, charts and diagrams work offline. Source links open GitHub.
+
+The site root is the Client Tools directory. The Web Client guide lives under `web-client/`. Earlier chapter links forward to the corresponding pages there.
