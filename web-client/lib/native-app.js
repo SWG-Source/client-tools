@@ -288,7 +288,7 @@ export function nativeHeaders(port) {
     'Cross-Origin-Embedder-Policy': 'require-corp',
     'Cross-Origin-Resource-Policy': 'same-origin',
     'Content-Security-Policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; " +
-      `connect-src 'self' ws://${local} wss://${local}; style-src 'self'; base-uri 'none'; form-action 'none'; ` +
+      `connect-src 'self' ws://${local} wss://${local}; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; ` +
       "frame-ancestors 'none'; object-src 'none'",
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',

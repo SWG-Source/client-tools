@@ -350,7 +350,7 @@ If the page reports that the game has stopped, restart and sign in again. A disc
 <details>
 <summary>Context loss and restart advice</summary>
 
-The [renderer discards device state](../../native/graphics/webgl/draw/State.inc#L63-L83) and sends a [loss notification](../../native/graphics/webgl/draw/PresentBridge.inc#L122-L126). The page [stops the session](../../public/native/boot.mjs#L2180-L2196) and [records the time](../../public/native/boot.mjs#L1515-L1520) so it can offer more specific advice if the context fails again within five minutes.
+The [renderer discards device state](../../native/graphics/webgl/draw/State.inc#L63-L83) and sends a [loss notification](../../native/graphics/webgl/draw/PresentBridge.inc#L122-L126). The page [stops the session](../../public/native/boot.mjs#L2223-L2239) and [records the time](../../public/native/boot.mjs#L1515-L1520) so it can offer more specific advice if the context fails again within five minutes.
 
 </details>
 

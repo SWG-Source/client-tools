@@ -78,6 +78,8 @@
 // ======================================================================
 
 #ifdef __EMSCRIPTEN__
+#include "clientUserInterface/CuiMessageBox.h"
+#include <emscripten/emscripten.h>
 // the renderer's Demand.inc: while above 0 a picture is complete when it is drawn
 extern "C" void swg_texture_demand_now(int change) __attribute__((weak));
 #endif
@@ -101,6 +103,48 @@ namespace SwgCuiManagerNamespace
 	///are the client tools configured to load the hud
 	bool s_hudLoadedInClientTools = false;
 
+
+#ifdef __EMSCRIPTEN__
+	// Loading pages can be replaced during a single trip. Preserve the destination
+	// across those changes, but yield to movies, server notices and modal dialogs.
+	bool s_artLoading = false;
+	bool s_artVisible = false;
+	int s_artPercent = -1;
+
+	void updateLoadingArt()
+	{
+		bool const visible = CuiLoadingManager::isLoadingScreenVisible() && !s_showingMotd &&
+			!s_handlingHudTypeChange && !Game::isPlayingCutScene() && !CuiMessageBox::getModalMessageBoxCount();
+		if (visible != s_artVisible)
+		{
+			s_artVisible = visible;
+			s_artPercent = -1;
+			if (visible)
+			{
+				// Character selection may have only a planet until CmdStartScene arrives.
+				MAIN_THREAD_EM_ASM({
+					var notify = Module['SWG_LOADING_ART'];
+					if (notify) notify('show', UTF8ToString(Number($0)));
+				}, CuiLoadingManager::getPlanetName().c_str());
+			}
+			else
+				MAIN_THREAD_ASYNC_EM_ASM({ if (Module['SWG_LOADING_ART']) Module['SWG_LOADING_ART']('hide'); });
+		}
+		int const percent = CuiLoadingManager::getFullscreenLoadingPercent();
+		if (visible && percent != s_artPercent)
+		{
+			s_artPercent = percent;
+			MAIN_THREAD_ASYNC_EM_ASM({ if (Module['SWG_LOADING_ART']) Module['SWG_LOADING_ART']('progress', $0); }, percent);
+		}
+	}
+
+	void endLoadingArt()
+	{
+		s_artLoading = false;
+		s_artVisible = false;
+		MAIN_THREAD_ASYNC_EM_ASM({ if (Module['SWG_LOADING_ART']) Module['SWG_LOADING_ART']('end'); });
+	}
+#endif
 
 	///nextPlanet: only if the old scene is still there, otherwise the scene knows its planet
 	void showLoadingScreen(std::string const & nextPlanet = std::string())
@@ -180,6 +224,10 @@ namespace SwgCuiManagerNamespace
 		}
 
 		s_showingEmptyPage = planetName.empty();
+#ifdef __EMSCRIPTEN__
+		s_artLoading = true;
+		updateLoadingArt();
+#endif
 	}
 
 
@@ -248,6 +296,9 @@ namespace SwgCuiManagerNamespace
 
 	void hideLoadingScreen()
 	{
+#ifdef __EMSCRIPTEN__
+		endLoadingArt();
+#endif
 		if(!CuiLoadingManager::isLoadingScreenVisible())
 			return;
 
@@ -294,6 +345,9 @@ namespace SwgCuiManagerNamespace
 
 			if (message.isType (UnnamedMessages::ConnectionServerConnectionClosed))
 			{
+#ifdef __EMSCRIPTEN__
+				endLoadingArt();
+#endif
 				s_playerLoginNotificationSent = false;
 
 				//-- chat data is sometimes sent down from the connection server, not the game server
@@ -609,6 +663,10 @@ void SwgCuiManager::update (float deltaTimeSecs)
 {
 	UNREF (deltaTimeSecs);
 
+#ifdef __EMSCRIPTEN__
+	if (s_artLoading)
+		updateLoadingArt();
+#endif
 	SwgCuiWebBrowserManager::update(deltaTimeSecs);
 	SwgCuiTcgManager::update(deltaTimeSecs);
 	

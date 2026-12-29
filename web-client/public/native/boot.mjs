@@ -1916,6 +1916,47 @@ function guardClientStart({ entry, version = '', alive = () => true, onLoading, 
   };
 }
 
+// One bridge per game, including each frame in the shared host. Routing is
+// local to this page. Keep only the newest state while the optional art loads.
+function destinationArt(doc, current) {
+  const layer = doc.getElementById('arrival');
+  if (!layer?.querySelector || typeof AbortController !== 'function') return;
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  const stop = () => lifetime.abort();
+  globalThis.addEventListener?.('pagehide', stop, { once: true, signal });
+  let render, requested = false, planet, destination, percent = -1;
+  const sync = (ended = false) => {
+    if (signal.aborted || !current()) return;
+    if (render) {
+      render(planet === undefined ? null : destination ?? planet, percent, ended);
+    } else if (!requested && planet !== undefined) {
+      requested = true;
+      import('../splash.js').then(({ nativeLoadingArt }) => {
+        if (signal.aborted || !current()) return;
+        render = nativeLoadingArt(layer, signal);
+        sync();
+      }).catch(stop); // The native loading page is always available.
+    }
+  };
+  function notify(phase, value, x, z) {
+    if (signal.aborted || !current()) return;
+    switch (phase) {
+      case 'destination': destination = { scene: value, position: [x, 0, z] }; break;
+      case 'show': planet = { scene: value }; break;
+      case 'progress': percent = value; break;
+      case 'hide': planet = undefined; break;
+      case 'end':
+        planet = destination = undefined;
+        percent = -1;
+        break;
+      default: return;
+    }
+    try { sync(phase === 'end'); } catch { stop(); }
+  }
+  return { notify, stop };
+}
+
 // For the tests; the exports of this file are fixed.
 Object.assign(boot, { guardClientStart, START_LIMITS });
 export async function boot(doc = document) {
@@ -2002,9 +2043,11 @@ export async function boot(doc = document) {
   };
   let unwatchFullscreen = () => {};
   let detachFrame = () => {};
+  let art;
   let runtimeEnded = false;
   let unwatchCrash = () => {
     runtimeEnded = true;
+    art?.stop();
     try { unwatchFullscreen(); } catch {}
     try { detachFrame(); } catch {}
   };
@@ -2208,9 +2251,12 @@ export async function boot(doc = document) {
     onSilent: () => sayStart('The game did not finish starting. Reload the page to try again.', 'error'),
     onMoving: () => { if (startSaid !== null && status.textContent === startSaid) { say('Starting the native client…'); status.hidden = true; } startSaid = null; },
   });
+  art = destinationArt(doc, () => isCurrent() && !crashed && !runtimeEnded);
+  bootSignal?.addEventListener('abort', () => art?.stop(), { once: true });
   const Module = await telemetry.measure('moduleInitMs', () => SwgClient({
     ...displayOptions(config, input, draw),
     ...(sharedGpu && { SWG_SHARED_GPU: sharedGpu }),
+    ...(art && { SWG_LOADING_ART: art.notify }),
     SWG_KEYBOARD_LAYOUT: klid,
     SWG_UDP_RELAY_URL: config.udp,
     // Name each relay socket on every (re)open, so the relay can tell a reconnect
@@ -2473,6 +2519,7 @@ export async function boot(doc = document) {
       let crashDetached = false;
       const detachCrash = () => {
         runtimeEnded = true;
+        art?.stop();
         startup?.finish();
         if (!crashDetached) {
           crashDetached = true;

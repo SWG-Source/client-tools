@@ -64,7 +64,7 @@ const OWN_ENTRIES = parseOwnMap(NATIVE_APP_SOURCE).map(entry => ({
 function expectedCsp(port) {
   const local = `127.0.0.1:${port}`;
   return "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; " +
-    `connect-src 'self' ws://${local} wss://${local}; style-src 'self'; base-uri 'none'; form-action 'none'; ` +
+    `connect-src 'self' ws://${local} wss://${local}; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; ` +
     "frame-ancestors 'none'; object-src 'none'";
 }
 

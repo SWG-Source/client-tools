@@ -692,6 +692,14 @@ void GameNetwork::setUserGuid(const std::string& newUserGuid)
 void GameNetwork::startScene(const std::string & sceneName, const NetworkId & objectId, const std::string & templateName, const Vector & startPosition, const float startYaw, const float timeInSeconds, bool disableSnapshot)
 {
 	DEBUG_FATAL(s_instance == 0, ("GameNetwork not installed"));
+#ifdef __EMSCRIPTEN__
+	// The accepted scene command knows the arrival point before the old scene closes.
+	// Copy the borrowed name on the page thread. Only the loading UI can show the art.
+	MAIN_THREAD_EM_ASM({
+		var notify = Module['SWG_LOADING_ART'];
+		if (notify) notify('destination', UTF8ToString(Number($0)), $1, $2);
+	}, sceneName.c_str(), double(startPosition.x), double(startPosition.z));
+#endif
 	//First destroy the old scene if need be.
 	{
 		GroundScene * const gs = dynamic_cast<GroundScene*> (Game::getScene ());

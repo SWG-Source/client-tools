@@ -608,7 +608,17 @@ export function gateway(defaults = { host: '', port: '' }, game = new GameFiles(
       if (nativeRoute && await nativeRoute(req, res, controller.signal)) return;
       applyBaselineHeaders();
       if (req.method === 'GET' && modelRoutes.has(req.url)) {
-        const image = await game.assets?.fighter?.(modelRoutes.get(req.url));
+        const id = modelRoutes.get(req.url);
+        let image;
+        try {
+          const assets = game.assets;
+          if (assets) image = await assets.fighter?.(id);
+          else if (nativeRoute && req.headers['sec-fetch-site'] === 'same-origin' &&
+              req.headers['sec-fetch-dest'] === 'image' && !hasDuplicateHeader(req, 'origin') &&
+              (req.headers.origin === undefined || req.headers.origin === origin)) {
+            image = await game.splashModel?.(id);
+          }
+        } catch { /* Keep the painting usable when a local model is unavailable. */ }
         if (res.destroyed || res.headersSent || res.writableEnded) return;
         if (!image) return json(404, { error: 'missing' });
         res.writeHead(200, { 'Content-Type': image.type, 'Content-Length': image.bytes.byteLength });

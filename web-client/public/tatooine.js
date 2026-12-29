@@ -1,8 +1,4 @@
 // The painting is the fallback. The two source plates share a 1672 x 941 frame.
-const original = document.querySelector('#tatooine-still');
-const motion = matchMedia('(prefers-reduced-motion: reduce)');
-const world = document.querySelector('#world');
-const canvas = document.querySelector('#tatooine-flight');
 const W = 1672, H = 941;
 const { sin, cos, PI, min, max } = Math;
 const clamp = x => max(0, min(1, x));
@@ -225,54 +221,68 @@ function scarf(image) {
   };
 }
 
-let draw, frame, last, elapsed = 0, loading = false;
-function tick(now) {
-  if (last !== undefined) elapsed += min(.08, (now-last)/1000);
-  last = now;
-  draw(elapsed);
-  canvas.hidden = false;
-  frame = requestAnimationFrame(tick);
+export function animateTatooine(original, canvas, world) {
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let draw, frame, last, elapsed = 0, loading = false, stopped = false;
+  function tick(now) {
+    if (last !== undefined) elapsed += min(.08, (now-last)/1000);
+    last = now;
+    draw(elapsed);
+    canvas.hidden = false;
+    frame = requestAnimationFrame(tick);
+  }
+
+  async function sync() {
+    if (stopped || motion.matches || document.hidden || original.parentElement.hasAttribute('data-covered') || (world && !world.hidden && world.dataset.painting !== 'tatooine')) {
+      cancelAnimationFrame(frame);
+      frame = last = undefined;
+      canvas.hidden = true;
+      return;
+    }
+    if (frame !== undefined || loading) return;
+    if (!draw) {
+      loading = true;
+      try {
+        const plate = new Image();
+        plate.src = canvas.dataset.plate;
+        await Promise.all([original.decode(), plate.decode()]);
+        if (stopped || [original, plate].some(img => img.naturalWidth !== W || img.naturalHeight !== H)) return;
+        const c = canvas.getContext('2d', {alpha:false});
+        const hull = freighter(original);
+        const cloth = scarf(original);
+        const smoke = chimneySmoke(plate);
+        c.drawImage(plate,0,0);
+        draw = t => {
+          // Restore overlapping areas before drawing the moving layers.
+          for (const [x,y,w,h] of [[462,115,1210,204],[890,367,545,48],[1440,376,208,134]]) {
+            c.drawImage(plate,x,y,w,h,x,y,w,h);
+          }
+          smoke(c,t);
+          traffic(c,hull,t);
+          cloth(c,t);
+        };
+      } catch {
+        return; // Keep the static painting if decoding or canvas is unavailable.
+      } finally { loading = false; }
+      sync();
+      return;
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  motion.addEventListener('change', sync);
+  document.addEventListener('visibilitychange', sync);
+  const observer = new MutationObserver(sync);
+  observer.observe(original.parentElement, {attributes:true,attributeFilter:['data-covered']});
+  if (world) observer.observe(world,{attributes:true,attributeFilter:['hidden','data-painting']});
+  sync();
+  return () => {
+    stopped = true;
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    motion.removeEventListener('change', sync);
+    document.removeEventListener('visibilitychange', sync);
+  };
 }
 
-async function sync() {
-  if (motion.matches || document.hidden || original.parentElement.hasAttribute('data-covered') || (world && !world.hidden && world.dataset.painting !== 'tatooine')) {
-    cancelAnimationFrame(frame);
-    frame = last = undefined;
-    canvas.hidden = true;
-    return;
-  }
-  if (frame !== undefined || loading) return;
-  if (!draw) {
-    loading = true;
-    try {
-      const plate = new Image();
-      plate.src = canvas.dataset.plate;
-      await Promise.all([original.decode(), plate.decode()]);
-      if ([original, plate].some(img => img.naturalWidth !== W || img.naturalHeight !== H)) return;
-      const c = canvas.getContext('2d', {alpha:false});
-      const hull = freighter(original);
-      const cloth = scarf(original);
-      const smoke = chimneySmoke(plate);
-      c.drawImage(plate,0,0);
-      draw = t => {
-        // Restore overlapping areas before drawing the moving layers.
-        for (const [x,y,w,h] of [[462,115,1210,204],[890,367,545,48],[1440,376,208,134]]) {
-          c.drawImage(plate,x,y,w,h,x,y,w,h);
-        }
-        smoke(c,t);
-        traffic(c,hull,t);
-        cloth(c,t);
-      };
-    } catch {
-      return; // Keep the static painting if decoding or canvas is unavailable.
-    } finally { loading = false; }
-    sync();
-    return;
-  }
-  frame = requestAnimationFrame(tick);
-}
-motion.addEventListener('change', sync);
-document.addEventListener('visibilitychange', sync);
-new MutationObserver(sync).observe(original.parentElement, {attributes:true,attributeFilter:['data-covered']});
-if (world) new MutationObserver(sync).observe(world,{attributes:true,attributeFilter:['hidden','data-painting']});
-sync();
+const original = document.querySelector('#tatooine-still');
+if (original) animateTatooine(original, document.querySelector('#tatooine-flight'), document.querySelector('#world'));

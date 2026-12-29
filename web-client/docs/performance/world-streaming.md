@@ -16,6 +16,8 @@ The loading camera turns through **16 directions** from the player’s position.
 
 When you change planets, the Web Client can show the destination’s loading screen for one frame before closing the old scene. The preview can appear before any part of the new scene is ready.
 
+Character selection supplies a planet name. Once the server confirms the scene, the [artwork selector](../../public/splash.js) uses the arrival coordinates. On Tatooine, for example, (3,460, −4,768) selects Mos Eisley. The game never waits for the image to load. Crossing a landmark boundary during play leaves the view alone.
+
 The world snapshot records object positions, template names and room contents. The game indexes these records for spatial searches and can preload the templates they reference.
 
 A single expensive template can stall the progress display. The preload loop checks elapsed time **between templates**, so one template can exceed the configured interval.
@@ -23,7 +25,7 @@ A single expensive template can stall the progress display. The preload loop che
 <details>
 <summary>Loading screen requirements</summary>
 
-The [desktop transition](https://github.com/SWG-Source/client-tools/blob/ea41440e357b7f17531f77ddbf3d87c43703de73/src/engine/client/library/clientGame/src/shared/network/GameNetwork.cpp#L480-L497) closes the old ground scene first. The Web Client enables [`[ClientGame] loadingScreenFirst`](../../native/source/engine/client/library/clientGame/src/shared/network/GameNetwork.cpp#L694-L707) by default. The [preview](../../native/source/game/client/library/swgClientUserInterface/src/shared/core/SwgCuiManager.cpp#L185-L222) moves the destination page to the front unless the page is unavailable, a loading screen is already visible or the interface is changing modes.
+The [desktop transition](https://github.com/SWG-Source/client-tools/blob/ea41440e357b7f17531f77ddbf3d87c43703de73/src/engine/client/library/clientGame/src/shared/network/GameNetwork.cpp#L480-L497) closes the old ground scene first. The Web Client enables [`[ClientGame] loadingScreenFirst`](../../native/source/engine/client/library/clientGame/src/shared/network/GameNetwork.cpp#L694-L715) by default. The [preview](../../native/source/game/client/library/swgClientUserInterface/src/shared/core/SwgCuiManager.cpp#L233-L270) moves the destination page to the front unless the page is unavailable, a loading screen is already visible or the interface is changing modes.
 
 The [game loop](../../native/app/build-app.sh#L112) runs on a worker. The page can still receive input during a preload step.
 

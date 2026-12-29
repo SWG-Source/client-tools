@@ -27,7 +27,7 @@ The worker pool can grow beyond its initial 23 workers. With eight processors, t
 
 </details>
 
-[Startup and memory](runtime.md) · [Read the startup timings](../../public/native/boot.mjs#L1994-L2002)
+[Startup and memory](runtime.md) · [Read the startup timings](../../public/native/boot.mjs#L2035-L2043)
 
 ## File access
 
@@ -79,7 +79,7 @@ For mesh buckets with more than 32 faces, the collision test groups up to 16 blo
 
 Both clients set `asynchronousLoaderCallbacksPerFrame=0`. With `frameBudget` enabled, the targets are 4 ms in play, 8 ms during catch-up and 100 ms while loading. Nearby work or a blocked reader can bypass them.
 
-- **Travel** · [Windows scene change](https://github.com/SWG-Source/client-tools/blob/ea41440e357b7f17531f77ddbf3d87c43703de73/src/engine/client/library/clientGame/src/shared/network/GameNetwork.cpp#L480-L497) · [`loadingScreenFirst`](../../native/source/engine/client/library/clientGame/src/shared/network/GameNetwork.cpp#L694-L707) · [Loading screen timing](../../native/source/game/client/library/swgClientUserInterface/src/shared/core/SwgCuiManager.cpp#L185-L222)
+- **Travel** · [Windows scene change](https://github.com/SWG-Source/client-tools/blob/ea41440e357b7f17531f77ddbf3d87c43703de73/src/engine/client/library/clientGame/src/shared/network/GameNetwork.cpp#L480-L497) · [`loadingScreenFirst`](../../native/source/engine/client/library/clientGame/src/shared/network/GameNetwork.cpp#L694-L715) · [Loading screen timing](../../native/source/game/client/library/swgClientUserInterface/src/shared/core/SwgCuiManager.cpp#L233-L270)
 - **New objects** · [Windows queue](https://github.com/SWG-Source/client-tools/blob/ea41440e357b7f17531f77ddbf3d87c43703de73/src/engine/shared/library/sharedNetwork/src/shared/NetworkHandler.cpp#L252-L263) · [Web Client message observer](../../native/source/engine/shared/library/sharedNetwork/src/shared/NetworkHandler.cpp#L289-L299) · [`messageReadAhead`](../../native/source/engine/client/library/clientGame/src/shared/network/MessageReadAhead.cpp#L110-L123) · [`prefetchFiles`](../../native/source/engine/shared/library/sharedFile/src/shared/TreeFile.cpp#L101-L108) · [24 MiB threshold](../../native/source/engine/client/library/clientGame/src/shared/network/MessageReadAhead.cpp#L374-L423)
 - **Buildings** · [Windows layout check](https://github.com/SWG-Source/client-tools/blob/ea41440e357b7f17531f77ddbf3d87c43703de73/src/engine/client/library/clientGame/src/shared/core/WorldSnapshot.cpp#L149-L158) · [Checksum reuse](../../native/source/engine/client/library/clientGame/src/shared/core/WorldSnapshot.cpp#L172-L196) · [Floor requests](../../native/source/engine/shared/library/sharedObject/src/shared/portal/PortalPropertyTemplate.cpp#L1032-L1041)
 - **Terrain** · [Windows tile insertion](https://github.com/SWG-Source/client-tools/blob/ea41440e357b7f17531f77ddbf3d87c43703de73/src/engine/client/library/clientTerrain/src/shared/appearance/ClientProceduralTerrainAppearance_LevelOfDetail.cpp#L850-L876) · [Insertion timer](../../native/source/engine/client/library/clientTerrain/src/shared/appearance/ClientProceduralTerrainAppearance_LevelOfDetail.cpp#L1424-L1486) · [Plant models](../../native/source/engine/client/library/clientTerrain/src/shared/flora/ClientStaticRadialFloraManager.cpp#L775-L797) · [Plant shaders](../../native/source/engine/client/library/clientTerrain/src/shared/flora/ClientDynamicRadialFloraManager.cpp#L478-L499) · [Long jumps](../../native/source/engine/client/library/clientTerrain/src/shared/appearance/ClientProceduralTerrainAppearance.cpp#L1266-L1278)

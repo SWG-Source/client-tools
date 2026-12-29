@@ -195,6 +195,8 @@ export class GameFiles {
   #state;
   #fallback;
   #assets;
+  #splash;
+  #splashTimer;
   #preparing;
   #loading;
   #retry;
@@ -211,6 +213,23 @@ export class GameFiles {
 
   get assets() { return this.#assets; }
 
+  // Share one optional reader across native clients. Its rendered models
+  // and archive index can be released once the group finishes loading.
+  splashModel(id) {
+    if (!this.#native || !this.#state?.ready) return;
+    this.#splash ??= VisualAssets.forSplashes(this.#state.folder);
+    clearTimeout(this.#splashTimer);
+    this.#splashTimer = setTimeout(() => this.#closeSplash(), 60_000);
+    this.#splashTimer.unref();
+    return this.#splash.fighter(id);
+  }
+
+  #closeSplash() {
+    clearTimeout(this.#splashTimer);
+    this.#splash?.close()?.catch(() => {});
+    this.#splash = undefined;
+  }
+
   #failed(issue, detail, folder = '') {
     if (this.#assets) return { ...this.#state, issue, detail };
     if (this.#native && this.#state?.ready) return { ...this.#state, issue, detail };
@@ -218,6 +237,7 @@ export class GameFiles {
   }
 
   #closeAssets() {
+    this.#closeSplash();
     this.#preparing?.candidate.close()?.catch(() => {});
     this.#preparing = undefined;
     this.#assets?.close()?.catch(() => {});
@@ -373,7 +393,10 @@ export class GameFiles {
     const ready = candidate.prepare().then(report => {
       if (this.#preparing?.candidate !== candidate) return;
       if (report.issue) this.#state = { ...this.#state, note: report.issue, detail: report.detail };
-      else this.#assets = candidate;
+      else {
+        this.#closeSplash();
+        this.#assets = candidate;
+      }
     }).finally(() => {
       if (this.#preparing?.candidate === candidate) this.#preparing = undefined;
       if (candidate !== this.#assets) candidate.close()?.catch(() => {});

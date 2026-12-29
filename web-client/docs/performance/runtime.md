@@ -17,8 +17,8 @@ The [archive reader](asset-streaming.md) and [network code](network-and-audio.md
 <details>
 <summary><strong>Entry points</strong></summary>
 
-1. The [gateway](../../lib/native-app.js#L283-L297) sends cross-origin isolation headers. The [startup checks](../../public/native/boot.mjs#L2039-L2056) require `crossOriginIsolated` and probe for shared 64-bit WebAssembly memory when the gateway advertises Memory64.
-2. With `-sINVOKE_RUN=0`, the page can instantiate `SwgClient.mjs` without starting the game. Once the profile and archives are ready, it calls [`Module.callMain(launchArgs)`](../../public/native/boot.mjs#L2451-L2459) and handles any rejection without waiting for the game to exit.
+1. The [gateway](../../lib/native-app.js#L283-L297) sends cross-origin isolation headers. The [startup checks](../../public/native/boot.mjs#L2082-L2099) require `crossOriginIsolated` and probe for shared 64-bit WebAssembly memory when the gateway advertises Memory64.
+2. With `-sINVOKE_RUN=0`, the page can instantiate `SwgClient.mjs` without starting the game. Once the profile and archives are ready, it calls [`Module.callMain(launchArgs)`](../../public/native/boot.mjs#L2497-L2505) and handles any rejection without waiting for the game to exit.
 3. On the worker, [`main`](../../native/app/src/WinMainStartup.cpp) quotes arguments using Windows command-line rules. [`WinMain`](../../native/patches/game/client/application/SwgClient/src/win32/WinMain.cpp#L134-L145) sets the memory budget. [`ClientMain`](../../native/patches/game/client/application/SwgClient/src/win32/ClientMain.cpp#L405-L430) installs the game systems and enters [`Game::run`](../../native/source/engine/client/library/clientGame/src/shared/core/Game.cpp#L1082-L1095).
 
 The linker flag `-sOFFSCREENCANVASES_TO_PTHREAD=#draw` transfers the drawing surface to the worker. The page handles [input and focus](../../native/platform/wasm/win32/js/library_swg_win32.js#L5-L12), visibility changes, fullscreen requests and startup errors.

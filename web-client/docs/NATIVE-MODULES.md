@@ -1,6 +1,6 @@
 # Browser modules
 
-The ordinary gateway serves 13 browser modules. The [shared graphics host](#shared-graphics-host) adds five more. Three load on every normal launch. [`boot.mjs`](../public/native/boot.mjs#L1921) starts the C++ client, `perf.mjs` supplies diagnostics and `haptics.mjs` handles gamepad vibration.
+The ordinary gateway serves 13 browser modules. The [shared graphics host](#shared-graphics-host) adds five more. Three load on every normal launch. [`boot.mjs`](../public/native/boot.mjs#L1962) starts the C++ client, `perf.mjs` supplies diagnostics and `haptics.mjs` handles gamepad vibration.
 
 If startup stalls, trace the requests in the browser’s Network panel. For installation and sign-in, see [running the Web Client](NATIVE.md).
 
@@ -49,13 +49,15 @@ The gateway serves modules as `text/javascript` and the stylesheet `public/nativ
 
 ### `public/native/boot.mjs` — `/native/native-boot.mjs`
 
-On the ordinary gateway, open the Network panel and reload `/native/`. Starting at `public/native/index.html`, follow the [launch sequence](../public/native/boot.mjs#L1921) to the first failed step.
+On the ordinary gateway, open the Network panel and reload `/native/`. Starting at `public/native/index.html`, follow the [launch sequence](../public/native/boot.mjs#L1962) to the first failed step.
 
 1. **Confirm the selection.** `/native/config.json` supplies the launch ID (`bootId`), configuration names, server, profile and entry file. If the folder changed during startup, check your selection and reload.
 2. **Check the game files.** Inspect `/native/archive/manifest` for missing archives. The loader, usually `SwgClient.mjs`, and `SwgClient.wasm` must come from the [same build](../native/README.md).
 3. **Restore the profile.** The page rechecks the selection. With `SWGUSERFS` and a profile namespace, it restores saved files under `/swg`. Startup settings come from your installation. With `IDBFS`, the registry under `/profile` persists in IndexedDB.
 4. **Register the catalog.** [Archive binding](../public/native/boot.mjs#L34-L96) registers names, sizes and IDs once. The sealed count must match the number of entries. The game requests the bytes as it needs them.
 5. **Hand off to C++.** The page confirms the selection again before calling `callMain()`. If the game opens but cannot reach a galaxy, [trace the relay](NATIVE-HTTP-API.md#websocket-udp-relay-udp).
+
+The game calls `Module.SWG_LOADING_ART` when it accepts a scene, opens or closes a loading page, or updates preload progress. Each client keeps its own [destination and artwork](../public/splash.js). The page hides the artwork during cutscenes and modal dialogs. A preload value of 100% can still leave the [camera checks](performance/world-streaming.md#initial-scene-load) outstanding.
 
 <details>
 <summary>Catalog errors and file counts</summary>
@@ -77,13 +79,13 @@ If you see `cannot seal archive catalog`, count all entries in `files` and any i
 <details>
 <summary>Tests and exports for boot.mjs</summary>
 
-- **Tests:** [launch and archive binding](../test/native-full-boot-smoke.test.js) · [selection changes](../test/native-boot-race.test.js) · [profile storage](../test/native-profile-lifecycle.test.js) · [display counters](../test/native-screen-stats.test.js)
+- **Tests:** [launch and archive binding](../test/native-full-boot-smoke.test.js) · [loading screens](../test/native-loading-art.test.js) · [selection changes](../test/native-boot-race.test.js) · [profile storage](../test/native-profile-lifecycle.test.js) · [display counters](../test/native-screen-stats.test.js)
 
 - **Exports (10):**
   - Functions and objects · `attachUserProfile`, `bindArchives`, `boot`, `checkLaunch`,
     `createBootTelemetry`, `displayOptions`, `hasArchiveExports`, `launchText`, `sameLaunch`,
     `screenSnapshot`
-- **Source size** · 119,817 bytes
+- **Source size** · 121,715 bytes
 
 </details>
 
@@ -123,7 +125,7 @@ A path such as `screenshots/shot01.tga` is valid. The exporter accepts `.tga`, `
 
 ### `public/native/perf.mjs` — `/native/native-perf.mjs`
 
-**Recording is off by default.** You can still inspect startup and display counters. The page [preloads the recorder](../public/native/boot.mjs#L1996) so it can summarize a graphics failure even if the gateway stops.
+**Recording is off by default.** You can still inspect startup and display counters. The page [preloads the recorder](../public/native/boot.mjs#L2037) so it can summarize a graphics failure even if the gateway stops.
 
 **If startup is slow**, inspect `globalThis.__swgBootTelemetry` in the browser console. It reports file counts, profile mode and [seven timers](../public/native/boot.mjs#L671-L679) under `stages`.
 
@@ -243,7 +245,7 @@ If the list is empty, check the installation path, browser profile, gateway addr
 
 **The Web Client normally reads archive ranges from your installation, even with `?opfs=1`.** The [cache](../public/native/opfs-import.mjs) verifies copies against [whole-file digests](ARCHITECTURE-64BIT.md#security-isolation-contract). The live folder manifest omits those digests.
 
-To check whether an archive qualifies, look for its `sha256` field in `/native/archive/manifest`. For entries with a digest, [startup](../public/native/boot.mjs#L2376-L2386) also checks for the browser’s origin-private file system (OPFS) and the compiled reader exports.
+To check whether an archive qualifies, look for its `sha256` field in `/native/archive/manifest`. For entries with a digest, [startup](../public/native/boot.mjs#L2422-L2432) also checks for the browser’s origin-private file system (OPFS) and the compiled reader exports.
 
 | Game page | Behavior |
 | --- | --- |
@@ -269,7 +271,7 @@ The worker copies up to 512 KiB at a time. It verifies each file before making i
 
 ### `public/native/stock.mjs` — `/native/native-stock.mjs`
 
-If a patch is missing, check the archive mounts in `client.cfg` and its includes. The [gateway](../server.js#L1020) follows the selected installation’s settings. [Archive discovery](../lib/player-archives.js) uses the last `maxSearchPriority` under `[SharedFile]` in include order and skips mounts above it. The default is 20.
+If a patch is missing, check the archive mounts in `client.cfg` and its includes. The [gateway](../server.js#L1030) follows the selected installation’s settings. [Archive discovery](../lib/player-archives.js) uses the last `maxSearchPriority` under `[SharedFile]` in include order and skips mounts above it. The default is 20.
 
 When a caller requests restricted settings, the [settings filter](../public/native/stock.mjs) runs `mapStockRestore`. It removes unsafe paths and archive search directives from recognized startup files and returns other files unchanged.
 

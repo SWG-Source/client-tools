@@ -191,7 +191,12 @@ function district(scene,x,z) {
 }
 
 export function destinationPainting(terrain,position) {
-  const scene=String(terrain).split(/[\\/]/).pop().toLowerCase().replace(/\.trn$/,'').replace(/[ -]/g,'_');
+  // CuiLoadingManager shortens Yavin IV. Instanced terrain can also carry
+  // a numeric copy suffix, while names such as IG-88 identify a painting.
+  const name=String(terrain).split(/[\\/]/).pop().toLowerCase().replace(/\.trn$/,'');
+  const known=Object.hasOwn(paintings,name.replaceAll('_','-'));
+  const base=(known ? name : name.replace(/_\d+$/,'')).replace(/[ -]/g,'_');
+  const scene=base==='yavin' || base==='yavin_4' ? 'yavin4' : base;
   const poi=localPainting(scene,position?.[0],position?.[2]);
   if(poi)return poi;
   const specific=district(scene,position?.[0],position?.[2]);
@@ -201,35 +206,131 @@ export function destinationPainting(terrain,position) {
   return Object.hasOwn(paintings,key) ? key : undefined;
 }
 
-// Scene readiness always wins over a delayed image load. No minimum delay,
-// extra request on sign-in, or interception of the player's controls.
-export function loadingArt(world,layer,signal) {
+// The original page already has a running Tatooine background. A native
+// game has its own document and needs both plates for that destination.
+function mountPainting(layer, key, signal, visible) {
+  const image = new Image();
+  image.alt = '';
+  let stop, cancelled = false;
+  const current = () => !cancelled && !signal.aborted;
+  image.onload = () => {
+    if (!current()) return;
+    if (visible) {
+      visible();
+      layer.append(image);
+    }
+    layer.hidden = false;
+    const canvas = document.createElement('canvas');
+    layer.append(canvas);
+    if (key === 'tatooine') {
+      canvas.hidden = true;
+      canvas.width = 1672;
+      canvas.height = 941;
+      canvas.dataset.plate = '/tatooine-sky.png';
+      import('./tatooine.js').then(({ animateTatooine }) => {
+        if (current()) stop = animateTatooine(image, canvas);
+      }).catch(() => {}); // The still is already visible.
+    } else {
+      stop = animatePainting(canvas, key);
+    }
+  };
+  if (!visible) layer.append(image);
+  image.src = '/' + paintingPath(key);
+  return () => {
+    cancelled = true;
+    stop?.();
+    if (image.parentNode === layer) {
+      layer.replaceChildren();
+      layer.hidden = true;
+    }
+  };
+}
+
+// Scene readiness always wins over a delayed image load.
+export function loadingArt(world, layer, signal) {
   let stop;
   function clear() {
     stop?.();
-    stop=undefined;
+    stop = undefined;
     delete world.dataset.painting;
-    layer.replaceChildren();
-    layer.hidden=true;
   }
-  signal.addEventListener('abort',clear,{once:true});
+  signal.addEventListener('abort', clear, { once: true });
   return event => {
     clear();
-    if (event.phase!=='loading' || signal.aborted) return;
-    const key=destinationPainting(event.scene,event.position);
-    if(!key)return;
-    world.dataset.painting=key;
-    if(key==='tatooine')return; // Reuse the running login painting.
-    const image=new Image();
-    image.alt='';
-    image.onload=()=>{
-      if(image.parentNode!==layer || signal.aborted)return;
-      layer.hidden=false;
-      const canvas=document.createElement('canvas');
-      layer.append(canvas);
-      stop=animatePainting(canvas,key);
-    };
-    layer.append(image);
-    image.src='/'+paintingPath(key);
+    if (event.phase !== 'loading' || signal.aborted) return;
+    const key = destinationPainting(event.scene, event.position);
+    if (!key) return;
+    world.dataset.painting = key;
+    if (key !== 'tatooine') stop = mountPainting(layer, key, signal);
+  };
+}
+
+export function nativeLoadingArt(panel, signal) {
+  const doc = panel.ownerDocument;
+  const frame = doc.defaultView?.frameElement;
+  const layer = panel.querySelector('.arrival-art');
+  const label = panel.querySelector('span');
+  const title = panel.querySelector('strong');
+  const progress = panel.querySelector('progress');
+  const details = panel.querySelector('button');
+  let target, planet, wanted, requested, pending, displayed, dismissed = false;
+
+  function sync() {
+    const covered = frame?.inert || frame?.getAttribute('aria-hidden') === 'true';
+    const key = signal.aborted || doc.hidden || covered || dismissed ? undefined : wanted;
+    if (key === requested) return;
+    requested = key;
+    pending?.();
+    pending = undefined;
+    if (key && key === panel.dataset.painting) return;
+    // Keep a matching planet visible until the more specific image is ready.
+    // A different destination, a dialog or the end of a trip clears it now.
+    if (!key || planet !== panel.dataset.painting) {
+      displayed?.();
+      displayed = undefined;
+      if (doc.activeElement === details) doc.getElementById('canvas')?.focus({ preventScroll: true });
+      panel.hidden = true;
+      delete panel.dataset.painting;
+    }
+    if (!key) return;
+    pending = mountPainting(layer, key, signal, () => {
+      displayed?.();
+      displayed = pending;
+      pending = undefined;
+      panel.dataset.painting = key;
+      const region = key !== planet && regions.get(key);
+      label.textContent = region ? 'Loading · ' + region : 'Loading';
+      title.textContent = paintings[key];
+      panel.hidden = false;
+    });
+  }
+
+  // Back, connection status and tips remain on the native page. Dismissing
+  // the illustration never cancels a trip or resets its progress.
+  function reveal() {
+    dismissed = true;
+    sync();
+  }
+  details.addEventListener('click', reveal, { signal });
+  doc.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !panel.hidden) reveal();
+  }, { capture: true, signal });
+  doc.addEventListener('visibilitychange', sync, { signal });
+  if (frame) {
+    const observer = new MutationObserver(sync);
+    observer.observe(frame, { attributes: true, attributeFilter: ['inert', 'aria-hidden'] });
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+  }
+  signal.addEventListener('abort', sync, { once: true });
+  return (next, percent, ended) => {
+    if (ended) dismissed = false;
+    if (next !== target) {
+      target = next;
+      planet = target && destinationPainting(target.scene);
+      wanted = target?.position ? destinationPainting(target.scene, target.position) : planet;
+    }
+    if (percent >= 0 && percent <= 100) progress.value = percent;
+    else progress.removeAttribute('value');
+    sync();
   };
 }

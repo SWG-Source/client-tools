@@ -14,6 +14,15 @@ export class VisualAssets extends Assets {
     super(data, client);
     this.#folders = { data, client };
   }
+
+  // A named splash model needs no gateway-side index or resource keys.
+  // Only the worker opens the selected installation and scans its TOCs.
+  static forSplashes(client) {
+    const reader = new VisualAssets(undefined, '');
+    reader.#folders = { client };
+    return reader;
+  }
+
   #pending=new Map();
 
   // Exercise the same model reader that serves the browser before enabling play.
