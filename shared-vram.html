@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file:; img-src 'self' file: data:; font-src 'self' file:; script-src 'self' file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Shared VRAM · SWG Source Web Client</title>
+<meta name="description" content="Shared textures and mesh buffers, duplicate storage, copy on write and memory limits.">
+<link rel="icon" href="assets/mark.svg">
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/reader.css">
+<script src="assets/index.js" defer></script>
+<script src="assets/reader.js" defer></script>
+</head>
+<body class="article classic">
+<a class="skip" href="#main">Skip to content</a>
+  <header id="toolbar">
+    <div class="bar">
+      <button class="glyph mobile-menu" title="Open contents" aria-label="Open contents" aria-haspopup="dialog" data-dlg="nav"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h12"/></svg></button>
+      <a class="wordmark" href="index.html" aria-label="SWG Source Web Client home"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.4" stroke-dasharray="11 2.2" transform="rotate(-7 12 12)"/><ellipse cx="12" cy="12" rx="12.1" ry="3.7" transform="rotate(-34 12 12)"/><path d="M12 1 13.8 9 18 12 13.8 13.6 12 23 10.2 13.6 6 12 10.2 9Z" fill="currentColor" stroke-width=".6"/></svg> <span><b>SWG</b> SOURCE <span class="brand-client">WEB CLIENT</span></span></a>
+      <nav aria-label="Main" class="primary"><a href="build.html">Build</a><a href="play.html">Play</a><a href="inside.html">Performance</a><a href="architecture.html">Reference</a></nav>
+      <div class="actions"><button class="find" aria-label="Search this guide" title="Search this guide (/)" aria-haspopup="dialog" data-dlg="find"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.9"/><path d="m15.5 15.5 5.4 5.4"/></svg> <span>Search</span><kbd>/</kbd></button>
+      <button class="glyph theme" aria-label="Switch theme" title="Switch theme"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.4 14A8.8 8.8 0 0 1 10 3.6 8.7 8.7 0 1 0 20.4 14Z"/></svg></button>
+      <a href="contents.html" class="all" title="All chapters" aria-label="Contents · All chapters"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-3-2-7-2-10-1v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg><span>Contents</span></a></div>
+    </div>
+    <div class="progress"></div>
+  </header><main id="main" class="leaf"><div class="heading opener-shared-vram"><div class="opening"><div class="cover"><img src="assets/generators.webp" alt="Two generators in the Warren lab. Gold lines trace the mesh of the right generator." width="2016" height="672" fetchpriority="high"><span class="location"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.4" stroke-dasharray="11 2.2" transform="rotate(-7 12 12)"/><ellipse cx="12" cy="12" rx="12.1" ry="3.7" transform="rotate(-34 12 12)"/><path d="M12 1 13.8 9 18 12 13.8 13.6 12 23 10.2 13.6 6 12 10.2 9Z" fill="currentColor" stroke-width=".6"/></svg>The Warren · Dantooine</span></div>
+     <div class="book-title"><nav class="crumb" aria-label="Breadcrumb"><a href="index.html">SWG Source Web Client</a><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17m-6-6 6 6-6 6"/></svg><a href="index.html#contents">Engine</a></nav><h1 id="shared-vram">Shared VRAM</h1></div></div></div><details class="short-toc"><summary><span>On this page</span><span class="now"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary><ol><li><a href="#shared-memory-counter">Shared memory counter</a></li><li><a href="#asset-overlap">Asset overlap</a></li><li><a href="#resource-eligibility">Resource eligibility</a></li><li><a href="#object-matching">Object matching</a></li><li><a href="#copy-on-write">Copy on write</a></li><li><a href="#memory-limits">Memory limits</a></li><li><a href="#browser-tests">Browser tests</a></li></ol></details><div class="paper"><aside class="side directory"><div class="mini"><a href="index.html#contents" class="smallhome"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-3-2-7-2-10-1v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg> All chapters</a></div><nav class="chapters" aria-label="Chapters"><details class="group"><summary>Setup and play <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary><ul><li><a href="start.html">Requirements</a></li><li><a href="build.html">Web Client build</a></li><li><a href="play.html">Playing and settings</a></li><li><a href="multi.html">Multiple clients</a></li><li><a href="game-files.html">Launch diagnostics</a></li><li><a href="support.html">Support and limits</a></li></ul></details><details class="group"><summary>Performance <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary><ul><li><a href="inside.html">Performance overview</a></li><li><a href="4k-performance.html">4K performance</a></li><li><a href="multi-performance.html">Multiple-client performance</a></li><li><a href="cpu-and-memory.html">CPU and memory</a></li><li><a href="measurements.html">Frame timings</a></li></ul></details><details class="group" open><summary>Engine <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary><ul><li><a href="comparison.html">Windows comparison</a></li><li><a href="changes.html">Changes by subsystem</a></li><li><a href="runtime.html">WebAssembly runtime</a></li><li><a href="multithreading.html">Multithreading</a></li><li><a href="input.html">Input and camera</a></li><li><a href="world.html">World streaming</a></li><li><a href="streaming.html">Archive streaming</a></li><li><a href="rendering.html">WebGL 2 renderer</a></li><li><a href="shared-vram.html" aria-current="page">Shared VRAM</a></li><li><a href="pacing.html">Frame pacing</a></li><li><a href="network.html">Networking and audio</a></li></ul></details><details class="group"><summary>Reference <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary><ul><li><a href="architecture.html">Architecture</a></li><li><a href="modules.html">Browser modules</a></li><li><a href="gateway.html">Gateway API</a></li><li><a href="isolation.html">Files and connections</a></li><li><a href="shaders.html">Shader translator</a></li><li><a href="decisions.html">Game behavior</a></li><li><a href="inventory.html">Excluded files</a></li></ul></details><details class="group"><summary>Development <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary><ul><li><a href="tools.html">Command line</a></li><li><a href="tests.html">Tests and benchmarks</a></li><li><a href="style.html">Style guide</a></li></ul></details></nav></aside>
+      <div class="page-body"><article aria-labelledby="shared-vram"><div class="prose"><p><a href="multi.html">Multiple clients</a> on one page can draw from the same static textures and mesh buffers. The host owns one WebGL 2 context. Each game has its own handles, so two clients can bind the same texture without sharing a camera, character or scene.</p>
+<p>The amount shared depends on <strong>which assets are resident at the same time</strong>. Two players on different planets can load the same building. Two players in the same city can have different interiors, texture levels or models in memory.</p>
+<h2 id="shared-memory-counter">Shared memory counter</h2>
+<p>The <strong>Est. … shared</strong> reading measures duplicate storage avoided for the objects the host tracks. For each object, the first reference pays for one copy. Every additional reference saves another copy of that size.</p>
+<p><picture><source media="(max-width: 735px)" srcset="assets/shared-vram-compact.svg" width="420" height="481"><img src="assets/shared-vram.svg" alt="Example with four clients sharing 12 MiB of assets. The pool estimates 36 MiB of duplicate storage avoided. Each client keeps separate render targets." width="920" height="440" data-figure="Shared VRAM estimate for four clients" loading="lazy" decoding="async"></picture></p>
+<p>For example, suppose a group of buildings uses 12 MiB of matching textures and buffers. Four clients refer to the whole group. If one leaves and releases everything, three references remain and the estimate drops from <strong>36 MiB to 24 MiB</strong>. It falls to zero when only one client still needs the assets.</p>
+<p>The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-pool.mjs#L124-L134">pool counters</a> sum the sizes of all current references (<code>logicalBytes</code>) and the sizes of the underlying objects (<code>uniqueBytes</code>). The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/multi-host.mjs#L237-L268">host displays</a> the difference. The hit count is cumulative. The byte estimate rises and falls with current use.</p>
+<p><strong>The first upload still happens in each client.</strong> WebGL receives the data <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl.mjs#L427-L436">before the tracker examines it</a>. When the tracker finds a match, the host <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl.mjs#L217-L227">redirects the handle and deletes the duplicate</a>. Both copies can exist briefly. The reading excludes driver overhead, CPU comparison data and transient allocations. It cannot tell you how much memory the device has free.</p>
+<h2 id="asset-overlap">Asset overlap</h2>
+<p>Three clients can share different parts of the same scene. In this example, all three use the wall texture. Only A and B use the same mesh. A and C also have a matching door panel.</p>
+<div class="scrolltable"><table>
+<thead>
+<tr>
+<th scope="col">Resource</th>
+<th class="align-right" scope="col">Size</th>
+<th scope="col">Clients</th>
+<th class="align-right" scope="col">Duplicate storage avoided</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wall texture</td>
+<td class="align-right">8 MiB</td>
+<td>A, B, C</td>
+<td class="align-right">16 MiB</td>
+</tr>
+<tr>
+<td>Mesh buffer</td>
+<td class="align-right">3 MiB</td>
+<td>A, B</td>
+<td class="align-right">3 MiB</td>
+</tr>
+<tr>
+<td>Door panel</td>
+<td class="align-right">1 MiB</td>
+<td>A, C</td>
+<td class="align-right">1 MiB</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td class="align-right"><strong>12 MiB</strong></td>
+<td><strong>7 references</strong></td>
+<td class="align-right"><strong>20 MiB</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>The seven references account for <strong>32 MiB</strong>. The pool stores <strong>12 MiB</strong>. If B leaves, A keeps the mesh and the two remaining clients still share the wall and panel. The estimate drops to <strong>9 MiB</strong>, even though the pool still holds all three objects.</p>
+<p>In the <a href="cpu-and-memory.html#shared-graphics-data">four-view recording</a>, duplicate data accounted for <strong>74.85%</strong> of the pool’s reference bytes in one city and <strong>35.51%</strong> across four planets. The driver reports total graphics memory separately.</p>
+<h2 id="resource-eligibility">Resource eligibility</h2>
+<div class="scrolltable"><table>
+<thead>
+<tr>
+<th scope="col">Resource</th>
+<th scope="col">Sharing rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Static mesh</td>
+<td>The initial vertex or index upload comes from an eligible <code>.msh</code> read and uses <code>STATIC_DRAW</code>.</td>
+</tr>
+<tr>
+<td>Static 2D texture</td>
+<td>A game <code>.dds</code> supplies all rows of every allocated mip level in a supported format.</td>
+</tr>
+<tr>
+<td>UI and character images</td>
+<td>Font, cursor, HUD, icon and portrait maps, along with generated character textures, stay private.</td>
+</tr>
+<tr>
+<td>Dynamic data</td>
+<td>Changing geometry, render targets and partial or unsupported uploads stay private.</td>
+</tr>
+<tr>
+<td>Game state</td>
+<td>Each session owns its WebAssembly memory, workers, profile, login and network connection.</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/native/graphics/webgl/draw/SharedScene.h#L19-L56">The C++ loader</a> marks eligible data before the upload. A matching filename alone cannot establish equality. The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl.mjs#L266-L294">host</a> checks that the mark, upload and bound object agree.</p>
+<details>
+<summary>Mesh paths, texture formats and mip coverage</summary>
+<ul>
+<li><a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/native/graphics/webgl/draw/Buffers.inc#L113-L129">Mesh buffers</a> come from a mesh directly under <code>appearance/</code> or <code>appearance/mesh/</code>. A nested load restores the outer mesh’s eligibility when it returns.</li>
+<li><a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/native/graphics/webgl/draw/Textures.inc#L104-L119">Texture uploads</a> require a static 2D image. The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/native/graphics/webgl/draw/SharedScene.h#L37-L48">path filter</a> accepts files directly under <code>texture/</code> and rejects the prefixes <code>ui_</code>, <code>hud_</code>, <code>font_</code>, <code>icon_</code>, <code>portrait_</code> and <code>cursor_</code>.</li>
+<li>The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-storage.mjs#L263-L289">texture tracker</a> starts at <code>texStorage2D</code>. A texture created with <code>texImage2D</code> and <code>generateMipmap</code> stays private even if its base pixels match another texture.</li>
+<li>The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-storage.mjs#L33-L78">storage tracker</a> recognizes RGBA8, RGBA16F, RGBA32F, DXT1 RGBA, DXT3, DXT5 and BC5. For block compression, the base dimensions must be powers of two and multiples of four.</li>
+<li><a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-storage.mjs#L109-L167">Full-width slices</a> can arrive out of order. The tracker records covered rows for each mip. Gaps leave the level incomplete. Overlapping writes or incompatible pixel layouts disqualify the upload.</li>
+</ul>
+</details>
+<h2 id="object-matching">Object matching</h2>
+<p>The host compares textures, vertex buffers and index buffers separately. Two buildings with different shapes can share a wall texture. Two copies of the same building can share geometry even when they use different textures. Each client still submits its own draws.</p>
+<ol>
+<li>The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-storage.mjs#L245-L291">upload description</a> includes the buffer target or the texture format, dimensions, parameters and component type of each mip.</li>
+<li>A <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-pool.mjs#L42-L57">sampled fingerprint</a> narrows the search. The pool skips objects the same client already owns.</li>
+<li>The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-pool.mjs#L266-L289">final comparison</a> checks the layout, backing size and <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-pool.mjs#L69-L88">every byte in each ordered region</a>. Two regions with different boundaries fail even if their concatenated bytes match.</li>
+</ol>
+<p>The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl.mjs#L507-L513">host records the planet</a> for diagnostics. All clients on that page use the same static resource pool. Opening a second host page creates a new context and pool.</p>
+<h2 id="copy-on-write">Copy on write</h2>
+<p>When a client modifies a shared texture, the host first creates a private object, replays the original data and <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl.mjs#L228-L264">updates the writer’s bindings</a>. The other clients keep the original. The same rule protects a shared texture before a client attaches it to a framebuffer.</p>
+<p>A sole owner can <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-pool.mjs#L185-L245">take the object out of the pool</a> and modify it in place. Closing a session <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl.mjs#L488-L505">releases its references</a>. After the last release the host discards the stored comparison bytes and deletes the WebGL object.</p>
+<h2 id="memory-limits">Memory limits</h2>
+<p>The host retains CPU copies of eligible data for exact comparison and private edits. These limits apply to that bookkeeping.</p>
+<div class="scrolltable"><table>
+<thead>
+<tr>
+<th scope="col">Scope</th>
+<th scope="col">Default limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-pool.mjs#L104-L132">One host</a></td>
+<td>128 MiB of comparison bytes, 8 MiB of tracked metadata, 16,384 indexed objects</td>
+</tr>
+<tr>
+<td><a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-storage.mjs#L213-L226">One client</a></td>
+<td>64 MiB of pending data, 64 MiB per object, 1,024 pending descriptions</td>
+</tr>
+<tr>
+<td><a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl-pool.mjs#L265-L290">One candidate group</a></td>
+<td>Up to eight candidates per fingerprint</td>
+</tr>
+</tbody>
+</table></div>
+<p>A full index can still match an existing entry. New objects that cannot be indexed remain private. <strong>128 MiB is a CPU comparison budget.</strong> The shared estimate can exceed it because many clients can refer to one retained object.</p>
+<p>Resolution affects a different cost. Each client has a <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/public/native/shared-gl.mjs#L60-L81">private RGB8 color target and a depth/stencil target</a>. At 3840 × 2160, seven nominal bytes per pixel amount to <strong>55.37 MiB per client</strong> before padding, canvas storage or additional targets. A higher shared estimate can coexist with rising total memory use.</p>
+<details class="sharing" hidden>
+<summary>Shared VRAM calculator</summary>
+<div class="sharing-box">
+<p>Assume every client holds the same set of eligible assets. The slider ranges apply only to this example.</p>
+<div class="sharing-control"><label for="copies">Clients</label><output for="copies"></output></div>
+<input id="copies" type="range" min="1" max="16" value="4" step="1">
+<div class="sharing-control"><label for="common">Matching assets per client</label><output for="common"></output></div>
+<input id="common" type="range" min="0" max="128" value="12" step="1">
+<div class="sharing-values" aria-live="polite" aria-atomic="true">
+<span>Separate copies <strong data-logical></strong></span><span>In the pool <strong data-pool></strong></span><span>Saved <strong data-saved></strong></span>
+</div>
+<div class="sharing-bar" aria-hidden="true"><span></span></div>
+<p class="sharing-note">At 3840 × 2160, private color and depth/stencil targets add about <b data-private></b> across these clients, before padding. They stay outside the shared estimate.</p>
+</div>
+</details><h2 id="browser-tests">Browser tests</h2>
+<p>The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/test/shared-pthread/README.md">compiled browser fixture</a> uses a small, fixed data set to check exact byte counts. Its size sets the expected result for that test alone.</p>
+<details>
+<summary>Test assets, counters and cleanup</summary>
+<p>The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/test/shared-pthread/commands.cpp#L169-L212">test program</a> uploads a 96 KiB vertex buffer and a 64 KiB RGBA8 texture. A second buffer has the same bytes but comes from a private source. If the pool admits it, the reference count is wrong.</p>
+<div class="scrolltable"><table>
+<thead>
+<tr>
+<th class="align-right" scope="col">Synthetic clients</th>
+<th class="align-right" scope="col">References</th>
+<th class="align-right" scope="col">Matching uploads</th>
+<th class="align-right" scope="col">Duplicate storage avoided</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="align-right">2</td>
+<td class="align-right">4</td>
+<td class="align-right">2</td>
+<td class="align-right">160 KiB</td>
+</tr>
+<tr>
+<td class="align-right">8</td>
+<td class="align-right">16</td>
+<td class="align-right">14</td>
+<td class="align-right">1,120 KiB</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are the counts after all initial clients attach, before replacement. The <a href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/test/shared-pthread/verify.mjs#L27-L131">verifier</a> also checks independent edits, displayed pixels, focus changes, replacement and cleanup. After the last close, live references, unique bytes and saved bytes must all reach zero. The test does not measure gameplay capacity or physical GPU memory.</p>
+</details></div></article><nav class="see" aria-label="Related articles"><span class="overline">Related</span><a href="multi.html">Multiple clients <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></nav><nav class="ends" aria-label="Read in order"><a href="rendering.html"><span>Previous</span><strong><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H4m6-6-6 6 6 6"/></svg>WebGL 2 renderer</strong></a><a href="pacing.html"><span>Next</span><strong>Frame pacing<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></strong></a></nav><div class="small-source"><a class="eyebrow source" href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/docs/performance/shared-vram.md"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 6-6 6 6 6M17 6l6 6-6 6M14 3l-4 18"/></svg> Source</a></div></div>
+      <aside class="side summary"><nav aria-label="On this page"><div class="overline">On this page</div><ol><li><a href="#shared-memory-counter">Shared memory counter</a></li><li><a href="#asset-overlap">Asset overlap</a></li><li><a href="#resource-eligibility">Resource eligibility</a></li><li><a href="#object-matching">Object matching</a></li><li><a href="#copy-on-write">Copy on write</a></li><li><a href="#memory-limits">Memory limits</a></li><li><a href="#browser-tests">Browser tests</a></li></ol><a class="src-link" href="https://github.com/SWG-Source/client-tools/blob/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/docs/performance/shared-vram.md"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 6-6 6 6 6M17 6l6 6-6 6M14 3l-4 18"/></svg> Markdown source</a></nav></aside></div></main><footer class="end"><a href="index.html"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.4" stroke-dasharray="11 2.2" transform="rotate(-7 12 12)"/><ellipse cx="12" cy="12" rx="12.1" ry="3.7" transform="rotate(-34 12 12)"/><path d="M12 1 13.8 9 18 12 13.8 13.6 12 23 10.2 13.6 6 12 10.2 9Z" fill="currentColor" stroke-width=".6"/></svg> SWG Source Web Client</a>
+  <div><a href="https://github.com/SWG-Source/client-tools/tree/35009b25e6fee4ee4d79159d5c43cd0df07437d4/web-client/">Source 35009b25</a> <a href="assets/newsreader-OFL.txt">Newsreader</a> <a href="assets/ibmplexsans-OFL.txt">IBM Plex</a></div></footer><dialog id="nav" aria-label="Contents"><header><strong>Contents</strong><button class="glyph" aria-label="Close" data-dismiss><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></header><nav aria-label="Chapters" class="chapters"><details class="group"><summary>Setup and play <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary><ul><li><a href="start.html">Requirements</a></li><li><a href="build.html">Web Client build</a></li><li><a href="play.html">Playing and settings</a></li><li><a href="multi.html">Multiple clients</a></li><li><a href="game-files.html">Launch diagnostics</a></li><li><a href="support.html">Support and limits</a></li></ul></details><details class="group"><summary>Performance <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary><ul><li><a href="inside.html">Performance overview</a></li><li><a href="4k-performance.html">4K performance</a></li><li><a href="multi-performance.html">Multiple-client performance</a></li><li><a href="cpu-and-memory.html">CPU and memory</a></li><li><a href="measurements.html">Frame timings</a></li></ul></details><details class="group" open><summary>Engine <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary><ul><li><a href="comparison.html">Windows comparison</a></li><li><a href="changes.html">Changes by subsystem</a></li><li><a href="runtime.html">WebAssembly runtime</a></li><li><a href="multithreading.html">Multithreading</a></li><li><a href="input.html">Input and camera</a></li><li><a href="world.html">World streaming</a></li><li><a href="streaming.html">Archive streaming</a></li><li><a href="rendering.html">WebGL 2 renderer</a></li><li><a href="shared-vram.html" aria-current="page">Shared VRAM</a></li><li><a href="pacing.html">Frame pacing</a></li><li><a href="network.html">Networking and audio</a></li></ul></details><details class="group"><summary>Reference <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary><ul><li><a href="architecture.html">Architecture</a></li><li><a href="modules.html">Browser modules</a></li><li><a href="gateway.html">Gateway API</a></li><li><a href="isolation.html">Files and connections</a></li><li><a href="shaders.html">Shader translator</a></li><li><a href="decisions.html">Game behavior</a></li><li><a href="inventory.html">Excluded files</a></li></ul></details><details class="group"><summary>Development <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary><ul><li><a href="tools.html">Command line</a></li><li><a href="tests.html">Tests and benchmarks</a></li><li><a href="style.html">Style guide</a></li></ul></details></nav></dialog>
+  <dialog id="find" aria-label="Find a page"><header><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.9"/><path d="m15.5 15.5 5.4 5.4"/></svg><input type="search" id="query" aria-controls="results" spellcheck="false" autocapitalize="off" aria-label="Search this guide" placeholder="Find a setting, a command or a chapter" autocomplete="off" autofocus><button class="glyph" aria-label="Close" data-dismiss><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></header><div id="matches" role="status"></div><div id="results"></div></dialog>
+  <dialog id="zoom" aria-label="Enlarged illustration"><button class="glyph" aria-label="Close" data-dismiss><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button><div id="detail"></div></dialog>
+</body>
+</html>
