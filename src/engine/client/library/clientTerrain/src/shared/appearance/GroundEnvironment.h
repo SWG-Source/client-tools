@@ -43,6 +43,7 @@ public:
 
 	// Supply a confirmed Endor restart selector, or zero to clear it.
 	static void setEndgameCelestial(int selector);
+	static void setLifeDaySnowActive(bool active);
 
 	void setReferenceCamera(Camera * referenceCamera);
 	void setReferenceObject(Object const * referenceObject);

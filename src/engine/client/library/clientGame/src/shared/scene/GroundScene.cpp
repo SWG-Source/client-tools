@@ -857,6 +857,8 @@ void GroundScene::init (const char* const terrainFilename, CreatureObject* const
 	connectToMessage (CreateClientPathMessage::cms_name);
 	connectToMessage (DestroyClientPathMessage::cms_name);
 	connectToMessage ("CmdSceneReady");
+	GroundEnvironment::setLifeDaySnowActive(false);
+	connectToMessage ("LifeDaySnow");
 	connectToMessage ("EndgameStage");
 	connectToMessage ("EndgameCelestial");
 	connectToMessage (UpdatePvpStatusMessage::MessageType);
@@ -2812,6 +2814,24 @@ void GroundScene::receiveMessage(const MessageDispatch::Emitter &, const Message
 	}
 
 	//----------------------------------------------------------------------
+
+	else if (message.isType("LifeDaySnow"))
+	{
+		Archive::ReadIterator ri = NON_NULL(gnm)->getByteStream().begin();
+		GenericValueTypeMessage<std::pair<std::string, int> > const update(ri);
+		std::pair<std::string, int> const & state = update.getValue();
+		std::string const & scene = state.first;
+		if (Game::getScene() != this || Game::getSceneId() != scene ||
+			(scene != "tatooine" && scene != "talus" && scene != "corellia"))
+			return;
+
+		// Ignore delayed messages for a different surface or a named instance.
+		TerrainObject const * const object = TerrainObject::getConstInstance();
+		Appearance const * const appearance = object ? object->getAppearance() : 0;
+		AppearanceTemplate const * const terrain = appearance ? appearance->getAppearanceTemplate() : 0;
+		if (terrain && terrain->getName() && "terrain/" + scene + ".trn" == terrain->getName())
+			GroundEnvironment::setLifeDaySnowActive(state.second == 1);
+	}
 
 	else if (message.isType("EndgameStage") || message.isType("EndgameCelestial"))
 	{

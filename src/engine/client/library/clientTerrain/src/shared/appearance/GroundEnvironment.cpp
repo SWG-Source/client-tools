@@ -119,6 +119,18 @@ namespace GroundEnvironmentNamespace
 
 	GroundEnvironment * ms_instance = NULL;
 	uint32 ms_endgameCelestialSelector = 0;
+	bool ms_lifeDaySnowActive = false;
+
+	// Only gate the seasonal camera effect. The terrain shader, lighting,
+	// Echo Base boundary storm and free-standing particles stay independent.
+	bool isLifeDaySnow(EnvironmentBlock const & block, Object const & object)
+	{
+		if (!block.getName() || std::strcmp(block.getName(), "lifeday") != 0)
+			return false;
+		Appearance const * const appearance = object.getAppearance();
+		AppearanceTemplate const * const effect = appearance ? appearance->getAppearanceTemplate() : 0;
+		return effect && std::strcmp(effect->getCrcName().getString(), "appearance/pt_snow_lifeday.prt") == 0;
+	}
 
 	bool s_installed = false;
 
@@ -569,6 +581,26 @@ void GroundEnvironment::Data::load_0000 (Iff& iff)
 		}
 
 	iff.exitForm (TAG_0000);
+}
+
+//-------------------------------------------------------------------
+
+void GroundEnvironment::setLifeDaySnowActive(bool const active)
+{
+	ms_lifeDaySnowActive = active;
+	if (active || !ms_instance || !ms_instance->m_currentEnvironmentBlock)
+		return;
+
+	// A stop can arrive during the five-second environment transition,
+	// while alter() is skipping its usual camera attachment pass.
+	EnvironmentBlock const & block = *ms_instance->m_currentEnvironmentBlock;
+	Object * const object = block.getCameraAttachedObject();
+	if (object && isLifeDaySnow(block, *object) && object->getAttachedTo())
+	{
+		object->detachFromObject(Object::DF_none);
+		if (object->isInWorld())
+			object->removeFromWorld();
+	}
 }
 
 //-------------------------------------------------------------------
@@ -1772,8 +1804,8 @@ void GroundEnvironment::alter(float elapsedTime)
 				Object* const object = m_currentEnvironmentBlock->getCameraAttachedObject ();
 				if (object)
 				{
-					//-- attach object if camera is in world cell
-					if (m_referenceCamera->isInWorldCell ())
+					//-- Only the selected outdoor effect may attach.
+					if (m_referenceCamera->isInWorldCell () && (ms_lifeDaySnowActive || !isLifeDaySnow(*m_currentEnvironmentBlock, *object)))
 					{
 						if (object->getAttachedTo () == 0)
 						{
