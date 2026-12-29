@@ -1,0 +1,282 @@
+export const boardingCrews = {
+  boarding: ['twilek_female','human_male','wookiee_male'],
+  'boarding-2': ['rodian_male','sullustan_female','moncal_male'],
+  'boarding-3': ['bothan_female','human_male','trandoshan_male'],
+  'boarding-4': ['zabrak_male','twilek_female','ithorian_male'],
+};
+export const boardingIds = Object.keys(boardingCrews);
+// Inked scanner centers on the three transparent survey-party illustrations.
+// The second crew is equipped and posed directly by the local renderer.
+export const surveyScanners = {
+  boarding:[778,594], 'boarding-3':[798,657], 'boarding-4':[750,638],
+};
+
+// The keys also form the gateway's exact list of static assets.
+export const paintings = {
+  corellia: 'Corellia',
+  dantooine: 'Dantooine',
+  dathomir: 'Dathomir',
+  endor: 'Endor',
+  hoth: 'Hoth',
+  kachirho: 'Kashyyyk · Kachirho',
+  etyyy: 'Kashyyyk · Etyyy',
+  kkowir: 'Kashyyyk · Kkowir Forest',
+  rryatt: 'Kashyyyk · Rryatt Trail',
+  lok: 'Lok',
+  mustafar: 'Mustafar',
+  naboo: 'Naboo',
+  rori: 'Rori',
+  talus: 'Talus',
+  tatooine: 'Tatooine',
+  yavin4: 'Yavin IV',
+  tansarii: 'Tansarii Point Station',
+  'death-watch': 'Death Watch Bunker',
+  'sher-kar': 'Sher Kar',
+  'droid-factory': 'Droid Factory',
+  'exar-kun': 'Exar Kun',
+  'ig-88': 'IG-88',
+  corvette: 'Corellian Corvette',
+  'star-destroyer': 'Star Destroyer',
+  'tusken-king': 'Tusken King',
+  'axkva-min': 'Axkva Min & Her Sisters',
+  aurilia: 'Aurilia',
+  restuss: 'Restuss',
+  necrosis: 'N-K “Necrosis”',
+  'hk-47': 'HK-47',
+  'deep-space': 'Deep Space',
+  'space-gcw': 'Galactic Civil War · Space',
+  'ground-gcw': 'Galactic Civil War · Ground',
+  bantha: 'Bantha',
+  dewback: 'Dewback',
+  krayt: 'Krayt Dragon',
+  rancor: 'Rancor',
+  acklay: 'Acklay',
+  kimogila: 'Kimogila',
+};
+
+// Ground locations from clientpoi, supplemented by visible town and outpost
+// regions. Multiple villages with the same name have separate coordinates.
+// [artwork, name, world X, world Z, optional town radius in metres]
+export const landmarks = {
+  corellia: [
+    ["hideout", "Rebel Hideout", -6584, 5915],
+    ["corsecbase", "Rogue Corsec Base", 5291, 1494],
+    ["grandtheater", "Grand Theater of Vreni Island", -5421, -6212],
+    ["crystalfountain", "Crystal Fountain of Bela Vistal", 6760, -5617],
+    ["agrilat", "Agrilat Swamp", 1402, 3802],
+    ["drall", "Drall Patriot's Cave", 1042, 4193],
+    ["nyax", "Lord Nyax's Cult", 1414, -317],
+    ["stronghold", "Stronghold", 4651, -5617],
+    ["afarathu", "Afarathu Cave", -2483, 2907],
+    ["racingagrilat", "Agrilat Swamp Track", 1859, 4642],
+    ["coronet", "Coronet", -178, -4504, 581],
+    ["tyrena", "Tyrena", -5282, -2526, 622],
+    ["bela-vistal", "Bela Vistal", 6788, -5654, 480],
+    ["vreni-island", "Vreni Island", -5472, -6272, 690],
+    ["kor-vella", "Kor Vella", -3512, 3184, 758],
+    ["doaba-guerfel", "Doaba Guerfel", 3272, 5456, 632],
+  ],
+  dantooine: [
+    ["dantari1", "Dantari Village", -3929, -5632],
+    ["dantari2", "Dantari Village", -7144, -1053],
+    ["dantari3", "Dantari Village", 5655, -589],
+    ["abandoned", "Abandoned Rebel Base", -6858, 5725],
+    ["jeditemple", "Jedi Temple Ruins", 4258, 5374],
+    ["cystalhunter", "Force Crystal Hunter's Cave", -6259, 7336],
+    ["janta", "Janta Stronghold", 6994, -4110],
+    ["mokk", "Mokk Stronghold", -7258, -3320],
+    ["kunga", "Kunga Stronghold", -368, -240],
+    ["warren", "The Warren", -580, -3763],
+    ["imperial-outpost", "Imperial Outpost", -4224, -2400, 350],
+    ["dantooine-mining-outpost", "Mining Outpost", -622, 2488, 400],
+    ["dantooine-pirate-outpost", "Pirate Outpost", 1588, -6390, 400],
+  ],
+  dathomir: [
+    ["prison", "Imperial Prison", -6091, 1010],
+    ["lessersarlacc", "Dathomir Sarlacc", -2091, 3177],
+    ["dathpod", "Crashed Escape Pod", -4446, 596],
+    ["mistyfalls", "Misty Falls", 3566, 1560],
+    ["tarpit", "Dathomir Tar Pits", 651, -4888],
+    ["nightsister", "Nightsister Stronghold", -3946, -50],
+    ["singing", "Singing Mountain Clan", 678, 4079],
+    ["nightvssing", "Nightsister vs. Singing Mountain Clan Battle", -2450, 1521],
+    ["nightspider", "Nightspider Cult Cave", -1219, 6262],
+    ["slavecamp", "Nightsister Forced Labor Camp", 2428, -1701],
+    ["dathomir-trade-outpost", "Trade Outpost", 599, 3071, 400],
+    ["dathomir-survey-outpost", "Survey Outpost", -85, -1600, 400],
+    ["black-mesa", "Black Mesa", -6606, -6995, 976],
+  ],
+  endor: [
+    ["tree1", "Ewok Tree Village", 6, -5],
+    ["tree2", "Ewok Tree Village", 4661, -2425],
+    ["lake1", "Ewok Lake Village", 1578, -3271],
+    ["lake2", "Ewok Lake Village", -605, -4940],
+    ["dulok1", "Dulok Village", 5921, -2514],
+    ["dulok2", "Dulok Village", -1287, 2904],
+    ["marauder", "Marauder's Stronghold", -4838, -2339],
+    ["korga", "Korga Cave", 2286, 3459],
+    ["orphan", "Orphaned Marauder's Cave", -6853, 679],
+    ["jinda", "Jinda Ritualist's Cave", -1695, -56],
+    ["endor-smuggler-outpost", "Smuggler Outpost", -898, 1587, 400],
+    ["endor-neutral-outpost", "Science Outpost", 3222, -3467, 400],
+  ],
+  lok: [
+    ["volcano", "Mount Chaolt", 3091, -4638],
+    ["lokimpoutpost", "Imperial Outpost", -1785, -3087],
+    ["kimogilaskel", "Great Kimogila's Skeleton", 4572, -1114],
+    ["kimogilatown", "Kimogila Town", -68, 2650],
+    ["canyoncosair", "Canyon Corsair's Stronghold", -3792, -3904],
+    ["bloodrazor", "Downed Blood Razor's Transport", 3703, 2274],
+    ["droidcave", "Droid Engineer's Cave", 3364, -4923],
+    ["greatmaze", "The Great Maze of Lok", 3824, -465],
+    ["lok-nyms-stronghold", "Nym’s Stronghold", 436, 5120, 429],
+  ],
+  naboo: [
+    ["gungan", "Gungan Sacred Place", -2104, -5408],
+    ["theedfalls", "Theed Waterfall", -4627, 4207],
+    ["deejafalls", "Deeja Peak Waterfall", 5174, -1550],
+    ["amidalasbeach", "Amidala's Beach", -5828, -93],
+    ["impvsgun", "Imperial vs. Gungan Battle", 4825, -3820],
+    ["mordran", "Mordran", -1952, -5279],
+    ["weaponfacility", "Weapon Development Facility", -6456, -3235],
+    ["narglatch", "Narglatch Cave", 5864, -4681],
+    ["mauler", "Mauler Stronghold", 2963, 1109],
+    ["racingkeren", "Keren Street Race Track", 1396, 2686],
+    ["kaadara", "Kaadara", 5168, 6704, 320],
+    ["deeja-peak", "Dee’ja Peak", 5048, -1528, 616],
+    ["emperors-retreat", "Emperor’s Retreat", 2280, -3944, 280],
+    ["keren", "Keren", 1424, 2702, 1088],
+    ["moenia", "Moenia", 4800, -4784, 336],
+    ["theed", "Theed", -5320, 4368, 840],
+    ["lake-retreat", "Lake Retreat · Lake House", -5568, 0, 176],
+  ],
+  rori: [
+    ["reboutpost", "Rebel Outpost", 3669, -6586],
+    ["kobala", "Kobola Bunker", 7304, 63],
+    ["impencampment", "Imperial Encampment", -5651, -5660],
+    ["hyperdrive", "Hyperdrive Research Facility", -1070, 4542],
+    ["garyn", "Garyn Raider's Bunker", -6004, -1851],
+    ["borglebat", "Borgle Bat Cave", 902, -4933],
+    ["cobral", "Cobral Hideout", 5464, 5045],
+    ["tortoncave", "Pygmy Torton Cave", -1814, -4533],
+    ["poacher", "Poacher vs. Creature Battle", 773, -2109],
+    ["barkmite", "Giant Bark Mite Cave", 3584, 5419],
+    ["swamptown", "Rori Gungan's Swamp Town", -1986, 3339],
+    ["narmle", "Narmle", -5200, -2288, 392],
+    ["restuss", "Restuss", 5318, 5680, 700],
+  ],
+  talus: [
+    ["impoutpost", "Imperial Outpost", -2193, 2494],
+    ["creaturevillage", "Lost Village of Durbin", 4174, 1162],
+    ["impvsreb", "Imperial vs. Rebel Battle", -2595, 3724],
+    ["aqualishcave", "Lost Aqualish War Party's Cave", -4268, -1432],
+    ["weapondepot", "Weapons Depot", -4899, -3137],
+    ["detainment", "Detainment Center", 4963, -5977],
+    ["corvsflail", "Corsec vs. Flail Battle", 2938, 6004],
+    ["flynock", "Giant Fynock Cave", 1508, -858],
+    ["erransif", "Erran Sif", 2145, -5576],
+    ["aakuan", "Aakuan Champion's Cave", 5939, 4562],
+    ["khamurrabio", "Kahmurra Biogenetic Research Station", -4816, -4752],
+    ["decaymite", "Giant Decay Mite Cave", -5505, -4680],
+    ["binyare", "Binyare Pirate Bunker", 5526, -4073],
+    ["dearic", "Dearic", 425, -3000, 400],
+    ["nashal", "Nashal", 4360, 5251, 350],
+  ],
+  tatooine: [
+    ["jabbaspalace", "Jabba's Palace", -5856, -6183],
+    ["forttusken", "Fort Tusken", -3980, 6311],
+    ["jawatraders", "Jawa Traders", -6141, 1854],
+    ["darklighter", "Darklighter's Estate", -718, -6683],
+    ["kraytgraveyard", "Krayt Graveyard", 6839, 4320],
+    ["larshomestead", "Lars Homestead", -2579, -5500],
+    ["kenobishouse", "Ben Kenobi's House", -4512, -2270],
+    ["sarlacc", "Great Pit of Carkoon", -6169, -3387],
+    ["pod", "Escape Pod", -3931, -4397],
+    ["skeleton", "Ancient Krayt Dragon Skeleton", -4632, -4346],
+    ["racingmosespa", "Old Mos Espa Arena Track", 2380, 5000],
+    ["bestine", "Bestine", -1218, -3688, 336],
+    ["mos-eisley", "Mos Eisley", 3460, -4768, 456],
+    ["mos-entha", "Mos Entha", 1488, 3256, 424],
+    ["mos-espa", "Mos Espa", -2940, 2190, 533],
+    ["mos-taike", "Mos Taike", 3832, 2360, 264],
+    ["wayfar", "Wayfar", -5174, -6582, 230],
+    ["anchorhead", "Anchorhead", 102, -5360, 125],
+    ["jawa-mountain-fortress", "Jawa Mountain Fortress", -6144, 1856, 200],
+    ["imperial-oasis", "Imperial Oasis", -5300, 2681, 90],
+  ],
+  yavin4: [
+    ["woolamander", "Woolamander Palace", 467, -693],
+    ["blueleaf", "The Temple of the Blueleaf", -976, -2039],
+    ["exarkun", "The Temple of Exar Kun", 5163, 5539],
+    ["massassi", "The Great Massassi Temple", -3226, -3139],
+    ["yavin4-labor-outpost", "Labor Outpost", -6925, -5707, 200],
+    ["yavin4-mining-outpost", "Mining Outpost", -307, 4861, 200],
+    ["yavin4-imperial-fort", "Imperial Fort", 4030, -6215, 200],
+  ],
+  kashyyyk_main: [
+    ["kashyyyk-kachirho", "Kachirho", -572, -128],
+    ["kashyyyk-dead-forest", "Kkowir Forest", -760, 241],
+    ["kashyyyk-hunting-grounds", "Etyyy, Hunting Grounds", 205, -373],
+    ["kashyyyk-rryatt-trail", "Rryatt Trail", -79, 784],
+    ["kashyyyk-blackscale-compound", "Blackscale Slaver Compound", 409, 752],
+    ["kashyyyk-slave-camp-one", "Slaver Camp", 147, 159],
+    ["kashyyyk-slave-camp-two", "Slaver Camp", 536, 253],
+    ["kashyyyk-wookiee-village", "Isolationist Wookiee Village", 307, -189],
+    ["kashyyyk-rodian-hunters-camp", "Rodian Hunters' Camp", 706, -626],
+  ],
+  kashyyyk_hunting: [
+    ["kash-etyyy-gate-to-kachirho", "Gate to Kachirho Region", 658, 668],
+    ["kash-etyyy-rodian-hunters-camp", "Etyyy Rodian Hunting Camp", 240, 524],
+    ["kash-etyyy-hracca-glade-camp", "Hracca Glade Gate Camp", -3, -221],
+    ["kash-etyyy-arcona-compound", "Arcona Compound", -499, 841],
+  ],
+  kashyyyk_dead_forest: [
+    ["dead-mysess", "Mysess Glade", -71, 111],
+    ["dead-grave", "Nyenthi'Oris Graveyard", 54, 168],
+    ["dead-web", "ShadowWeave Caverns", 217, 288],
+    ["dead-entrance-dead", "Dead Forest Entrance", 112, -351],
+    ["dead-entrance-kkowir", "Kkowir Forest Entrance", 83, -444],
+    ["dead-kerritamba", "Kerritamba Village", -159, -139],
+    ["dead-arena", "The Arena", -290, -184],
+    ["dead-myyydril", "Myyydril Caverns", -247, 327],
+    ["dead-abandon", "Abandoned Camp", -296, -390],
+  ],
+  mustafar: [
+    ["volcano-crash", "Crash Site Excavation", -2685, 3265],
+    ["new-mining-facility", "Mensix Mining Facility", -2525, 1655],
+    ["old-mining-facility", "Old Mining Facility", -1850, 820],
+    ["striking-mining-camp", "Mining Camp On Strike", -5335, 4430],
+    ["old-republic-research", "Old Research Facility", -770, 6080],
+    ["burning-plains", "The Burning Plains", -3230, 5317],
+    ["crystal-flats", "Crystal Flats", -4716, 1515],
+    ["berkens-flow", "Berken's Flow", -528, 4268],
+    ["mining-fields", "Mining Fields", -2226, 559],
+    ["tulrus-isle", "Tulrus Nesting Grounds", -1735, 3621],
+    ["central-volcano", "The Central Volcano", -3429, 3749],
+    ["smoking-forest", "The Smoking Forest", -5166, 4723],
+  ],
+};
+
+for (const places of Object.values(landmarks)) {
+  for (const [key,title] of places) paintings[key] = title;
+}
+
+// The client supplies points, not boundaries. The nearest matching point
+// wins within a short walk, then the surrounding settlement or terrain.
+export function localPainting(scene,x,z) {
+  if (!Object.hasOwn(landmarks,scene) || !Number.isFinite(x) || !Number.isFinite(z)) return;
+  let closest=Infinity, selected;
+  for (const [key,,cx,cz,radius=110] of landmarks[scene]) {
+    const distance=Math.hypot(x-cx,z-cz);
+    if(distance<=radius && distance<closest) {
+      closest=distance;
+      selected=key;
+    }
+  }
+  return selected;
+}
+
+export function paintingPath(key) {
+  if (!Object.hasOwn(paintings, key)) return;
+  return key === 'tatooine' ? 'spaceport.png' : 'splashes/' + key + '.jpg';
+}

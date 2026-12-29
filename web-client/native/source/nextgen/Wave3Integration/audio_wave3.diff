@@ -1,0 +1,130 @@
+--- a/src/engine/client/library/clientAudio/src/win32/SoundObject3d.h
++++ b/src/engine/client/library/clientAudio/src/win32/SoundObject3d.h
+@@ -17,7 +17,7 @@
+ 
+ 	SoundObject3d();
+ 
+-	void alter();
++	void alter(float const deltaTime = 0.0f);
+ 
+ 	HDIGDRIVER    m_object;
+ 	Vector     m_positionCurrent;
+--- a/src/engine/client/library/clientAudio/src/win32/SoundObject3d.cpp
++++ b/src/engine/client/library/clientAudio/src/win32/SoundObject3d.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include "clientAudio/FirstClientAudio.h"
+ #include "clientAudio/SoundObject3d.h"
++#include "nextgen/Wave3Integration/AudioNextGenWire.h"
+ 
+ #if defined(CLIENT_MILES_DEV_FACADE)
+ #include "dev/AudioSelection.h"
+@@ -29,12 +30,22 @@
+ }
+ 
+ //-----------------------------------------------------------------------------
+-void SoundObject3d::alter()
++void SoundObject3d::alter(float const deltaTime)
+ {
++	swg::nextgen::audio::Vec3 const vel =
++		swg::nextgen::wave3::computeSafeListenerVelocity(
++			m_positionCurrent.x, m_positionCurrent.y, m_positionCurrent.z,
++			m_positionPrevious.x, m_positionPrevious.y, m_positionPrevious.z,
++			deltaTime,
++			swg::nextgen::wave3::AudioNextGenWireBridge::instance().getConfig().dopplerTeleportThresholdMeters,
++			swg::nextgen::wave3::AudioNextGenWireBridge::instance().getConfig().dopplerMaxSpeedMps);
++
+ 	m_positionPrevious = m_positionCurrent;
+ 
+ 	AIL_set_listener_3D_position(m_object, m_positionCurrent.x, m_positionCurrent.y, m_positionCurrent.z);
+-	AIL_set_listener_3D_velocity_vector(m_object, 0.0f, 0.0f, 0.0f);
++	AIL_set_listener_3D_velocity_vector(m_object, vel.x, vel.y, vel.z);
+ 	AIL_set_listener_3D_orientation(m_object, m_vectorForward.x, m_vectorForward.y, m_vectorForward.z, m_vectorUp.x, m_vectorUp.y, m_vectorUp.z);
+ }
+ 
+--- a/src/engine/client/library/clientAudio/src/win32/Audio.cpp
++++ b/src/engine/client/library/clientAudio/src/win32/Audio.cpp
+@@ -2028,7 +2028,15 @@
+ 				s_listener.m_vectorUp = listener->getObjectFrameJ_w();
+ 			}
+ 
+-			s_listener.alter();
++			s_listener.alter(deltaTime);
++			if (swg::nextgen::wave3::AudioNextGenWireBridge::instance().isActive())
++			{
++				swg::nextgen::audio::AudioNextGenBackend & ngAudio =
++					swg::nextgen::wave3::AudioNextGenWireBridge::instance().getBackend();
++				ngAudio.setListenerTransform(
++					swg::nextgen::audio::Vec3(s_listener.m_positionCurrent.x, s_listener.m_positionCurrent.y, s_listener.m_positionCurrent.z),
++					swg::nextgen::audio::Vec3(s_listener.m_vectorForward.x, s_listener.m_vectorForward.y, s_listener.m_vectorForward.z),
++					swg::nextgen::audio::Vec3(s_listener.m_vectorUp.x, s_listener.m_vectorUp.y, s_listener.m_vectorUp.z),
++					deltaTime);
++				ngAudio.update(deltaTime);
++			}
+ 		}
+ 	}
+@@ -3867,6 +3875,8 @@
+ //-----------------------------------------------------------------------------
+ void Audio::setRoomType(RoomType const roomType)
+ {
++	swg::nextgen::wave3::AudioNextGenWireBridge::instance().mirrorSetRoomType(static_cast<int>(roomType));
++
+ 	if (s_installed && isRoomTypeSupported())
+ 	{
+ 		switch (roomType)
+@@ -3994,7 +4004,10 @@
+ 
+ 		if (iterSampleIdToData3dMap != s_sampleIdToSample3dMap.end())
+ 		{
+-			AIL_set_sample_reverb_levels(iterSampleIdToData3dMap->second.m_sample, static_cast<F32>(clamp(0.0f, effectLevel, 1.0f)), 0.0f);
++			float const dry = static_cast<F32>(clamp(0.0f, effectLevel, 1.0f));
++			float const wet = swg::nextgen::wave3::AudioNextGenWireBridge::instance().isActive()
++				? (1.0f - dry) * 0.65f
++				: 0.0f;
++			AIL_set_sample_reverb_levels(iterSampleIdToData3dMap->second.m_sample, dry, wet);
+ 		}
+ 	}
+ }
+--- a/src/engine/client/library/clientGame/src/shared/scene/GameMusicManager.cpp
++++ b/src/engine/client/library/clientGame/src/shared/scene/GameMusicManager.cpp
+@@ -379,6 +379,14 @@
+ 	InteriorEnvironmentBlock const * const currentInteriorEnvironmentBlock = clientProceduralTerrainAppearance ? clientProceduralTerrainAppearance->getCurrentInteriorEnvironmentBlock() : 0;
+ 
++	//-- Wave 3 interior reverb wiring (avoids circular clientTerrain -> clientAudio dependency)
++	if (ms_referenceObject)
++	{
++		if (!ms_referenceObject->isInWorldCell() && currentInteriorEnvironmentBlock)
++			Audio::setRoomType(static_cast<Audio::RoomType>(currentInteriorEnvironmentBlock->getRoomType()));
++		else if (ms_referenceObject->isInWorldCell())
++			Audio::setRoomType(Audio::RT_plain);
++	}
++
+ 	//-- desired ambience 1
+@@ -414,26 +422,25 @@
+ 		}
+ 	}
+ 
+-/*
+ 	//-- desired water
+-	{
++	if (ms_referenceObject)
++	{
+ 		const char* playWaterSoundTemplateName = 0;
+ 		float waterVolume = computeWaterVolume ();
+ 		if (ms_referenceObject->isInWorldCell () && waterVolume > 0.f)
+ 			playWaterSoundTemplateName = ms_waterSoundTemplateName ? ms_waterSoundTemplateName->getString () : 0;
+ 		else
+ 			playWaterSoundTemplateName = 0;
+ 
+ 		if (ms_currentWaterSoundTemplateName != playWaterSoundTemplateName)
+ 		{
+ 			if (ms_currentWaterSoundId.isValid ())
+ 				Audio::stopSound (ms_currentWaterSoundId, 2.5f);
+ 
+ 			ms_currentWaterSoundTemplateName = playWaterSoundTemplateName;
+ 			ms_currentWaterSoundId = playWaterSoundTemplateName && istrlen (playWaterSoundTemplateName) ? Audio::playSound (playWaterSoundTemplateName, ms_referenceObject->getParentCell()) : SoundId (0);
+ 		}
+ 	}
+-*/
+ 
+ 	//-- desired music
