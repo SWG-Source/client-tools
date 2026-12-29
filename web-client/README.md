@@ -2,7 +2,7 @@
 
 Play Star Wars Galaxies in Chrome or Edge with your own patched SWG installation and server account. The C++ game runs as 64-bit WebAssembly. WebGL 2 draws the world, and a local Node.js gateway reads your game files and connects to the server.
 
-[**Web Client guide**](https://swg-source.github.io/client-tools/) · [Documentation](docs/README.md) · [Offline ZIP](https://github.com/SWG-Source/client-tools/archive/refs/heads/gh-pages.zip)
+[**Web Client guide**](https://swg-source.github.io/client-tools/web-client/) · [Documentation](docs/README.md) · [Offline ZIP](https://github.com/SWG-Source/client-tools/archive/refs/heads/gh-pages.zip)
 
 Run the build and launch commands from `web-client/` on the `web-client` branch.
 

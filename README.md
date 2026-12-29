@@ -5,7 +5,7 @@ This repository contains the source for the SWG Client as well as the tools that
 
 The [SWG Source Web Client](web-client/) runs in Chrome or Edge. Use the [Linux or WSL2 build instructions](web-client/native/README.md) and run npm commands from `web-client/`. The Visual Studio instructions below apply to the Windows client and tools.
 
-[Web Client guide](https://swg-source.github.io/client-tools/) · [Offline guide](https://github.com/SWG-Source/client-tools/archive/refs/heads/gh-pages.zip)
+[Web Client guide](https://swg-source.github.io/client-tools/web-client/) · [Offline guide](https://github.com/SWG-Source/client-tools/archive/refs/heads/gh-pages.zip)
 
 ## Build Instructions
 This repository is configured for use with Visual Studio using msbuild/solutions and is currently ONLY compatible with **Visual Studio 2013**. To setup your environment, acquire the community or professional edition (NOT the express edition) of Visual Studio 2013 and clone this repository to your machine. Open Visual Studio 2013 and use `File > Open > Project/Solution` and navigate to the path where you cloned the repository then select the solution file located at `src/build/win32/swg.sln`. Please note that all SWG applications are only compatible with win32.

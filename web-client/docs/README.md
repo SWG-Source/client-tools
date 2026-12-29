@@ -2,7 +2,7 @@
 
 For a first build, check the [requirements](GETTING-STARTED.md) and [install the toolchain on Linux or WSL2](../native/README.md#toolchain). If you already have a matching `SwgClient.mjs` and `SwgClient.wasm` in `native-app/`, run `npm run web` from `web-client/` and [open the start page](PLAYING.md#web-client-startup).
 
-[Read the illustrated guide](https://swg-source.github.io/client-tools/) or [download the offline edition](https://github.com/SWG-Source/client-tools/archive/refs/heads/gh-pages.zip). Extract the ZIP, open `index.html` and press <kbd>/</kbd> to search.
+[Read the illustrated guide](https://swg-source.github.io/client-tools/web-client/) or [download the offline edition](https://github.com/SWG-Source/client-tools/archive/refs/heads/gh-pages.zip). Extract the ZIP, open `web-client/index.html` and press <kbd>/</kbd> to search.
 
 ## Getting started
 
