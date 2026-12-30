@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Windows launcher without PowerShell scripts: a fresh Windows refuses .ps1 files under its default
-// execution policy, so Start/Stop Web Client.cmd and Set Game Folder.cmd run this with the bundled
+// execution policy, so Start/Stop Web Client.cmd and Set Game Folder.cmd run this with the local
 // node.exe instead. Nothing here changes a system setting.
 //   start   start the gateway in the background (or reuse ours) and open the browser
 //   stop    stop the gateway this launcher started, after checking it is still that process
 //   folder  choose the game folder: paste a path, or press Enter for a folder window
 import { spawn, execFile } from 'node:child_process';
-import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { get } from 'node:http';
+import { createConnection } from 'node:net';
+import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
@@ -60,14 +62,17 @@ export function taskImage(tasklistText, pid) {
   return '';
 }
 
-function probe(port, sharedGpu) {
+function probe(port, sharedGpu, instance) {
   return new Promise(resolve => {
     const req = get({ host: '127.0.0.1', port, path: '/api/target', timeout: 2000 }, res => {
+      res.once('error', () => resolve(false));
+      res.once('aborted', () => resolve(false));
       let body = '';
       res.setEncoding('utf8');
       res.on('data', c => { if (body.length < 4096) body += c; });
       res.on('end', () => {
         try {
+          if (instance !== undefined && res.headers['x-swg-instance'] !== instance) return resolve(false);
           const t = JSON.parse(body);
           if (sharedGpu !== undefined && (sharedGpu !== (t.sharedGpu === true) ||
               (sharedGpu && t.native !== '/native/multi.html'))) return resolve(false);
@@ -76,8 +81,22 @@ function probe(port, sharedGpu) {
         } catch { resolve(false); }
       });
     });
+    const timer = setTimeout(() => req.destroy(), 2200);
+    req.once('close', () => clearTimeout(timer));
     req.on('timeout', () => req.destroy());
     req.on('error', () => resolve(false));
+  });
+}
+
+// An HTTP timeout or a malformed response is not proof that a listener is gone.
+// Only an explicit TCP refusal on the recorded loopback port confirms closure.
+function closed(port) {
+  return new Promise(resolve => {
+    const socket = createConnection({ host: '127.0.0.1', port, timeout: 3500 });
+    const finish = ok => { socket.destroy(); resolve(ok); };
+    socket.once('connect', () => finish(false));
+    socket.once('timeout', () => finish(false));
+    socket.once('error', e => finish(e.code === 'ECONNREFUSED'));
   });
 }
 
@@ -92,8 +111,37 @@ const run = (exe, args) => promisify(execFile)(system32(exe), args, { windowsHid
 function readState() {
   try {
     const s = JSON.parse(readFileSync(STATE, 'utf8'));
-    return Number.isSafeInteger(s.pid) && s.pid > 0 && Number.isInteger(s.port) ? s : null;
-  } catch { return null; }
+    if (Number.isSafeInteger(s?.pid) && s.pid > 0 && Number.isInteger(s.port) && s.port > 0 && s.port <= 65535 &&
+        (s.instance === undefined || (typeof s.instance === 'string' && /^[a-f0-9]{32}$/.test(s.instance)))) return s;
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    if (!(error instanceof SyntaxError)) throw Error('Cannot read runtime/launcher.json. Check access to the runtime folder.');
+  }
+  throw Error('Invalid launcher state. Close all gateways and launchers for this folder, then move runtime/launcher.json aside and try again.');
+}
+
+function publishState(state) {
+  // On NTFS a hard link makes the complete record visible in one step and
+  // cannot replace another launcher's record, even on a different port.
+  const temp = STATE + '.' + randomBytes(8).toString('hex') + '.tmp';
+  const data = JSON.stringify(state);
+  try {
+    writeFileSync(temp, data, { flag: 'wx' });
+    try { linkSync(temp, STATE); }
+    catch (error) {
+      if (error.code === 'EEXIST') throw Error('A launcher record already exists. Check the running web client.');
+      // Volumes without hard links still require an exclusive create.
+      writeFileSync(STATE, data, { flag: 'wx' });
+    }
+  } finally {
+    try { rmSync(temp, { force: true }); } catch { /* A stale temporary file cannot claim ownership. */ }
+  }
+}
+
+function forget(state) {
+  const current = readState();
+  if (state && current && current.port === state.port && current.pid === state.pid && current.instance === state.instance)
+    rmSync(STATE, { force: true });
 }
 
 // Our gateway: the pid this launcher recorded still owns the listening port and is node.exe.
@@ -143,41 +191,68 @@ async function start(port) {
   const sharedGpu = process.env.SWG_NATIVE_SHARED_GPU === '1';
   const args = nativeAppArgs(ROOT, lstatSync, sharedGpu);
   if (sharedGpu && !args.length)
-    throw Error('Shared GPU mode needs native-app-multi with both SwgClient.mjs and SwgClient.wasm.');
+    throw Error('Shared GPU mode needs native-app-multi with both SwgClient.mjs and SwgClient.wasm. From the repository root run python web-client/tools/build_web.py --multi');
+  const win64 = process.env.SWG_WIN64_GATEWAY === '1' ||
+    Boolean(lstatSync(join(ROOT, 'runtime', 'win64.json'), { throwIfNoEntry: false }));
+  if (win64) {
+    const { win64Fallback } = await import('../lib/win64-gateway.mjs');
+    const folder = win64Fallback(ROOT, args);
+    if (folder) process.env.SWG_CLIENT = folder;
+  }
   const urls = startUrls(port, args, sharedGpu);
+  // Both Windows shortcuts share one state file, including when switching ports.
+  const previous = readState();
+  if (previous && previous.port !== port && !await closed(previous.port))
+    throw Error('This folder already has a gateway on port ' + previous.port + '. Run Stop Web Client.cmd here before changing ports.');
   if (await probe(port)) {
     if (await otherCopy(port)) {
       console.error('A web client is already running on http://127.0.0.1:%d/, but it was not started from here. It may be an earlier version.\n' +
         'Run Stop Web Client.cmd in its folder, or press Ctrl+C in its window. Then start this one again.', port);
       return 1;
     }
+    const state = readState();
+    if ((win64 || state?.instance) && (!state?.instance || state.port !== port || !await probe(port, undefined, state.instance)))
+      throw Error('Cannot confirm that this gateway belongs to your Win64 companion. Close the other gateway first.');
     if (!await probe(port, sharedGpu))
-      throw Error('This gateway uses a different client mode. Leave its sessions running or close them before switching.');
+      throw Error('This gateway uses a different client mode. Stop it with Stop Web Client.cmd before switching modes.');
   } else {
-    // The gateway has no window of its own, so its error messages go to a file this launcher can show.
+    if ((win64 || previous) && !await closed(port))
+      throw Error('The requested gateway port is in use or unavailable. No new gateway was started.');
+    if (previous) forget(previous);
+    // Stay responsible for the child until we can identify and stop it later.
     mkdirSync(dirname(STATE), { recursive: true });
+    const instance = win64 ? randomBytes(16).toString('hex') : undefined;
     const log = openSync(ERRORS, 'w');
-    const child = spawn(process.execPath, [join(ROOT, 'server.js'), ...args], {
-      cwd: ROOT, detached: true, stdio: ['ignore', 'ignore', log], windowsHide: true,
-    });
-    closeSync(log);
-    child.unref();
-    writeFileSync(STATE + '.tmp', JSON.stringify({ pid: child.pid, port }));
-    renameSync(STATE + '.tmp', STATE);
-    let ready = false;
-    for (let i = 0; i < 50 && !ready; i++) {
-      await new Promise(r => setTimeout(r, 200));
-      if (child.exitCode !== null) break;
-      ready = await probe(port, sharedGpu);
-    }
-    if (!ready) {
-      const errors = readFileSync(ERRORS, 'utf8').trim();
-      if (errors) {
-        console.error('The web client did not start:\n\n%s\n', errors);
+    let child, failure;
+    try {
+      child = spawn(process.execPath, [join(ROOT, 'server.js'), ...args], {
+        env: { ...process.env, SWG_WIN64_RUN: instance },
+        cwd: ROOT, detached: true, stdio: ['ignore', 'ignore', log], windowsHide: true,
+      });
+      child.once('error', e => { failure = e; });
+    } finally { closeSync(log); }
+    let recorded = false;
+    try {
+      let ready = false;
+      const deadline = performance.now() + 15000;
+      while (!ready && performance.now() < deadline) {
+        await new Promise(r => setTimeout(r, 200));
+        if (failure || child.exitCode !== null || child.signalCode !== null) break;
+        ready = await probe(port, sharedGpu, instance);
+      }
+      if (failure) throw failure;
+      if (!ready || child.exitCode !== null || child.signalCode !== null) {
+        const errors = readFileSync(ERRORS, 'utf8').trim();
+        if (errors) console.error('The web client did not start:\n\n%s\n', errors);
+        else console.error('Unable to open the client. Run "%s" server.js in this folder to see startup errors.', process.execPath);
         return 1;
       }
-      console.error('Unable to open the client. Run "%s" server.js in this folder to see startup errors.', process.execPath);
-      return 1;
+      publishState({ pid: child.pid, port, instance });
+      recorded = true;
+      child.unref();
+    } finally {
+      if (!recorded && child.pid && child.exitCode === null && child.signalCode === null)
+        child.kill();
     }
   }
   console.log('SWG Web Client  %s', urls.web);
@@ -186,15 +261,37 @@ async function start(port) {
   return 0;
 }
 
-async function stop(port) {
-  const pid = await ourServer(port);
-  if (!pid) {
-    console.log('The launcher has no running web client.');
-    return 0;
+async function stop() {
+  const state = readState();
+  const port = state?.port ?? webPort();
+  if (state?.instance !== undefined) {
+    // Stop the instance recorded in this folder, including when Start used a port
+    // override in another shell. Never stop by PID alone.
+    if (await closed(port)) {
+      forget(state);
+      console.log('The launcher has no running web client.');
+      return 0;
+    }
+    if (!await probe(port, undefined, state.instance) || await otherCopy(port))
+      throw Error('Another or unverified gateway is running. It was left running.');
+    const { stopPath } = await import('../lib/win64-gateway.mjs');
+    const request = stopPath(ROOT, state.instance);
+    try { writeFileSync(request, '', { flag: 'wx' }); }
+    catch (e) { if (e.code !== 'EEXIST') throw e; }
+  } else {
+    const pid = await ourServer(port);
+    if (!pid) {
+      if (!await closed(port)) throw Error('Cannot verify the owner of the running gateway. It was left running.');
+      console.log('The launcher has no running web client.');
+      return 0;
+    }
+    process.kill(pid);
   }
-  process.kill(pid);
-  for (let i = 0; i < 25 && (await probe(port)); i++) await new Promise(r => setTimeout(r, 200));
-  rmSync(STATE, { force: true });
+  for (let i = 0; !await closed(port); i++) {
+    if (i >= 25) throw Error('Cannot confirm the gateway has stopped. Launcher state was retained.');
+    await new Promise(r => setTimeout(r, 200));
+  }
+  forget(state);
   console.log('Stopped the SWG web client.');
   return 0;
 }
@@ -239,7 +336,7 @@ if (isMain) {
     console.error('Usage (Windows): node tools\\launcher.mjs start|stop|folder');
     process.exitCode = 2;
   } else {
-    try { process.exitCode = await commands[command](webPort()); }
+    try { process.exitCode = command === 'stop' ? await stop() : await commands[command](webPort()); }
     catch (err) { console.error(err?.message || err); process.exitCode = 1; }
   }
 }

@@ -1075,7 +1075,7 @@ if (isMain) {
       clearTimeout(force);
       process.off('SIGINT', shutdown);
       process.off('SIGTERM', shutdown);
-      if (hasCoverage) process.exit(0);
+      if (hasCoverage || sig === null) process.exit(0);
       process.kill(process.pid, sig);
     };
     const force = setTimeout(() => {
@@ -1090,6 +1090,10 @@ if (isMain) {
     }
     server.close(finish);
   };
+  if (process.env.SWG_WIN64_RUN) {
+    const { watchCompanion } = await import('./lib/win64-gateway.mjs');
+    watchCompanion(server, ROOT_DIR, process.env.SWG_WIN64_RUN, () => shutdown(null));
+  }
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
   server.on('error', error => {
