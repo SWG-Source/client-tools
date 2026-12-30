@@ -317,6 +317,9 @@ void SwgCuiInventoryInfo::setInfoObject (Object * object, bool requestAttributeU
 		m_viewer->setCameraForceTarget   (false);
 	}
 
+	if (!object)
+		m_label->Clear();
+
 	m_textAttribs->Clear();
 	m_textDesc->Clear();
 	
