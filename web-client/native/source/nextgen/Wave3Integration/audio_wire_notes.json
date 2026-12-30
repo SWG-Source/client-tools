@@ -1,0 +1,56 @@
+{
+  "module": "Wave3Integration/Audio",
+  "agent": "W2-14",
+  "status": "blueprint_ready",
+  "live_files_modified": false,
+  "wire_header": "src/nextgen/Wave3Integration/AudioNextGenWire.h",
+  "diff_draft": "src/nextgen/Wave3Integration/audio_wave3.diff",
+  "hooks": [
+    {
+      "file": "src/engine/client/library/clientAudio/src/win32/Audio.cpp",
+      "lines": [1370, 1383, 2000, 2031, 3868, 3870, 3987, 3997],
+      "symbols": ["Audio::install", "Audio::alter", "Audio::setRoomType", "Audio::setSampleEffectsLevel"],
+      "defects_found": [
+        "Audio::setRoomType (line 3870) skips call when legacy Miles getRoomType() returns RT_notSupported.",
+        "Audio::setSampleEffectsLevel (line 3997) hardcodes wet reverb level to 0.0f in AIL_set_sample_reverb_levels.",
+        "Audio::alter (line 2031) calls s_listener.alter() without passing deltaTime."
+      ],
+      "target_api": "swg::nextgen::wave3::AudioNextGenWireBridge::mirrorSetRoomType / mirrorSampleEffectsLevel"
+    },
+    {
+      "file": "src/engine/client/library/clientTerrain/src/shared/appearance/GroundEnvironment.cpp",
+      "lines": [965, 1547, 1557, 1562],
+      "symbols": ["GroundEnvironment::getCurrentInteriorEnvironmentBlock"],
+      "cross_refs": [
+        "src/engine/client/library/clientObject/src/shared/environment/InteriorEnvironmentBlock.cpp:162 (getRoomType)",
+        "src/engine/client/library/clientObject/src/shared/environment/InteriorEnvironmentBlockManager.cpp:45,208 (CD_roomType)"
+      ],
+      "defects_found": [
+        "Zero callers anywhere in the repository invoke InteriorEnvironmentBlock::getRoomType().",
+        "GroundEnvironment.cpp:1547 never resets m_currentInteriorEnvironmentBlock when exiting back to world cell."
+      ],
+      "recommended_wiring": "Push room type from GameMusicManager::update(elapsedTime) (line 379 already fetches currentInteriorEnvironmentBlock) to avoid circular clientTerrain -> clientAudio dependency."
+    },
+    {
+      "file": "src/engine/client/library/clientAudio/src/win32/SoundObject3d.cpp",
+      "lines": [32, 34, 36, 37, 38],
+      "symbols": ["SoundObject3d::alter"],
+      "header": "src/engine/client/library/clientAudio/src/win32/SoundObject3d.h:20",
+      "defects_found": [
+        "Line 34 overwrites m_positionPrevious before velocity calculation.",
+        "Line 37 hardcodes listener velocity to (0.0f, 0.0f, 0.0f)."
+      ],
+      "target_api": "swg::nextgen::wave3::computeSafeListenerVelocity"
+    },
+    {
+      "file": "src/engine/client/library/clientGame/src/shared/scene/GameMusicManager.cpp",
+      "lines": [379, 417, 436, 617, 647],
+      "symbols": ["GameMusicManager::update", "GameMusicManagerNamespace::computeWaterVolume"],
+      "defects_found": [
+        "Water ambience block at lines 417-436 is completely commented out with /* ... */.",
+        "computeWaterVolume() at lines 617-647 is fully implemented and unused."
+      ],
+      "target_api": "Uncomment lines 417-436 and guard ms_referenceObject; optionally mirror into AudioNextGenBackend::setWaterQueryCallback"
+    }
+  ]
+}

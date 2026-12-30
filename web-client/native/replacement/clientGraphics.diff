@@ -1,0 +1,901 @@
+--- a/src/engine/client/library/clientGraphics/build/win32/clientGraphics.vcxproj
++++ b/src/engine/client/library/clientGraphics/build/win32/clientGraphics.vcxproj
+@@ -275,18 +275,24 @@
+       <Culture>0x0409</Culture>
+     </ResourceCompile>
+   </ItemDefinitionGroup>
++  <ItemDefinitionGroup Condition="'$(Platform)'=='x64'">
++    <ClCompile>
++      <PreprocessorDefinitions>SWG_FFMPEG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++    </ClCompile>
++  </ItemDefinitionGroup>
+   <ItemGroup>
+-    <ClCompile Include="..\..\src\Bink\BinkDLL.cpp">
++    <ClCompile Include="..\..\src\Bink\BinkDLL.cpp" Condition="'$(Platform)'!='x64'">
+       <Optimization Condition="'$(Configuration)|$(Platform)'=='Optimized|Win32'">MaxSpeed</Optimization>
+     </ClCompile>
+-    <ClCompile Include="..\..\src\Bink\BinkTreeFileIO.cpp">
++    <ClCompile Include="..\..\src\Bink\BinkTreeFileIO.cpp" Condition="'$(Platform)'!='x64'">
+       <Optimization Condition="'$(Configuration)|$(Platform)'=='Optimized|Win32'">MaxSpeed</Optimization>
+     </ClCompile>
++    <ClCompile Include="..\..\src\Bink\MovieVideo.cpp" Condition="'$(Platform)'=='x64'" />
+     <ClCompile Include="..\..\src\Bink\BinkVideo.cpp">
+       <Optimization Condition="'$(Configuration)|$(Platform)'=='Optimized|Win32'">MaxSpeed</Optimization>
+     </ClCompile>
+     <ClCompile Include="..\..\src\Bink\PipeBinkVideo.cpp">
+-      <ExcludedFromBuild Condition="'$(ClientMilesDevelopment)'!='true' Or '$(Platform)'!='x64' Or ('$(Configuration)'!='Debug' And '$(Configuration)'!='Release')">true</ExcludedFromBuild>
++      <ExcludedFromBuild>true</ExcludedFromBuild>
+     </ClCompile>
+     <ClCompile Include="..\..\src\Bink\VideoBlit.cpp">
+       <Optimization Condition="'$(Configuration)|$(Platform)'=='Optimized|Win32'">MaxSpeed</Optimization>
+@@ -505,6 +511,9 @@
+     <ClInclude Include="..\..\src\Bink\BinkDLL.h" />
+     <ClInclude Include="..\..\src\Bink\BinkTreeFileIO.h" />
+     <ClInclude Include="..\..\src\Bink\BinkVideo.h" />
++    <ClInclude Include="..\..\src\Bink\MovieAudio.h" />
++    <ClInclude Include="..\..\src\Bink\MovieDecoder.h" />
++    <ClInclude Include="..\..\src\Bink\MovieVideo.h" />
+     <ClInclude Include="..\..\src\shared\Camera.h" />
+     <ClInclude Include="..\..\src\shared\ClientDebugShapeRenderer.h" />
+     <ClInclude Include="..\..\src\shared\ConfigClientGraphics.h" />
+--- a/src/engine/client/library/clientGraphics/src/Bink/BinkVideo.cpp
++++ b/src/engine/client/library/clientGraphics/src/Bink/BinkVideo.cpp
+@@ -24,6 +24,7 @@
+ #include "sharedMath/Transform.h"
+ #include "sharedMath/Vector.h"
+ 
++#ifndef SWG_FFMPEG
+ #define USE_BINK_TREE_FILE_IO 1
+ #define USE_BINK_MEMORY_FILE 0
+ 
+@@ -31,6 +32,8 @@
+ #include "clientGraphics/BinkTreeFileIO.h"
+ #endif
+ 
++#endif
++
+ // ===============================================================================================
+ 
+ namespace BinkVideoNamespace
+@@ -47,13 +50,17 @@
+ 
+ 	// ----------------------------------------------------------------
+ 
++#ifndef SWG_FFMPEG
+ 	static void * RADLINK _bink_malloc(U32 numBytes) { return new unsigned char[numBytes]; }
+ 	static void   RADLINK _bink_free(void *p)        { delete [] (unsigned char *)p;       }
+ 
+ 	// ----------------------------------------------------------------
+ 
++#endif
+ 	static bool            s_installed;
++#ifndef SWG_FFMPEG
+ 	static const char     *s_dllName = "binkw32.dll";
++#endif
+ 	static bool            s_dynamicTextures;
+ 
+ 	// ----------------------------------------------------------------
+@@ -65,11 +72,18 @@
+ }
+ using namespace BinkVideoNamespace;
+ 
++#ifndef SWG_FFMPEG
+ using namespace Bink;
+ 
++#endif
+ void BinkVideoNamespace::copyTexture(void *context, void *pixels, int pitch, unsigned height)
+ {
++#ifndef SWG_FFMPEG
+ 	static_cast<BinkVideo *>(context)->copyToBuffer(pixels, pitch, height, 0, 0, BINKSURFACE32A | BINKCOPYALL);
++#else
++	UNREF(height);
++	static_cast<BinkVideo *>(context)->copyPixels(pixels, pitch, 32);
++#endif
+ }
+ 
+ // ===============================================================================================
+@@ -82,6 +96,7 @@
+ 		return false;
+ 	}
+ 
++#ifndef SWG_FFMPEG
+ 	if (!bindBink(s_dllName))
+ 	{
+ 		WARNING(true, ("Error binding to Bink video DLL (%s)!\n", s_dllName));
+@@ -102,6 +117,10 @@
+ 		BinkSoundUseMiles(hMilesDigitalDriver);
+ 	}
+ 
++#else
++	UNREF(hMilesDigitalDriver);
++#endif
++
+ 	Graphics::addDeviceLostCallback(_onDeviceLost);
+ 	Graphics::addDeviceRestoredCallback(_onDeviceRestored);
+ 
+@@ -132,7 +151,9 @@
+ 		s_dynamicTextures = false;
+ 	}
+ 
++#ifndef SWG_FFMPEG
+ 	unbindBink();
++#endif
+ 	s_installed=false;
+ }
+ 
+@@ -156,6 +177,18 @@
+ 
+ // ===============================================================================================
+ 
++#ifdef SWG_FFMPEG
++namespace BinkVideoNamespace
++{
++	bool stretches() { return s_dynamicTextures; }
++	void drawFrame(BinkVideo *video, bool changed, int x, int y, int width, int height)
++	{
++		if (changed)
++			VideoBlit::doFrame(video, copyTexture);
++		VideoBlit::draw(video, x, y, width, height);
++	}
++}
++#else
+ BinkVideo *BinkVideo::newBinkVideo(const char *name)
+ {
+ 	BinkVideo *returnValue=0;
+@@ -455,3 +488,5 @@
+ // ----------------------------------------------------------------------
+ 
+ // ======================================================================
++
++#endif
+--- a/src/engine/client/library/clientGraphics/src/Bink/BinkVideo.h
++++ b/src/engine/client/library/clientGraphics/src/Bink/BinkVideo.h
+@@ -1,3 +1,10 @@
++// wasm has no Bink SDK: the FFmpeg movie path is its only player.
++#if defined(PLATFORM_WASM) && !defined(SWG_FFMPEG)
++#define SWG_FFMPEG
++#endif
++#ifdef SWG_FFMPEG
++#include "MovieVideo.h"
++#else
+ // ======================================================================
+ //
+ // BinkVideo.h
+@@ -305,3 +312,5 @@
+ 
+ #endif
+ 
++
++#endif
+--- a/src/engine/client/library/clientGraphics/src/Bink/MovieAudio.h
++++ b/src/engine/client/library/clientGraphics/src/Bink/MovieAudio.h
+@@ -0,0 +1,18 @@
++#pragma once
++
++// Movie PCM output, split out of MoviePlayer.cpp so the same player runs on
++// Win32/x64 (MovieAudioWaveOut.cpp: Heron's waveOut code) and on wasm or the
++// miniaudio build (MovieAudioStream.cpp: the game mixer's movie stream).
++// Contract kept from Heron's waveOut use: interleaved 16-bit PCM, at most
++// 4096 samples per write, 128 queued blocks; a write while the next block is
++// still queued is dropped; reset discards queued audio; pause holds it.
++namespace Movie
++{
++    struct Output;
++    Output *openOutput(int sampleRate, int channels); // nullptr: play silently
++    bool write(Output *, const short *pcm, int count); // true if queued
++    void pauseOutput(Output *);
++    void restartOutput(Output *);
++    void resetOutput(Output *);
++    void closeOutput(Output *);
++}
+--- a/src/engine/client/library/clientGraphics/src/Bink/MovieAudioStream.cpp
++++ b/src/engine/client/library/clientGraphics/src/Bink/MovieAudioStream.cpp
+@@ -0,0 +1,45 @@
++// Movie audio through the game's own mixer (miniaudio clientAudio port), for
++// builds without waveOut (wasm) and for the miniaudio x64 build.
++// The mixer side implements the C entry points below (see the movie stream
++// contract in MovieAudio.h). They are weak: if the audio library does not
++// provide them, openOutput fails and the movie plays silently, exactly as
++// Heron's player does when waveOutOpen fails.
++#include "MovieAudio.h"
++
++#if defined(_MSC_VER)
++#define SWG_MOVIE_AUDIO_HOOK // MSVC: the audio library must define all five
++#else
++#define SWG_MOVIE_AUDIO_HOOK __attribute__((weak))
++#endif
++
++extern "C"
++{
++    void *swg_movie_audio_open(int sampleRate, int channels) SWG_MOVIE_AUDIO_HOOK;
++    int swg_movie_audio_write(void *stream, const short *pcm, int count) SWG_MOVIE_AUDIO_HOOK;
++    void swg_movie_audio_pause(void *stream, int paused) SWG_MOVIE_AUDIO_HOOK;
++    void swg_movie_audio_reset(void *stream) SWG_MOVIE_AUDIO_HOOK;
++    void swg_movie_audio_close(void *stream) SWG_MOVIE_AUDIO_HOOK;
++}
++
++namespace Movie
++{
++    struct Output;
++
++    Output *openOutput(int sampleRate, int channels)
++    {
++        if (!swg_movie_audio_open || !swg_movie_audio_write || !swg_movie_audio_pause ||
++            !swg_movie_audio_reset || !swg_movie_audio_close)
++            return nullptr;
++        return static_cast<Output *>(swg_movie_audio_open(sampleRate, channels));
++    }
++
++    bool write(Output *o, const short *pcm, int count)
++    {
++        return o && count > 0 && count <= 4096 && swg_movie_audio_write(o, pcm, count) != 0;
++    }
++
++    void pauseOutput(Output *o) { if (o) swg_movie_audio_pause(o, 1); }
++    void restartOutput(Output *o) { if (o) swg_movie_audio_pause(o, 0); }
++    void resetOutput(Output *o) { if (o) swg_movie_audio_reset(o); }
++    void closeOutput(Output *o) { if (o) swg_movie_audio_close(o); }
++}
+--- a/src/engine/client/library/clientGraphics/src/Bink/MovieAudioWaveOut.cpp
++++ b/src/engine/client/library/clientGraphics/src/Bink/MovieAudioWaveOut.cpp
+@@ -0,0 +1,82 @@
++// Heron's Windows movie audio (MoviePlayer.cpp, 241e882e): the default
++// waveOut device, 128 blocks of 4096 samples, no callback.
++#include "MovieAudio.h"
++#define WIN32_LEAN_AND_MEAN
++#include <windows.h>
++#include <mmsystem.h>
++#include <cstring>
++
++namespace Movie
++{
++    struct Output
++    {
++        HWAVEOUT device = nullptr;
++        // Stable storage until waveOut returns each block. No callback can outlive a movie.
++        struct Block
++        {
++            WAVEHDR header{};
++            short samples[4096];
++        };
++        Block *blocks = nullptr;
++        static constexpr int blockCount = 128;
++        int cursor = 0;
++    };
++
++    Output *openOutput(int sampleRate, int channels)
++    {
++        WAVEFORMATEX fmt{};
++        fmt.wFormatTag = WAVE_FORMAT_PCM;
++        fmt.nChannels = static_cast<WORD>(channels);
++        fmt.nSamplesPerSec = sampleRate;
++        fmt.wBitsPerSample = 16;
++        fmt.nBlockAlign = fmt.nChannels * 2;
++        fmt.nAvgBytesPerSec = fmt.nSamplesPerSec * fmt.nBlockAlign;
++        HWAVEOUT device = nullptr;
++        if (waveOutOpen(&device, WAVE_MAPPER, &fmt, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR)
++            return nullptr;
++        Output *o = new Output;
++        o->device = device;
++        o->blocks = new Output::Block[Output::blockCount];
++        return o;
++    }
++
++    bool write(Output *o, const short *pcm, int count)
++    {
++        if (!o || count <= 0 || count > 4096)
++            return false;
++        Output::Block &b = o->blocks[o->cursor];
++        WAVEHDR &h = b.header;
++        if (h.dwFlags & WHDR_INQUEUE)
++            return false;
++        if (!(h.dwFlags & WHDR_PREPARED))
++        {
++            h.lpData = reinterpret_cast<char *>(b.samples);
++            h.dwBufferLength = sizeof(b.samples);
++            if (waveOutPrepareHeader(o->device, &h, sizeof(h)) != MMSYSERR_NOERROR)
++                return false;
++        }
++        std::memcpy(b.samples, pcm, count * sizeof(short));
++        h.dwBufferLength = count * sizeof(short);
++        if (waveOutWrite(o->device, &h, sizeof(h)) != MMSYSERR_NOERROR)
++            return false;
++        o->cursor = (o->cursor + 1) % Output::blockCount;
++        return true;
++    }
++
++    void pauseOutput(Output *o) { if (o) waveOutPause(o->device); }
++    void restartOutput(Output *o) { if (o) waveOutRestart(o->device); }
++    void resetOutput(Output *o) { if (o) waveOutReset(o->device); }
++
++    void closeOutput(Output *o)
++    {
++        if (!o)
++            return;
++        waveOutReset(o->device);
++        for (int i = 0; i < Output::blockCount; ++i)
++            if (o->blocks[i].header.dwFlags & WHDR_PREPARED)
++                waveOutUnprepareHeader(o->device, &o->blocks[i].header, sizeof(WAVEHDR));
++        waveOutClose(o->device);
++        delete[] o->blocks;
++        delete o;
++    }
++}
+--- a/src/engine/client/library/clientGraphics/src/Bink/MovieDecoder.cpp
++++ b/src/engine/client/library/clientGraphics/src/Bink/MovieDecoder.cpp
+@@ -0,0 +1,202 @@
++#include "MovieDecoder.h"
++#include <cstdio>
++#include <cstdint>
++extern "C" {
++#include <libavcodec/avcodec.h>
++#include <libavformat/avformat.h>
++#include <libswscale/swscale.h>
++}
++
++namespace Movie
++{
++    struct Decoder
++    {
++        Source source;
++        int pos = 0;
++        AVIOContext *io = nullptr;
++        AVFormatContext *file = nullptr;
++        AVCodecContext *video = nullptr, *audio = nullptr;
++        AVFrame *picture = av_frame_alloc(), *sound = av_frame_alloc();
++        AVPacket *packet = av_packet_alloc();
++        SwsContext *scale = nullptr;
++        int audioIndex = -1;
++
++        ~Decoder()
++        {
++            sws_freeContext(scale);
++            av_packet_free(&packet);
++            av_frame_free(&picture);
++            av_frame_free(&sound);
++            avcodec_free_context(&video);
++            avcodec_free_context(&audio);
++            avformat_close_input(&file);
++            if (io)
++                av_freep(&io->buffer);
++            avio_context_free(&io);
++        }
++
++        static int read(void *ctx, uint8_t *buffer, int count)
++        {
++            Decoder &d = *static_cast<Decoder *>(ctx);
++            int left = d.source.size - d.pos;
++            if (!left)
++                return AVERROR_EOF;
++            int n = d.source.readAt(d.source.context, d.pos, buffer, count < left ? count : left);
++            if (n <= 0 || n > left || n > count)
++                return AVERROR(EIO);
++            d.pos += n;
++            return n;
++        }
++
++        static int64_t seek(void *ctx, int64_t offset, int origin)
++        {
++            Decoder &d = *static_cast<Decoder *>(ctx);
++            origin &= ~AVSEEK_FORCE;
++            if (origin == AVSEEK_SIZE)
++                return d.source.size;
++            if (origin != SEEK_SET && origin != SEEK_CUR && origin != SEEK_END)
++                return AVERROR(EINVAL);
++            int base = origin == SEEK_CUR ? d.pos : origin == SEEK_END ? d.source.size : 0;
++            if (offset < -base || offset > d.source.size - base)
++                return AVERROR(EINVAL);
++            return d.pos = base + static_cast<int>(offset);
++        }
++
++        bool init(Info &info);
++        bool decodeAudio(Samples sink, void *context);
++    };
++
++    static bool codec(AVCodecContext *&ctx, const AVCodecParameters *params)
++    {
++        const AVCodec *decoder = avcodec_find_decoder(params->codec_id);
++        if (!decoder || !(ctx = avcodec_alloc_context3(decoder)))
++            return false;
++        return avcodec_parameters_to_context(ctx, params) >= 0 &&
++               avcodec_open2(ctx, decoder, nullptr) >= 0;
++    }
++
++    bool Decoder::init(Info &info)
++    {
++        if (!packet || !picture || !sound || !source.readAt || source.size < 44)
++            return false;
++        const int bytes = 65536;
++        uint8_t *buffer = static_cast<uint8_t *>(av_malloc(bytes));
++        if (!buffer || !(io = avio_alloc_context(buffer, bytes, 0, this, read, nullptr, seek)))
++        {
++            av_free(buffer);
++            return false;
++        }
++        file = avformat_alloc_context();
++        if (!file)
++            return false;
++        file->pb = io;
++        file->flags |= AVFMT_FLAG_CUSTOM_IO;
++        const AVInputFormat *format = av_find_input_format("bink");
++        if (!format || avformat_open_input(&file, nullptr, format, nullptr) < 0 || !file->nb_streams)
++            return false;
++        const AVStream *stream = file->streams[0];
++        const AVCodecParameters *p = stream->codecpar;
++        if (p->codec_id != AV_CODEC_ID_BINKVIDEO || p->width <= 0 || p->width > 1024 ||
++            p->height <= 0 || p->height > 1024 || stream->duration <= 0 ||
++            stream->duration > INT_MAX || stream->time_base.num <= 0 ||
++            stream->time_base.den <= 0 || !codec(video, p))
++            return false;
++        info = {p->width, p->height, static_cast<int>(stream->duration),
++                av_q2d(stream->time_base), 0, 0};
++        for (unsigned i = 1; i < file->nb_streams; ++i)
++        {
++            p = file->streams[i]->codecpar;
++            if (p->codec_type != AVMEDIA_TYPE_AUDIO)
++                continue;
++            if (!codec(audio, p) || audio->ch_layout.nb_channels < 1 ||
++                audio->ch_layout.nb_channels > 2 || audio->sample_rate <= 0)
++                return false;
++            audioIndex = i;
++            info.channels = audio->ch_layout.nb_channels;
++            info.sampleRate = audio->sample_rate;
++            break;
++        }
++        return true;
++    }
++
++    Decoder *open(Source source, Info &info)
++    {
++        Decoder *d = new Decoder;
++        d->source = source;
++        if (d->init(info))
++            return d;
++        delete d;
++        return nullptr;
++    }
++
++    void close(Decoder *d) { delete d; }
++
++    bool Decoder::decodeAudio(Samples sink, void *context)
++    {
++        if (avcodec_send_packet(audio, packet) < 0)
++            return false;
++        int status;
++        while ((status = avcodec_receive_frame(audio, sound)) == 0)
++        {
++            bool planar = sound->format == AV_SAMPLE_FMT_FLTP;
++            int channels = sound->ch_layout.nb_channels;
++            if ((!planar && sound->format != AV_SAMPLE_FMT_FLT) ||
++                channels != audio->ch_layout.nb_channels || channels < 1 || channels > 2)
++                return false;
++            short samples[4096];
++            int n = 0;
++            for (int i = 0; i < sound->nb_samples; ++i)
++                for (int c = 0; c < channels; ++c)
++                {
++                    const float *plane = reinterpret_cast<const float *>(sound->data[planar ? c : 0]);
++                    float x = plane[planar ? i : i * channels + c];
++                    samples[n++] = x >= 1 ? 32767 : x <= -1 ? -32768 : static_cast<short>(x * 32767);
++                    if (n == 4096)
++                    {
++                        sink(context, samples, n);
++                        n = 0;
++                    }
++                }
++            if (n)
++                sink(context, samples, n);
++        }
++        return status == AVERROR(EAGAIN);
++    }
++
++    // Bink supplies audio packets before each picture and has no delayed video frames.
++    bool next(Decoder *d, Samples sink, void *context)
++    {
++        while (av_read_frame(d->file, d->packet) >= 0)
++        {
++            int index = d->packet->stream_index;
++            bool ok = true;
++            if (index == 0)
++                ok = avcodec_send_packet(d->video, d->packet) >= 0 &&
++                     avcodec_receive_frame(d->video, d->picture) == 0;
++            else if (index == d->audioIndex && sink)
++                ok = d->decodeAudio(sink, context);
++            av_packet_unref(d->packet);
++            if (!ok || index == 0)
++                return ok;
++        }
++        return false;
++    }
++
++    bool copy(Decoder *d, void *pixels, int pitch, int bits)
++    {
++        AVFrame *f = d->picture;
++        if (!pixels || !f->data[0] || (bits != 32 && bits != 16 && bits != 15) ||
++            f->width != d->video->width || f->height != d->video->height ||
++            pitch < f->width * (bits == 32 ? 4 : 2))
++            return false;
++        AVPixelFormat format = bits == 32 ? AV_PIX_FMT_BGRA :
++                               bits == 16 ? AV_PIX_FMT_RGB565LE : AV_PIX_FMT_RGB555LE;
++        d->scale = sws_getCachedContext(d->scale, f->width, f->height,
++            static_cast<AVPixelFormat>(f->format), f->width, f->height,
++            format, SWS_BILINEAR, nullptr, nullptr, nullptr);
++        uint8_t *dest[] = {static_cast<uint8_t *>(pixels), nullptr, nullptr, nullptr};
++        int strides[] = {pitch, 0, 0, 0};
++        return d->scale && sws_scale(d->scale, f->data, f->linesize, 0, f->height,
++                                     dest, strides) == f->height;
++    }
++}
+--- a/src/engine/client/library/clientGraphics/src/Bink/MovieDecoder.h
++++ b/src/engine/client/library/clientGraphics/src/Bink/MovieDecoder.h
+@@ -0,0 +1,33 @@
++#pragma once
++
++// This boundary keeps FFmpeg and the Windows audio headers out of STLport.
++namespace Movie
++{
++    struct Source
++    {
++        void *context;
++        int size;
++        int (*readAt)(void *, int, unsigned char *, int);
++    };
++    struct Decoder;
++    struct Info
++    {
++        int width, height, frames;
++        double secondsPerFrame;
++        int sampleRate, channels;
++    };
++    typedef void (*Samples)(void *, const short *, int);
++    Decoder *open(Source source, Info &info);
++    void close(Decoder *);
++    bool next(Decoder *, Samples, void *);
++    bool copy(Decoder *, void *pixels, int pitch, int bits);
++
++    struct Player;
++    Player *create(Source source, Info &info);
++    void destroy(Player *);
++    bool audioSubmitted(const Player *);
++    void pause(Player *, bool paused);
++    void volume(Player *, int gain);
++    bool update(Player *, bool loop, int &loops, bool &changed);
++    bool render(Player *, void *pixels, int pitch, int bits);
++}
+--- a/src/engine/client/library/clientGraphics/src/Bink/MoviePlayer.cpp
++++ b/src/engine/client/library/clientGraphics/src/Bink/MoviePlayer.cpp
+@@ -0,0 +1,128 @@
++#include "MovieDecoder.h"
++#include "MovieAudio.h"
++#include <chrono>
++
++namespace Movie
++{
++    using Clock = std::chrono::steady_clock;
++
++    struct Player
++    {
++        Source source;
++        Info info;
++        Decoder *decoder = nullptr;
++        Output *device = nullptr;
++        int gain = 32768;
++        int frames = 0;
++        bool paused = false, ended = false, submitted = false;
++        Clock::time_point start, pauseTime;
++
++        void openAudio()
++        {
++            if (!info.channels)
++                return;
++            device = openOutput(info.sampleRate, info.channels);
++        }
++
++        static void submit(void *ctx, const short *pcm, int count)
++        {
++            Player &p = *static_cast<Player *>(ctx);
++            if (!p.device || count <= 0 || count > 4096)
++                return;
++            short samples[4096];
++            for (int i = 0; i < count; ++i)
++                samples[i] = static_cast<short>(pcm[i] * p.gain / 32768);
++            if (write(p.device, samples, count))
++                p.submitted = true;
++        }
++
++        ~Player()
++        {
++            closeOutput(device);
++            close(decoder);
++        }
++    };
++
++    Player *create(Source source, Info &info)
++    {
++        Decoder *d = open(source, info);
++        if (!d)
++            return nullptr;
++        Player *p = new Player;
++        p->source = source;
++        p->info = info;
++        p->decoder = d;
++        p->openAudio();
++        return p;
++    }
++
++    bool audioSubmitted(const Player *p) { return p->submitted; }
++
++    void destroy(Player *p) { delete p; }
++
++    void volume(Player *p, int gain)
++    {
++        p->gain = gain < 0 ? 0 : gain > 32768 ? 32768 : gain;
++    }
++
++    void pause(Player *p, bool paused)
++    {
++        if (p->paused == paused)
++            return;
++        p->paused = paused;
++        if (paused)
++        {
++            p->pauseTime = Clock::now();
++            pauseOutput(p->device);
++        }
++        else
++        {
++            if (p->frames)
++                p->start += Clock::now() - p->pauseTime;
++            restartOutput(p->device);
++        }
++    }
++
++    bool update(Player *p, bool loop, int &loops, bool &changed)
++    {
++        if (p->ended || p->paused)
++            return !p->ended;
++        auto now = Clock::now();
++        if (!p->frames)
++            p->start = now;
++        double elapsed = std::chrono::duration<double>(now - p->start).count();
++        // Limit catch-up work per tick after a stall.
++        for (int i = 0; i < 4 && elapsed >= p->frames * p->info.secondsPerFrame; ++i)
++        {
++            if (p->frames == p->info.frames)
++            {
++                ++loops;
++                if (!loop)
++                {
++                    p->ended = true;
++                    return false;
++                }
++                resetOutput(p->device);
++                close(p->decoder);
++                p->decoder = open(p->source, p->info);
++                p->frames = 0;
++                p->start = now;
++                elapsed = 0;
++            }
++            if (!p->decoder || !next(p->decoder, Player::submit, p))
++            {
++                p->ended = true;
++                loops = 1;
++                return false;
++            }
++            ++p->frames;
++            changed = true;
++        }
++        return true;
++    }
++
++    bool render(Player *p, void *pixels, int pitch, int bits)
++    {
++        return p->frames && copy(p->decoder, pixels, pitch, bits);
++    }
++}
+--- a/src/engine/client/library/clientGraphics/src/Bink/MovieVideo.cpp
++++ b/src/engine/client/library/clientGraphics/src/Bink/MovieVideo.cpp
+@@ -0,0 +1,119 @@
++#include "clientGraphics/FirstClientGraphics.h"
++#include "MovieVideo.h"
++#include "fileInterface/AbstractFile.h"
++#include "sharedFile/TreeFile.h"
++#include "clientGraphics/Graphics.h"
++
++namespace BinkVideoNamespace
++{
++    bool stretches();
++    void drawFrame(BinkVideo *, bool, int, int, int, int);
++}
++namespace
++{
++    int readMovie(void *ctx, int pos, unsigned char *buffer, int bytes)
++    {
++        AbstractFile *file = static_cast<AbstractFile *>(ctx);
++        if (pos != file->tell() && !file->seek(AbstractFile::SeekBegin, pos))
++            return 0;
++        return file->read(buffer, bytes);
++    }
++}
++
++BinkVideo *BinkVideo::newBinkVideo(const char *name)
++{
++    AbstractFile *file = TreeFile::open(name, AbstractFile::PriorityAudioVideo, true);
++    if (!file)
++        return 0;
++    Movie::Info info = {};
++    Movie::Source source = {file, file->length(), readMovie};
++    Movie::Player *player = Movie::create(source, info);
++    if (!player)
++    {
++        file->close();
++        delete file;
++        return 0;
++    }
++    return new BinkVideo(name, file, player, info);
++}
++
++BinkVideo::BinkVideo(const char *name, AbstractFile *file, Movie::Player *player, Movie::Info info)
++: Video(name), m_file(file), m_player(player), m_info(info)
++{
++}
++
++BinkVideo::~BinkVideo()
++{
++    Movie::destroy(m_player);
++    m_file->close();
++    delete m_file;
++}
++
++bool BinkVideo::canStretchBlt() const { return BinkVideoNamespace::stretches(); }
++
++bool BinkVideo::pause(bool enabled)
++{
++    Movie::pause(m_player, enabled);
++    return enabled;
++}
++
++bool BinkVideo::setVideoOnOff(bool on)
++{
++    m_visible = on;
++    m_changed = on;
++    return on;
++}
++
++bool BinkVideo::setSoundOnOff(bool on)
++{
++    m_sound = on;
++    Movie::volume(m_player, on ? m_gain : 0);
++    return on;
++}
++
++void BinkVideo::setVolume(unsigned track, int gain)
++{
++    if (track == 0)
++    {
++        m_gain = gain;
++        Movie::volume(m_player, m_sound ? gain : 0);
++    }
++}
++
++void BinkVideo::service()
++{
++    Movie::update(m_player, getLooping(), m_loops, m_changed);
++}
++
++bool BinkVideo::copyPixels(void *pixels, int pitch, int bits)
++{
++    return Movie::render(m_player, pixels, pitch, bits);
++}
++
++bool BinkVideo::performDrawing(int x, int y, int width, int height)
++{
++    if (!canStretchBlt() || !m_visible)
++        return false;
++    service();
++    BinkVideoNamespace::drawFrame(this, m_changed, x, y, width < 0 ? getWidth() : width, height < 0 ? getHeight() : height);
++    m_changed = false;
++    return true;
++}
++
++bool BinkVideo::performBlitting(int x, int y)
++{
++    if (canStretchBlt() || !m_visible || x < 0 || y < 0 ||
++        x > Graphics::getCurrentRenderTargetWidth() - getWidth() ||
++        y > Graphics::getCurrentRenderTargetHeight() - getHeight())
++        return false;
++    service();
++    Gl_pixelRect pixels;
++    if (!Graphics::lockBackBuffer(pixels, 0))
++        return false;
++    int bits = pixels.colorBits == 24 && pixels.alphaBits == 8 ? 32 : pixels.colorBits;
++    int bytes = bits == 32 ? 4 : 2;
++    uint8 *dest = static_cast<uint8 *>(pixels.pixels) + y * pixels.pitch + x * bytes;
++    bool ok = copyPixels(dest, pixels.pitch, bits);
++    Graphics::unlockBackBuffer();
++    return ok;
++}
+--- a/src/engine/client/library/clientGraphics/src/Bink/MovieVideo.h
++++ b/src/engine/client/library/clientGraphics/src/Bink/MovieVideo.h
+@@ -0,0 +1,35 @@
++#pragma once
++#include "clientGraphics/Video.h"
++#include "MovieDecoder.h"
++class AbstractFile;
++
++// Keep the game-facing Video interface and texture renderer for .bik assets.
++class BinkVideo : public Video
++{
++public:
++    static BinkVideo *newBinkVideo(const char *name);
++    int getWidth() const override { return m_info.width; }
++    int getHeight() const override { return m_info.height; }
++    int getLoopCount() const override { return m_loops; }
++    bool canStretchBlt() const override;
++    bool pause(bool enabled) override;
++    bool setVideoOnOff(bool on) override;
++    bool setSoundOnOff(bool on) override;
++    void setVolume(unsigned track, int volume) override;
++    void service() override;
++    bool performDrawing(int x, int y, int width, int height) override;
++    bool performBlitting(int x, int y) override;
++    bool copyPixels(void *pixels, int pitch, int bits);
++
++private:
++    BinkVideo(const char *name, AbstractFile *file, Movie::Player *player, Movie::Info info);
++    ~BinkVideo() override;
++    AbstractFile *m_file;
++    Movie::Player *m_player;
++    Movie::Info m_info;
++    int m_loops = 0;
++    int m_gain = 32768;
++    bool m_sound = true;
++    bool m_visible = true;
++    bool m_changed = false;
++};
+--- a/src/engine/client/library/clientGraphics/src/shared/VideoList.cpp
++++ b/src/engine/client/library/clientGraphics/src/shared/VideoList.cpp
+@@ -10,7 +10,15 @@
+ #include "clientGraphics/VideoList.h"
+ 
+ #include "clientGraphics/Video.h"
+-#ifdef CLIENT_MILES_DEV_FACADE
++// The FFmpeg movie player (SWG_FFMPEG, always on wasm) replaces both the Bink DLL
++// and the x64 Bink pipe facade, so the facade is used only for genuine Bink builds.
++#if defined(PLATFORM_WASM) && !defined(SWG_FFMPEG)
++#define SWG_FFMPEG
++#endif
++#if defined(CLIENT_MILES_DEV_FACADE) && !defined(SWG_FFMPEG)
++#define VIDEO_LIST_BINK_PIPE 1
++#endif
++#ifdef VIDEO_LIST_BINK_PIPE
+ #include "../Bink/PipeBinkVideo.h"
+ #else
+ #include "clientGraphics/BinkVideo.h"
+@@ -64,7 +72,7 @@
+ 
+ void VideoList::install(void *hMilesDigitalDriver)
+ {
+-#ifdef CLIENT_MILES_DEV_FACADE
++#ifdef VIDEO_LIST_BINK_PIPE
+ 	bool binkInstalled = PipeBinkVideoNamespace::install(hMilesDigitalDriver);
+ #else
+ 	bool binkInstalled = BinkVideoNamespace::install(hMilesDigitalDriver);
+@@ -87,7 +95,7 @@
+ 	delete s_videoMap;
+ 	s_videoMap = NULL;
+ 
+-#ifdef CLIENT_MILES_DEV_FACADE
++#ifdef VIDEO_LIST_BINK_PIPE
+ 	PipeBinkVideoNamespace::remove();
+ #else
+ 	BinkVideoNamespace::remove();
+@@ -127,7 +135,7 @@
+ 		}
+ 		else
+ 		{
+-#ifdef CLIENT_MILES_DEV_FACADE
++#ifdef VIDEO_LIST_BINK_PIPE
+ 			result = PipeBinkVideo::create(name);
+ #else
+ 			result = BinkVideo::newBinkVideo(name);

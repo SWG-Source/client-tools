@@ -1,0 +1,148 @@
+--- a/src/engine/client/library/clientObject/src/shared/camera/GameCamera.cpp
++++ b/src/engine/client/library/clientObject/src/shared/camera/GameCamera.cpp
+@@ -143,10 +143,13 @@
+ void GameCamera::jitter (const Vector& jitterDirection_w, const float jitterTime, const float jitterAngle, const float jitterFrequency)
+ {
+ 	m_jittering         = !ms_disableCameraJitter;
+ 	m_jitterDirection_w = jitterDirection_w;
+ 	m_jitterAngle       = jitterAngle;
+ 	m_jitterFrequency   = jitterFrequency;
+ 	m_jitterTimer.setExpireTime (jitterTime);
++	if (m_jittering)
++		swg::nextgen::wave3::GameFeelNextGenWireBridge::instance().onLegacyJitter(
++			jitterDirection_w.x, jitterDirection_w.y, jitterDirection_w.z, jitterTime, jitterAngle, jitterFrequency);
+ }
+ 
+ //-------------------------------------------------------------------
+@@ -162,23 +165,24 @@
+ 
+ float GameCamera::alter (float elapsedTime)
+ {
+-	//-- jitter
++	//-- Wave 3: single-tick 6-DOF Perlin trauma^2 shake (fixes double updateZero bug at legacy lines 167, 177)
+ 	{
+-		if (m_jittering && m_jitterTimer.updateZero (elapsedTime))
+-			m_jittering = false;
+-
+-		if (m_jittering)
++		swg::nextgen::gamefeel::CameraBasis basis(
++			swg::nextgen::gamefeel::Vec3(getObjectFrameI_w().x, getObjectFrameI_w().y, getObjectFrameI_w().z),
++			swg::nextgen::gamefeel::Vec3(getObjectFrameJ_w().x, getObjectFrameJ_w().y, getObjectFrameJ_w().z),
++			swg::nextgen::gamefeel::Vec3(getObjectFrameK_w().x, getObjectFrameK_w().y, getObjectFrameK_w().z));
++		swg::nextgen::gamefeel::CameraShakeOffset const shakeOffset =
++			swg::nextgen::wave3::GameFeelNextGenWireBridge::instance().tickFrame(elapsedTime, basis);
++		m_jittering = !ms_disableCameraJitter &&
++			swg::nextgen::wave3::GameFeelNextGenWireBridge::instance().getShake().isShaking();
++		if (m_jittering)
+ 		{
+-			const float angle = m_jitterAngle * m_jitterTimer.getRemainingRatio ();
+-
+-			yaw_o (Random::randomReal (-angle * 0.5f, angle * 0.5f));
+-			pitch_o (Random::randomReal (-angle * 0.5f, angle * 0.5f));
+-
+-			if (m_jitterTimer.updateZero (elapsedTime))
+-				m_jittering = false;
++			yaw_o(shakeOffset.yawRad);
++			pitch_o(shakeOffset.pitchRad);
++			roll_o(shakeOffset.rollRad);
++			move_o(Vector(shakeOffset.translation.x, shakeOffset.translation.y, shakeOffset.translation.z));
+ 		}
+ 	}
+--- a/src/engine/client/library/clientGame/src/shared/camera/FreeChaseCamera.cpp
++++ b/src/engine/client/library/clientGame/src/shared/camera/FreeChaseCamera.cpp
+@@ -550,11 +550,13 @@
+ 
+ 	if (turnTotal > 0.0f && m_lastTurnRate >= 0.0f && turnTotal > m_lastTurnRate)
+ 	{
+-		turnTotal = linearInterpolate (m_lastTurnRate, turnTotal, elapsedTime);
++		float const alpha = 1.0f - expf(-12.0f * clamp(0.0f, elapsedTime, 0.10f));
++		turnTotal = linearInterpolate (m_lastTurnRate, turnTotal, alpha);
+ 	}
+ 	else if (turnTotal < 0.0f && m_lastTurnRate <= 0.0f && turnTotal < m_lastTurnRate)
+ 	{
+-		turnTotal = linearInterpolate (m_lastTurnRate, turnTotal, elapsedTime);
++		float const alpha = 1.0f - expf(-12.0f * clamp(0.0f, elapsedTime, 0.10f));
++		turnTotal = linearInterpolate (m_lastTurnRate, turnTotal, alpha);
+ 	}
+@@ -599,7 +601,8 @@
+ 		m_zoom *= zoomMultiplier;
+ 	}
+ 
+-	m_currentZoom = linearInterpolate (m_currentZoom, m_zoom, ms_cameraZoomSpeed);
++	float const zoomAlpha = 1.0f - expf(-10.0f * clamp(0.0f, elapsedTime, 0.10f));
++	m_currentZoom = linearInterpolate (m_currentZoom, m_zoom, zoomAlpha);
+ 
+@@ -623,7 +626,9 @@
+ 				targetObject = mountCreature;
+ 		}
+ 
+ 		setTransform_o2p (targetObject->getTransform_o2c ());
++		// Wave 3 seam: apply CameraFollowSmoother + CameraLookAhead offset here using
++		// GameFeelNextGenWireBridge::instance().getFollow() / getLookAhead().
+ 
+ 		CellProperty::setPortalTransitionsEnabled (true);
+@@ -637,7 +642,8 @@
+ 		//-- yaw the world yaw amount
+ 		yaw_o (m_yaw_w + (ms_cameraMode == CM_chase ? m_offsetYaw_w : 0.f));
+ 
+-		m_offset = Vector::linearInterpolate(m_offset, m_desiredOffset, elapsedTime);
++		float const offsetAlpha = 1.0f - expf(-8.0f * clamp(0.0f, elapsedTime, 0.10f));
++		m_offset = Vector::linearInterpolate(m_offset, m_desiredOffset, offsetAlpha);
+ 
+ 		move_o(Vector(m_offset.x, m_offset.y + ms_vehicleCameraOffsetY, m_offset.z));
+--- a/src/engine/client/library/clientGame/src/shared/combat/ClientCombatPlaybackManager.cpp
++++ b/src/engine/client/library/clientGame/src/shared/combat/ClientCombatPlaybackManager.cpp
+@@ -1045,13 +1045,21 @@
+ 	{
+ 		if ((attackerObject == playerObject) && (info.getDefenderDefense() == ClientCombatActionInfo::DD_hit))
+ 		{
+ 			// The player is the attacker and the player successfully hits, so bump up the priority of the visuals.
+ 			effectiveScriptPriority += ConfigClientGame::getPlayerAttackerCombatPriorityBoost();
++			if (defenderObject)
++				swg::nextgen::wave3::GameFeelNextGenWireBridge::instance().onCombatHit(
++					attackerObject->getNetworkId().getValue(), defenderObject->getNetworkId().getValue(),
++					true, false, info.getDamageAmount());
+ 		}
+ 		else if ((defenderObject == playerObject) && (info.getDefenderDefense() == ClientCombatActionInfo::DD_hit))
+ 		{
+ 			// The player is the defender and the player gets hit, so bump up the priority of the visuals.
+ 			effectiveScriptPriority += ConfigClientGame::getPlayerDefenderCombatPriorityBoost();
++			if (attackerObject)
++				swg::nextgen::wave3::GameFeelNextGenWireBridge::instance().onCombatHit(
++					attackerObject->getNetworkId().getValue(), defenderObject->getNetworkId().getValue(),
++					false, true, info.getDamageAmount());
+ 		}
+--- a/src/engine/client/library/clientGame/src/shared/clientEffect/ClientEffect.cpp
++++ b/src/engine/client/library/clientGame/src/shared/clientEffect/ClientEffect.cpp
+@@ -94,8 +94,9 @@
+ 
+ 			if (distanceSquared < falloffSquared)
+ 			{
+ 				const float ratio = 1.f - (distanceSquared / falloffSquared);
+-				camera->jitter(Vector::unitX, time, magnitude * ratio, frequency);
++				Vector dir_w = cameraPosition_w - objectPosition_w;
++				dir_w.normalize();
++				camera->jitter(dir_w, time, magnitude * ratio, frequency);
+ 			}
+ 		}
+ 	}
+@@ -110,6 +111,7 @@
+ 	if(distanceFromEffectToPlayer < range)
+ 	{
+ 		if(forceFeedbackTemplate)
+ 			forceFeedbackTemplate->playEffect(iterations);
++		swg::nextgen::wave3::GameFeelNextGenWireBridge::instance().onClientEffectImpact(distanceFromEffectToPlayer, range, 0.85f);
+ 	}
+ }
+--- a/src/engine/client/library/clientSkeletalAnimation/src/shared/appearance/SkeletalAppearance2.cpp
++++ b/src/engine/client/library/clientSkeletalAnimation/src/shared/appearance/SkeletalAppearance2.cpp
+@@ -1461,7 +1461,9 @@
+ 	// alter the animation resolver.  this will move the animation forward
+ 	// for the skeleton.  still needs evaluate called to evaluate the
+ 	// animation.
+-	m_animationResolver->alter(deltaTime);
++	uint64_t const ownerId = getOwner() ? static_cast<uint64_t>(getOwner()->getNetworkId().getValue()) : 0u;
++	float const visualDt = swg::nextgen::wave3::GameFeelNextGenWireBridge::instance().resolveVisualAlterDt(ownerId, deltaTime);
++	m_animationResolver->alter(visualDt);
+ 
+ 	//-- Stop memory usage tracking.

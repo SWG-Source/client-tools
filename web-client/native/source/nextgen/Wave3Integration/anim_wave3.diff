@@ -1,0 +1,70 @@
+--- a/src/engine/client/library/clientSkeletalAnimation/src/shared/appearance/Skeleton.cpp
++++ b/src/engine/client/library/clientSkeletalAnimation/src/shared/appearance/Skeleton.cpp
+@@ -1465,6 +1465,16 @@
+ 			destTransform.multiply(*parentToRootTransform, jointToParentTransform);
+ 
+ 			//-- Apply transform modifiers.
++			while (modifierItPtr && ((*modifierItPtr)->first < globalTransformIndex))
++			{
++				++modifierIt;
++				if (modifierIt == modifierEndIt)
++				{
++					modifierItPtr = 0;
++					break;
++				}
++			}
++
+ 			while (modifierItPtr && ((*modifierItPtr)->first == globalTransformIndex))
+ 			{
+ 				// Get modifier.
+@@ -1486,6 +1496,9 @@
+ 		}
+ 
+ 		//-- handle segment hardpoints
++		// Wave 3 seam: run Foot IK (solveFootIk), procedural breathing/lean
++		// (evaluateProceduralPose), and cosmetic ragdoll overrides here before
++		// calculateHardpointToRootTransforms() so attachments stay locked to bones.
+ 		segment->calculateHardpointToRootTransforms(segment->getFirstTransformIndex(), m_jointToRootTransforms);
+ 	}
+ 
+--- a/src/engine/client/library/clientGame/src/shared/controller/CreatureController.cpp
++++ b/src/engine/client/library/clientGame/src/shared/controller/CreatureController.cpp
+@@ -748,6 +748,14 @@
+ 							ClientCombatPlaybackManager::stopAllPlaybackScriptsForObject(*ownerObject, posture);
+ 
+ 							ownerObject->setVisualPosture(posture);
++
++							// Wave 3 seam: strictly cosmetic death ragdoll trigger (never alters collision capsule)
++							// if (posture == Postures::Dead && !m_isSwimming &&
++							//     swg::nextgen::wave3::AnimNextGenWireBridge::instance().getConfig().enableCosmeticDeathRagdoll)
++							// {
++							//     swg::nextgen::wave3::beginCosmeticDeathRagdoll(
++							//         adapter, bodies, limits, hitBone, hitImpulse_w, hitPoint_w);
++							// }
+ 
+ #ifdef _DEBUG
+ 							CreatureInfo::PostureState postureState = CreatureInfo::PS_incapacitatedBySetPostureMessage;
+--- a/src/engine/client/library/clientSkeletalAnimation/src/shared/appearance/SoftwareBlendSkeletalShaderPrimitive.cpp
++++ b/src/engine/client/library/clientSkeletalAnimation/src/shared/appearance/SoftwareBlendSkeletalShaderPrimitive.cpp
+@@ -422,6 +422,10 @@
+ 
+ float SoftwareBlendSkeletalShaderPrimitive::alter(real deltaTime)
+ {
++	// Wave 3 seam: advance optional XPBD cloth simulation when attached to this primitive.
++	// if (m_clothState && swg::nextgen::wave3::AnimNextGenWireBridge::instance().getConfig().enableXpbdCloth)
++	//     m_clothState->clothSolver.step(boneWorldTransforms, colliders, m_clothState->clothParams, m_clothState->accumulatedTimeSec, deltaTime);
++
+ 	return m_shader->alter(deltaTime);
+ }
+ 
+@@ -1412,6 +1416,12 @@
+ 	//-- Handle skinning if we're going to do it.
+ 	switch (m_skinningMode)
+ 	{
+ 		case SM_softSkinning:
+ 		{
++			// Wave 3 seam: if dynamic TAG_BLTS morph weights are active on this instance,
++			// invoke swg::nextgen::wave3::evaluateDynamicMorphs() into per-instance scratch
++			// buffers before fillVertexBuffer() without mutating shared template m_sourceVectors.
+ 			fillVertexBuffer(transformCount, transformArray, iterator);
+ 		} break;
