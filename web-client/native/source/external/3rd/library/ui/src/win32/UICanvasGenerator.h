@@ -31,6 +31,7 @@ private:
 class UICanvasFactory
 {
 public:
+	virtual ~UICanvasFactory() {}
 
 	virtual UICanvas *CreateCanvas( const std::string & shaderName, const std::string & textureName) const = 0;	
 };
