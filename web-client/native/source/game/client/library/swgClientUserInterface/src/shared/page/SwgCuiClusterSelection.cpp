@@ -252,6 +252,15 @@ m_hasRecommended         (false)
 	getCodeDataObject (TUIPage,       m_main2,             "main2");
 	getCodeDataObject (TUIText,       m_recommendedGalaxy, "recommendedGalaxy");
 
+	// The stock row shrinks vertically with the dialog, clipping Change Galaxy.
+	// Restore its authored height even if the page was packed before activation.
+	UIWidget * const row = m_changeGalaxy->GetParentWidget ();
+	if (row && row == m_recommendedGalaxy->GetParentWidget () && row->GetMaximumSize ().y == 24)
+	{
+		IGNORE_RETURN (row->SetPropertyNarrow (UIWidget::PropertyName::PackSize, "a,f"));
+		row->SetHeight (24);
+	}
+
 	getCodeDataObject (TUITable,      m_table,        "table");
 	m_model = NON_NULL (safe_cast<UITableModelDefault *>(m_table->GetTableModel ()));
 

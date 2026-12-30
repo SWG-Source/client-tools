@@ -603,9 +603,9 @@ CuiWidget3dObjectListViewer *     SwgCuiInventoryContainer::getViewerForObject (
 		Object * objInCachedViewer = viewer->getLastObject();
 		if(!objInCachedViewer)
 		{
-			//For some reason, this object has been deleted in the meantime, invalidate the viewer
+			// A replacement may reuse this network ID before the next icon refresh.
+			removeViewer(networkId, viewer);
 			viewer = NULL;
-			m_viewers->erase(it);
 		}
 	}
 

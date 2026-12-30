@@ -83,7 +83,15 @@ namespace
 	bool ms_renderPivotFrame;
 #endif
 
-	int   ms_cameraMode = 1;
+	int   ms_cameraMode = FreeChaseCamera::CM_chase;
+
+	constexpr FreeChaseCamera::CameraMode effectiveMode(int preference, bool modeless)
+	{
+		return modeless || preference != FreeChaseCamera::CM_free ? FreeChaseCamera::CM_chase : FreeChaseCamera::CM_free;
+	}
+	static_assert(effectiveMode(FreeChaseCamera::CM_free, false) == FreeChaseCamera::CM_free, "free preference");
+	static_assert(effectiveMode(FreeChaseCamera::CM_free, true) == FreeChaseCamera::CM_chase, "temporary chase");
+	static_assert(effectiveMode(FreeChaseCamera::CM_chase, false) == FreeChaseCamera::CM_chase, "chase preference");
 	int   ms_currentSetting = -1;
 	float ms_pitch;
 	float ms_cameraZoomSpeed;
@@ -407,11 +415,8 @@ float FreeChaseCamera::alter (float elapsedTime)
 
 	const bool useModeless = CuiPreferences::getUseModelessInterface();
 
-	// hack to force camera mode in modeless interface.
-	if ( useModeless )
-	{
-		ms_cameraMode = CM_chase;
-	}
+	// Modeless input requires chase behavior without changing the stored preference.
+	CameraMode mode = effectiveMode(ms_cameraMode, useModeless);
 
 	alterCheckPostureOffsets ();
 	
@@ -455,7 +460,11 @@ float FreeChaseCamera::alter (float elapsedTime)
 			break;
 
 		case CM_chaseCamera:
-			setCameraMode ( useModeless || ( ms_cameraMode == CM_free ) ? CM_chase : CM_free);
+			if (!useModeless)
+			{
+				mode = mode == CM_free ? CM_chase : CM_free;
+				setCameraMode(mode);
+			}
 			m_spinning = false;
 			break;
 
@@ -498,7 +507,7 @@ float FreeChaseCamera::alter (float elapsedTime)
 	
 		case CM_cameraLock:
 			{
-				if (ms_cameraMode == CM_chase)
+				if (mode == CM_chase)
 					shouldLock = true;
 
 				m_spinning = false;
@@ -531,16 +540,10 @@ float FreeChaseCamera::alter (float elapsedTime)
 			m_yaw_w += m_offsetYaw_w;
 			m_offsetYaw_w = 0;
 		}
-		else
+		else if (currentSpeed > 0.f)
 		{
-			// slowly orbit the camera back to behind the avatar,
-			// but only when he's moving
-			float speed = playerCreatureController->getCurrentSpeed();
-
-			if ( speed > 0.f )
-			{
-				m_offsetYaw_w *= 1.0f - std::min( elapsedTime * cs_cameraSnapBackSpeedModifier, 1.0f );
-			}
+			// Only a moving avatar should pull the camera back behind it.
+			m_offsetYaw_w *= 1.0f - std::min( elapsedTime * cs_cameraSnapBackSpeedModifier, 1.0f );
 		}
 	}
 
@@ -577,7 +580,7 @@ float FreeChaseCamera::alter (float elapsedTime)
 	
 	if ( playerCreatureController )
 	{
-		if ( !m_firstPerson && ms_cameraMode != CM_chase ) // <- this will always be false in modeless because ms_cameraMode is never CM_chase
+		if ( !m_firstPerson && mode != CM_chase )
 		{
 			turnTotal *= std::min (1.0f, currentSpeed);
 		}
@@ -591,13 +594,13 @@ float FreeChaseCamera::alter (float elapsedTime)
 	}
 
 	// A queued camera switch, lock or turn can still change the offset this frame.
-	CameraTransition::resolveYaw(ms_cameraMode == CM_chase, m_yaw_w, m_offsetYaw_w);
+	CameraTransition::resolveYaw(mode == CM_chase, m_yaw_w, m_offsetYaw_w);
 
 	if (playerCreatureController)
 	{
 		playerCreatureController->setDesiredYaw_w(
 			m_yaw_w,
-			ms_cameraMode == CM_chase && mouseLookState != CuiIoWin::MouseLookState_Camera  );
+			mode == CM_chase && mouseLookState != CuiIoWin::MouseLookState_Camera  );
 
 	}
 	
@@ -661,7 +664,7 @@ float FreeChaseCamera::alter (float elapsedTime)
 			yaw_o (-getObjectFrameK_w ().theta ());
 
 		//-- yaw the world yaw amount
-		yaw_o (m_yaw_w + (ms_cameraMode == CM_chase ? m_offsetYaw_w : 0.f));
+		yaw_o (m_yaw_w + (mode == CM_chase ? m_offsetYaw_w : 0.f));
 
 		m_offset = Vector::linearInterpolate(m_offset, m_desiredOffset, CameraEase::share (ms_glideSpeed, elapsedTime));
 
@@ -752,7 +755,7 @@ float FreeChaseCamera::alter (float elapsedTime)
 
 #ifdef _DEBUG
 	DEBUG_REPORT_PRINT (ms_debugReport, ("firstPerson = %s\n", isFirstPerson () ? "yes" : "no"));
-	DEBUG_REPORT_PRINT (ms_debugReport, ("mode        = %s\n", ms_cameraMode ? "chase" : "free"));
+	DEBUG_REPORT_PRINT (ms_debugReport, ("mode        = %s\n", mode ? "chase" : "free"));
 	DEBUG_REPORT_PRINT (ms_debugReport, ("yaw         = %1.2f\n", m_yaw_w));
 	DEBUG_REPORT_PRINT (ms_debugReport, ("offsetYaw   = %1.2f\n", m_offsetYaw_w));
 	DEBUG_REPORT_PRINT (ms_debugReport, ("pitch       = %1.2f\n", ms_pitch));
@@ -870,7 +873,7 @@ void FreeChaseCamera::setCameraMode (const CameraMode mode)
 
 FreeChaseCamera::CameraMode  FreeChaseCamera::getCameraMode ()
 {
-	return static_cast<CameraMode>(ms_cameraMode);
+	return effectiveMode(ms_cameraMode, CuiPreferences::getUseModelessInterface());
 }
 
 //----------------------------------------------------------------------

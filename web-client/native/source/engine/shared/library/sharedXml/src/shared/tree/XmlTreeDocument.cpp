@@ -101,7 +101,7 @@ XmlTreeDocument* XmlTreeDocument::createDocument(const char * rootNodeName)
 	DEBUG_WARNING( !treeDoc, ("Attempted to make new XmlTreeDoc but failed") );
 	if (!treeDoc)
 	{
-		xmlFree(doc);
+		xmlFreeDoc(doc);
 		return 0;
 	}
 	treeDoc->fetch();
@@ -113,7 +113,7 @@ XmlTreeDocument* XmlTreeDocument::createDocument(const char * rootNodeName)
 XmlTreeDocument * XmlTreeDocument::buildDocumentFromText(const std::string &inputText)
 {
 	xmlDoc *doc;
-	doc = xmlParseMemory(inputText.c_str(), inputText.length());
+	doc = xmlReadMemory(inputText.c_str(), inputText.length(), 0, 0, XML_PARSE_NONET);
 	if(!doc)
 	{
 		DEBUG_FATAL(true, ("Attempted to parse XML document from memory buffer, but failed."));
@@ -123,7 +123,7 @@ XmlTreeDocument * XmlTreeDocument::buildDocumentFromText(const std::string &inpu
 	if(!treeDoc)
 	{
 		DEBUG_FATAL(true, ("Failure building XmlTreeDocument after successful parsing of memory buffer."));
-		xmlFree(doc);
+		xmlFreeDoc(doc);
 		return 0;
 	}
 	treeDoc->fetch();
