@@ -49,6 +49,9 @@ namespace
 
 //----------------------------------------------------------------------
 
+#ifdef _WIN64
+namespace KuatPreview { bool world(); extern bool waiting; bool enabled(); bool start(); int poll(); void stop(); }
+#endif
 SwgCuiLoginScreen::SwgCuiLoginScreen (UIPage & page) :
 CuiMediator       ("SwgCuiLoginScreen", page),
 UIEventCallback   (),
@@ -76,31 +79,34 @@ m_connecting      (false)
 	getCodeDataObject (TUIPage,    m_pageSession,     "pageSession");
 	getCodeDataObject (TUIPage,    m_pageNormal,      "pageNormal");
 
-	const char* const sessionId = CuiLoginManager::getSessionIdKey ();
-
-	if (sessionId)
+#ifdef _WIN64
+	if (!KuatPreview::enabled() && !KuatPreview::world())
+#endif
 	{
-		m_usernameTextbox->SetLocalText (Unicode::emptyString);
-		m_passwordTextbox->SetLocalText (Unicode::narrowToWide (sessionId));
-	}
-	else
-	{
-		if (ConfigClientGame::getLoginClientID()) {
-			m_usernameTextbox->SetLocalText(Unicode::narrowToWide(ConfigClientGame::getLoginClientID()));
-		}
-		else {
-			m_usernameTextbox->SetLocalText(Unicode::emptyString);
-		}
+		const char* const sessionId = CuiLoginManager::getSessionIdKey ();
 
-		if (ConfigClientGame::getLoginClientPassword()) {
-			m_passwordTextbox->SetLocalText(Unicode::narrowToWide(ConfigClientGame::getLoginClientPassword()));
+		if (sessionId)
+		{
+			m_usernameTextbox->SetLocalText (Unicode::emptyString);
+			m_passwordTextbox->SetLocalText (Unicode::narrowToWide (sessionId));
 		}
-		else {
-			m_passwordTextbox->SetLocalText(Unicode::emptyString);
+		else
+		{
+			if (ConfigClientGame::getLoginClientID()) {
+				m_usernameTextbox->SetLocalText(Unicode::narrowToWide(ConfigClientGame::getLoginClientID()));
+			}
+			else {
+				m_usernameTextbox->SetLocalText(Unicode::emptyString);
+			}
+
+			if (ConfigClientGame::getLoginClientPassword()) {
+				m_passwordTextbox->SetLocalText(Unicode::narrowToWide(ConfigClientGame::getLoginClientPassword()));
+			}
+			else {
+				m_passwordTextbox->SetLocalText(Unicode::emptyString);
+			}
 		}
 	}
-
-	DEBUG_REPORT_LOG_PRINT (true, ("SwgCuiLoginScreen: username=%s, sessionId=%s\n", ConfigClientGame::getLoginClientID (), sessionId ? sessionId : "null"));
 
 	registerMediatorObject (getPage (),       true);
 	registerMediatorObject (*m_devButton,     true);
@@ -149,6 +155,18 @@ void SwgCuiLoginScreen::performActivate ()
 	connectToMessage (LoginConnection::Messages::LoginConnectionClosed);
 	connectToMessage (LoginConnection::Messages::LoginIncorrectClientId);
 
+#ifdef _WIN64
+	if (KuatPreview::enabled() || KuatPreview::world())
+	{
+		m_pageNormal->SetVisible(false);
+		m_pageSession->SetVisible(false);
+		m_devButton->SetVisible(false);
+		m_connecting = true;
+		setIsUpdating(true);
+		CuiTransition::signalTransitionReady(CuiMediatorTypes::LoginScreen);
+		return;
+	}
+#endif
 	m_usernameTextbox->SetSelected (true);
 	m_usernameTextbox->SetFocus ();
 
@@ -183,6 +201,14 @@ void SwgCuiLoginScreen::performActivate ()
 
 void SwgCuiLoginScreen::performDeactivate ()
 {
+#ifdef _WIN64
+	if (KuatPreview::enabled() || KuatPreview::world())
+	{
+		KuatPreview::stop();
+		KuatPreview::waiting = false;
+		if (KuatPreview::world()) GameNetwork::setUserPassword("");
+	}
+#endif
 	setIsUpdating (false);
 
 	if (m_messageBox != 0)
@@ -222,6 +248,9 @@ void SwgCuiLoginScreen::OnButtonPressed( UIWidget *context )
 
 void SwgCuiLoginScreen::ok ()
 {
+#ifdef _WIN64
+	if (KuatPreview::enabled() || KuatPreview::world()) return;
+#endif
 	UIString name;
 	UIString passwd;
 	
@@ -314,6 +343,39 @@ void SwgCuiLoginScreen::receiveMessage(const MessageDispatch::Emitter & source, 
 {
 
 	//----------------------------------------------------------------------
+
+#ifdef _WIN64
+	if (KuatPreview::enabled() || KuatPreview::world())
+	{
+		if (KuatPreview::waiting && !m_proceed &&
+			(message.isType(LoginConnection::Messages::LoginConnectionClosed) ||
+			 message.isType(LoginConnection::Messages::LoginIncorrectClientId)))
+		{
+			KuatPreview::waiting = false;
+			GameNetwork::setUserPassword("");
+		}
+		const CuiMessageBox::BoxMessage * const box = dynamic_cast<const CuiMessageBox::BoxMessage *>(&message);
+		if (box && box->getMessageBox() == m_messageBox)
+		{
+			const CuiMessageBox::CompletedMessage * const completed = dynamic_cast<const CuiMessageBox::CompletedMessage *>(&message);
+			if (completed)
+			{
+				KuatPreview::stop();
+				if (KuatPreview::waiting)
+				{
+					KuatPreview::waiting = false;
+					GameNetwork::disconnectLoginServer();
+					GameNetwork::setUserPassword("");
+				}
+				// Only an explicit Yes on the retry dialog starts another sign-in.
+				m_connecting = completed->getButtonType() == CuiMessageBox::GBT_Yes;
+			}
+			if (message.isType(CuiMessageBox::Messages::CLOSED))
+				m_messageBox = 0;
+		}
+		return;
+	}
+#endif
 
 	if(message.isType (LoginConnection::Messages::LoginConnectionOpened))
 	{
@@ -416,6 +478,9 @@ void SwgCuiLoginScreen::receiveMessage(const MessageDispatch::Emitter & source, 
 
 void SwgCuiLoginScreen::onAvatarListChanged (bool)
 {
+#ifdef _WIN64
+	if (KuatPreview::enabled() || (KuatPreview::world() && !KuatPreview::waiting)) return;
+#endif
 	if (m_connecting)
 	{
 		m_proceed = true;
@@ -428,6 +493,50 @@ void SwgCuiLoginScreen::update (float deltaTimeSecs)
 {
 	CuiMediator::update (deltaTimeSecs);
 
+#ifdef _WIN64
+	if ((KuatPreview::enabled() || KuatPreview::world()) && !m_proceed)
+	{
+		if (!m_connecting)
+		{
+			if (!m_messageBox)
+			{
+				deactivate();
+				CuiManager::terminateIoWin();
+			}
+			return;
+		}
+		if (!m_messageBox)
+		{
+			m_messageBox = CuiMessageBox::createWaitingBox(Unicode::narrowToWide(
+				"Logging in...\n\nComplete sign-in in your browser. Your characters will appear here when ready."));
+			m_messageBox->connectToMessages(*this);
+			KuatPreview::start();
+			return;
+		}
+		if (KuatPreview::waiting) return;
+		int const result = KuatPreview::poll();
+		if (result > 0 && KuatPreview::world())
+		{
+			KuatPreview::waiting = true;
+			m_messageBox->setText(Unicode::narrowToWide("Logging in to the test galaxy..."));
+			ConfigClientGame::setLoginServerAddress("127.0.0.1");
+			ConfigClientGame::setLoginServerPort(44453);
+			GameNetwork::connectLoginServer("127.0.0.1", 44453);
+			return;
+		}
+		if (!result) return;
+		m_connecting = false;
+		m_messageBox->closeMessageBox();
+		if (result < 0)
+		{
+			m_messageBox = CuiMessageBox::createYesNoBox(Unicode::narrowToWide(
+				"Could not complete sign-in or load your characters.\n\nTry again?"));
+			m_messageBox->connectToMessages(*this);
+			return;
+		}
+		m_proceed = true;
+	}
+#endif
 	if (m_proceed)
 	{
 		m_proceed = false;
@@ -437,3 +546,7 @@ void SwgCuiLoginScreen::update (float deltaTimeSecs)
 }
 
 //-----------------------------------------------------------------
+
+#ifdef _WIN64
+#include "KuatPreview.inl"
+#endif

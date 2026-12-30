@@ -90,6 +90,9 @@ void LoginConnection::onConnectionOpened()
 	{
 		LoginClientId	id(sendUserName ? GameNetwork::getUserName() : "", GameNetwork::getUserPassword());
 		send(id, true);
+#ifdef _WIN64
+		if (getenv("SWG_PRIVATE_WORLD_TEST")) GameNetwork::setUserPassword("");
+#endif
 	}
 	
 

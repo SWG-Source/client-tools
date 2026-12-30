@@ -142,6 +142,9 @@ namespace
 
 //----------------------------------------------------------------------
 
+#ifdef _WIN64
+namespace KuatPreview { bool enabled(); int size(); const wchar_t *name(int); }
+#endif
 SwgCuiAvatarSelection::SwgCuiAvatarSelection (UIPage & page) :
 CuiMediator              ("SwgCuiAvatarSelection", page),
 UIEventCallback          (),
@@ -382,6 +385,28 @@ void SwgCuiAvatarSelection::refreshList (bool updateSelection)
 	UITableModelDefault * const model = NON_NULL (safe_cast<UITableModelDefault *>(m_table->GetTableModel ()));
 	model->ClearData ();
 
+#ifdef _WIN64
+	if (KuatPreview::enabled())
+	{
+		m_hideClosed->SetVisible(false);
+		m_createButton->SetEnabled(false);
+		m_deleteButton->SetEnabled(false);
+		m_okButton->SetEnabled(false);
+		m_objectViewer->SetVisible(false);
+		for (int i = 0; i < KuatPreview::size(); ++i)
+		{
+			UIString const name(KuatPreview::name(i));
+			std::string const key = Unicode::wideToNarrow(name);
+			model->AppendCell(0, key.c_str(), name);
+			model->AppendCell(1, key.c_str(), L"Kuat");
+			model->AppendCell(2, key.c_str(), Unicode::emptyString);
+			model->AppendCell(3, key.c_str(), L"Read only");
+		}
+		m_table->Link();
+		m_table->SelectRow(0);
+		return;
+	}
+#endif
 	typedef CuiLoginManager::AvatarInfoVector AvatarInfoVector;
 
 	CuiLoginManager::AvatarInfoVector aiv;
@@ -624,6 +649,9 @@ void SwgCuiAvatarSelection::addAvatar (const CuiLoginManagerAvatarInfo & avatarI
 
 bool SwgCuiAvatarSelection::autoConnectOk () const
 {
+#ifdef _WIN64
+	if (KuatPreview::enabled()) return false;
+#endif
 	if (ConfigClientGame::getNextAutoConnectToGameServer ())
 		return true;
 
@@ -717,6 +745,9 @@ void SwgCuiAvatarSelection::updateAvatarSelection ()
 		WARNING (selectionName.empty (), ("Empty selection name"));
 
 		m_avatarNameText->SetLocalText (selectionName);
+#ifdef _WIN64
+		if (KuatPreview::enabled()) return;
+#endif
 
 		std::string networkIdStr;
 		if (!cellData->GetPropertyNarrow (Properties::AvatarNetworkId, networkIdStr))
@@ -1094,6 +1125,9 @@ void SwgCuiAvatarSelection::clearCharacterList ()
 
 void SwgCuiAvatarSelection::requestAvatarSelection ()
 {
+#ifdef _WIN64
+	if (KuatPreview::enabled()) return;
+#endif
 	if (getCurrentlySelectedAvatar ())
 	{
 		ConfigClientGame::setNextAutoConnectToGameServer (false);
@@ -1163,6 +1197,9 @@ void SwgCuiAvatarSelection::requestAvatarSelection ()
 
 void SwgCuiAvatarSelection::requestAvatarDeletion  ()
 {
+#ifdef _WIN64
+	if (KuatPreview::enabled()) return;
+#endif
 	if (getCurrentlySelectedAvatar (false))
 	{
 		if (m_messageBox)
@@ -1312,6 +1349,9 @@ void SwgCuiAvatarSelection::performDelete ()
 
 void SwgCuiAvatarSelection::reconnectLoginServer (bool forDelete)
 {
+#ifdef _WIN64
+	if (KuatPreview::enabled()) return;
+#endif
 	m_waitingLoginForSelect = false;
 	m_waitingLoginForCreate = false;
 	
@@ -1373,6 +1413,9 @@ void SwgCuiAvatarSelection::onDeleteAvatarConfirmation(CuiLoginManagerAvatarInfo
 
 void SwgCuiAvatarSelection::handleCreate ()
 {
+#ifdef _WIN64
+	if (KuatPreview::enabled()) return;
+#endif
 	if (m_waitingLoginForSelect || m_waitingLoginForDelete)
 		return;
 	

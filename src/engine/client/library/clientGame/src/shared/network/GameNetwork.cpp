@@ -333,6 +333,9 @@ void GameNetwork::addObject(Object * object)
 
 void GameNetwork::connectConnectionServer(const std::string & address, const unsigned short port, const std::string & name)
 {
+#ifdef _WIN64
+	if (getenv("SWG_PRIVATE_WORLD_TEST") && (address != "127.0.0.1" || (port != 44463 && port != 44464))) return;
+#endif
 	DEBUG_FATAL(s_instance == 0, ("GameNetwork not installed"));
 	disconnectConnectionServer();
 	NetworkSetupData setupData;
@@ -360,6 +363,9 @@ void GameNetwork::connectAuthenticatedLoginServer(const std::string& address, un
 
 void GameNetwork::connectLoginServer(const std::string & address, const unsigned short port)
 {
+#ifdef _WIN64
+	if (getenv("SWG_PRIVATE_WORLD_TEST") && (address != "127.0.0.1" || (port != 44453 || getUserPassword().size() != 64))) return;
+#endif
 	DEBUG_FATAL(s_instance == 0, ("GameNetwork not installed"));
 	disconnectLoginServer();
 	NetworkSetupData setupData;
