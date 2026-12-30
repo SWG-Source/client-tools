@@ -50,7 +50,7 @@ namespace
 //----------------------------------------------------------------------
 
 #ifdef _WIN64
-namespace KuatPreview { bool world(); extern bool waiting; bool enabled(); bool start(); int poll(); void stop(); }
+namespace KuatPreview { bool quic(); void connectQuic(); bool world(); extern bool waiting; bool enabled(); bool start(); int poll(); void stop(); }
 #endif
 SwgCuiLoginScreen::SwgCuiLoginScreen (UIPage & page) :
 CuiMediator       ("SwgCuiLoginScreen", page),
@@ -521,7 +521,12 @@ void SwgCuiLoginScreen::update (float deltaTimeSecs)
 			m_messageBox->setText(Unicode::narrowToWide("Logging in to the test galaxy..."));
 			ConfigClientGame::setLoginServerAddress("127.0.0.1");
 			ConfigClientGame::setLoginServerPort(44453);
-			GameNetwork::connectLoginServer("127.0.0.1", 44453);
+#if defined(SWG_DATAGRAM_DRIVER) && defined(SWG_MSQUIC_RUNTIME)
+			if (KuatPreview::quic())
+				KuatPreview::connectQuic();
+			else
+#endif
+				GameNetwork::connectLoginServer("127.0.0.1", 44453);
 			return;
 		}
 		if (!result) return;

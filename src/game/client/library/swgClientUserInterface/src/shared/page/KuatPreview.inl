@@ -1,13 +1,36 @@
-// Development-only browser helper. World mode uses the isolated loopback relay.
+// Development-only browser helper. The native QUIC build connects directly to the isolated galaxy.
 #include <windows.h>
 namespace KuatPreview
 {
 	struct Row { __int64 id; int length; wchar_t name[65]; };
 	static Row rows[32];
 	static int count;
-	static HANDLE process, reader;
+	static HANDLE process, reader, writer;
+#if defined(SWG_DATAGRAM_DRIVER) && defined(SWG_MSQUIC_RUNTIME)
+    bool quic() { return true; }
+    extern "C" __declspec(dllimport) void DiscardSwgDriver(SwgDatagramDriver*);
+    static HANDLE handshake;
+    static SwgDatagramDriver* loginDriver;
+    static SwgDatagramDriver* worldDriver;
+    static SwgDatagramDriver* provideWorld(const std::string& address, unsigned short port, const std::string& name)
+    {
+        if (address != "127.0.0.1" || port != 44463 || name != "swg") return 0;
+        SwgDatagramDriver* result = worldDriver;
+        worldDriver = 0;
+        return result;
+    }
+    void connectQuic()
+    {
+        GameNetwork::connectAuthenticatedLoginServer("127.0.0.1",44453,*loginDriver,provideWorld);
+        loginDriver = 0;
+    }
+    extern "C" __declspec(dllimport) HANDLE BeginSwgLogin(HANDLE,HANDLE,SwgDatagramDriver**,SwgDatagramDriver**);
+#else
+	bool quic() { return getenv("SWG_QUIC_TEST") != 0; }
+#endif
 
-	bool world() { return getenv("SWG_PRIVATE_WORLD_TEST") != 0; }
+
+	bool world() { return quic() || getenv("SWG_PRIVATE_WORLD_TEST") != 0; }
 	bool waiting = false;
 	bool enabled()
 	{
@@ -24,6 +47,15 @@ namespace KuatPreview
 			CloseHandle(process);
 			process = 0;
 		}
+#if defined(SWG_DATAGRAM_DRIVER) && defined(SWG_MSQUIC_RUNTIME)
+		if (handshake)
+		{
+			WaitForSingleObject(handshake, INFINITE);
+			CloseHandle(handshake);
+			handshake = 0;
+		}
+#endif
+		if (writer) { CloseHandle(writer); writer = 0; }
 		if (reader)
 		{
 			CloseHandle(reader);
@@ -34,6 +66,11 @@ namespace KuatPreview
 	bool start()
 	{
 		stop();
+#if defined(SWG_DATAGRAM_DRIVER) && defined(SWG_MSQUIC_RUNTIME)
+		DiscardSwgDriver(loginDriver);
+		DiscardSwgDriver(worldDriver);
+		loginDriver = worldDriver = 0;
+#endif
 		count = 0;
 		wchar_t path[MAX_PATH];
 		DWORD size = GetModuleFileNameW(0, path, MAX_PATH);
@@ -41,27 +78,33 @@ namespace KuatPreview
 		wcsrchr(path, L'\\')[1] = 0;
 		if (wcscat_s(path, L"account-login\\Swg.LoginProbe.exe")) return false;
 		SECURITY_ATTRIBUTES sa = { sizeof(sa), 0, TRUE };
-		HANDLE handles[2] = {};
+		HANDLE handles[3] = {};
 		if (!CreatePipe(&reader, &handles[0], &sa, 16384)) return false;
 		handles[1] = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
 			&sa, OPEN_EXISTING, 0, 0);
+		if (quic() && !CreatePipe(&handles[2], &writer, &sa, 4096))
+		{
+			CloseHandle(handles[0]); CloseHandle(handles[1]); stop(); return false;
+		}
 		STARTUPINFOEXW si = {};
 		si.StartupInfo.cb = sizeof(si);
 		si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
 		si.StartupInfo.hStdOutput = handles[0];
-		si.StartupInfo.hStdInput = si.StartupInfo.hStdError = handles[1];
+		si.StartupInfo.hStdError = handles[1];
+		si.StartupInfo.hStdInput = quic() ? handles[2] : handles[1];
 		SIZE_T bytes = 0;
 		InitializeProcThreadAttributeList(0, 1, 0, &bytes);
 		si.lpAttributeList = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(HeapAlloc(GetProcessHeap(), 0, bytes));
 		PROCESS_INFORMATION pi = {};
 		wchar_t preview[] = L"Swg.LoginProbe.exe --kuat-preview";
 		wchar_t game[] = L"Swg.LoginProbe.exe --world-test";
-		wchar_t *command = world() ? game : preview;
+		wchar_t secure[] = L"Swg.LoginProbe.exe --quic-test";
+		wchar_t *command = quic() ? secure : (world() ? game : preview);
 		if (si.lpAttributeList && InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &bytes))
 		{
 			if (handles[1] != INVALID_HANDLE_VALUE &&
 				UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-					handles, sizeof(handles), 0, 0) &&
+					handles, (quic() ? 3 : 2) * sizeof(HANDLE), 0, 0) &&
 				CreateProcessW(path, command, 0, 0, TRUE, CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
 					0, 0, &si.StartupInfo, &pi))
 			{
@@ -73,6 +116,7 @@ namespace KuatPreview
 		if (si.lpAttributeList) HeapFree(GetProcessHeap(), 0, si.lpAttributeList);
 		CloseHandle(handles[0]);
 		if (handles[1] != INVALID_HANDLE_VALUE) CloseHandle(handles[1]);
+		if (handles[2]) CloseHandle(handles[2]);
 		if (!process) stop();
 		return process != 0;
 	}
@@ -85,6 +129,30 @@ namespace KuatPreview
 
 	int poll()
 	{
+		if (quic())
+		{
+#if defined(SWG_DATAGRAM_DRIVER) && defined(SWG_MSQUIC_RUNTIME)
+			if (!process) return -1;
+			DWORD value = 0;
+			if (!handshake)
+			{
+				if (WaitForSingleObject(process,0) != WAIT_TIMEOUT) { stop(); return -1; }
+				if (!PeekNamedPipe(reader,0,0,0,&value,0) || !value) return 0;
+				char ready = 0;
+				if (!readField(&ready,1) || ready != 1) { stop(); return -1; }
+				handshake = BeginSwgLogin(reader,writer,&loginDriver,&worldDriver);
+				if (!handshake) { stop(); return -1; }
+				return 0;
+			}
+			if (WaitForSingleObject(handshake,0) == WAIT_TIMEOUT) return 0;
+			bool success = GetExitCodeThread(handshake,&value) && !value;
+			stop();
+			return success ? 1 : -1;
+#else
+			stop();
+			return -1;
+#endif
+		}
 		if (process && WaitForSingleObject(process, 0) == WAIT_TIMEOUT) return 0;
 		DWORD status = 1;
 		int n = 0;

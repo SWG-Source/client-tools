@@ -21,6 +21,9 @@
 #include "clientUserInterface/CuiLoginManagerClusterPing.h"
 #include "clientUserInterface/CuiStringIdsServer.h"
 #include "clientGame/GameNetwork.h"
+#if defined(_WIN64) && defined(SWG_DATAGRAM_DRIVER) && defined(SWG_MSQUIC_RUNTIME)
+extern "C" __declspec(dllimport) int SwgQuicStats(int*, int*);
+#endif
 #include "clientGame/ConnectionServerConnection.h"
 #include "clientGame/Game.h"
 
@@ -114,18 +117,28 @@ void SwgCuiNetStatus::update                        (float deltaTimeSecs)
 	if (clusterId)
 	{
 		ci = CuiLoginManager::findClusterInfo(clusterId);
-		const int ping = static_cast<int>(ci->getLatencyMs());
+		int ping = static_cast<int>(ci->getLatencyMs());
+		int packetLoss = 100 - static_cast<int>(ci->getPacketSuccess () * 100.0f);
+#if defined(_WIN64) && defined(SWG_DATAGRAM_DRIVER) && defined(SWG_MSQUIC_RUNTIME)
+		if (GameNetwork::requiresTransport() && !SwgQuicStats(&ping, &packetLoss))
+			ping = packetLoss = -2;
+#endif
 		if (m_performanceClear || ping != m_cachedPing)
 		{
-			snprintf (buf, buf_size, "%3d (host id %d)", ping, Game::getConnectionServerId());
+			if (ping == -2)
+				snprintf (buf, buf_size, "--");
+			else
+				snprintf (buf, buf_size, "%3d (host id %d)", ping, Game::getConnectionServerId());
 			m_textPing->SetLocalText (Unicode::narrowToWide (buf));
 			m_cachedPing = ping;
 		}
 		
-		const int packetLoss = 100 - static_cast<int>(ci->getPacketSuccess () * 100.0f);
 		if (m_performanceClear || packetLoss != m_cachedPacketLoss)
 		{
-			snprintf (buf, buf_size, "%3d%%", packetLoss);
+			if (packetLoss == -2)
+				snprintf (buf, buf_size, "--");
+			else
+				snprintf (buf, buf_size, "%3d%%", packetLoss);
 			m_textPacketLoss->SetLocalText (Unicode::narrowToWide (buf));
 			m_cachedPacketLoss = packetLoss;
 		}
