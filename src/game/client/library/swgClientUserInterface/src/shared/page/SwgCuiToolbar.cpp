@@ -2798,7 +2798,7 @@ void SwgCuiToolbar::update (float deltaTimeSecs)
 									}
 								}
 							}
-							else
+							else if (cooldownTimer != nullptr)
 							{
 								// Hide timer if we change the option to display the timer mid-cooldown
 								cooldownTimer->SetVisible(false);
@@ -3351,6 +3351,19 @@ namespace
 		const std::string petBarLocationX = "petBarLocationX";
 		const std::string petBarLocationY = "petBarLocationY";
 	}
+
+	// The saved place may come from a larger picture: keep the whole bar on the screen.
+	void setBarLocation (UIPage & bar, int x, int y)
+	{
+		UIWidget const * const parent = bar.GetParentWidget ();
+		if (parent)
+		{
+			UISize const room = parent->GetSize () - bar.GetSize ();
+			x = std::max (0, std::min (x, static_cast<int>(room.x)));
+			y = std::max (0, std::min (y, static_cast<int>(room.y)));
+		}
+		bar.SetLocation (x, y, false);
+	}
 }
 //----------------------------------------------------------------------
 
@@ -3473,7 +3486,7 @@ void SwgCuiToolbar::loadSettings         ()
 		{
 			if (m_toolbarPage)
 			{
-				m_toolbarPage->SetLocation(locationX, locationY, false);
+				setBarLocation(*m_toolbarPage, locationX, locationY);
 			}
 		}
 		if (CuiSettings::loadInteger(getMediatorDebugName(), Settings::petBarLocationX, locationX) &&
@@ -3481,7 +3494,7 @@ void SwgCuiToolbar::loadSettings         ()
 		{
 			if (m_petToolbarPage)
 			{
-				m_petToolbarPage->SetLocation(locationX, locationY, false);
+				setBarLocation(*m_petToolbarPage, locationX, locationY);
 			}
 		}
 	}
