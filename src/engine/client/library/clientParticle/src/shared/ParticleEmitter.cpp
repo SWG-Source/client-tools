@@ -2725,6 +2725,21 @@ void ParticleEmitter::createNewParticles(float const deltaTime)
 	}
 
 
+	// By distance, a rate or a scale of 0 gives infinity, and above 2^24 taking 1 away changes nothing: the loop would never
+	// end. More than fit into the emitter are thrown out anyway.
+
+	float const mostNewParticles = 1000000.0f;
+
+	if (m_newParticles > mostNewParticles)
+	{
+		m_newParticles = mostNewParticles;
+	}
+	else if (m_newParticles != m_newParticles)
+	{
+		// 0 / 0: rate or scale 0 and not moved. It would stay like this and the emitter would never emit again.
+		m_newParticles = 0.0f;
+	}
+
 	while (m_newParticles >= 1.0f)
 	{
 		// Throw out new particles if there is no room for them in this emitter
