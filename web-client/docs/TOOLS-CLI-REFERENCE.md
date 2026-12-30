@@ -221,6 +221,8 @@ Look for `PASS` in both presentation modes (`canvas` and `draw`) at display scal
 The Windows shortcuts call `tools/launcher.mjs` and use `SWG_WEB_PORT` or the default port in `package.json`.
 
 - **Start Web Client.cmd** starts the gateway or reuses one from this checkout. It looks for `SwgClient.mjs` and `SwgClient.wasm` in `native-app/`.
+- **Start Win64 Web Client.cmd** starts your local Solo build. A saved folder takes priority over `SWG_CLIENT` and a single verified default Win64 installation. Use **Change folder** on the start page to select another installation.
+- **Start Win64 Web Multi.cmd** uses the shared GPU build in `native-app-multi/`. Run `python web-client/tools/build_web.py --multi` at the repository root to compile both modes. Stop the current gateway before changing modes or ports.
 - **Stop Web Client.cmd** checks the saved process and port before stopping the gateway.
 - **Set Game Folder.cmd** updates the saved folder while the gateway is stopped.
 

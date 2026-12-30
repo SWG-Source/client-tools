@@ -1,4 +1,4 @@
-// The Windows start files as a new player meets them: from inside the ZIP, in an old console, in folders with unusual names.
+// The Windows start files as a new player meets them: from incomplete checkouts, in an old console, in folders with unusual names.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,16 +9,18 @@ import { GameFiles } from '../lib/game-files.js';
 
 // Each start file and the file it hands over to.
 const STARTS = {
+  'Start Win64 Web Client.cmd': 'Start Web Client.cmd', 'Start Win64 Web Multi.cmd': 'Start Web Client.cmd',
   'Start Web Client.cmd': 'tools\\launcher.mjs', 'Stop Web Client.cmd': 'tools\\launcher.mjs', 'Set Game Folder.cmd': 'tools\\launcher.mjs',
   'Start Web Client Direct.cmd': 'server.js', 'Check Server.cmd': 'check.js',
 };
 
-test('started from inside the ZIP, where Windows unpacks only the start file, each one asks to unpack it', () => {
+test('an incomplete checkout directs the player to restore missing source files', () => {
   for (const [name, target] of Object.entries(STARTS)) {
     const text = readFileSync(name, 'utf8').replaceAll('\r\n', '\n');
-    const check = `if not exist "%~dp0${target}" (\n    echo Please unpack the ZIP first: right-click it and choose Extract All.\n` +
-      '    echo Then run this file again from the new folder.\n    pause\n    exit /b 1\n)\n';
+    const check = `if not exist "%~dp0${target}" (\n    echo Run this shortcut from the complete web-client folder.\n` +
+      '    echo Restore missing files from your source checkout and try again.\n    pause\n    exit /b 1\n)\n';
     assert.equal(text.split(check).length, 2, name);
+    if (text.includes('node.exe')) assert.match(text, /Install Node\.js 24 or newer for Windows .*PATH\./, name);
     for (const later of ['node.exe', 'pushd']) if (text.includes(later)) assert.ok(text.indexOf(check) < text.indexOf(later), `${name}: before ${later}`);
   }
 });
@@ -51,5 +53,15 @@ test('the client and the game may stand in folders with unusual names', async t 
     const again = new GameFiles({ file: join(app, 'game-folders.json'), client: '', native: true });
     assert.equal((await again.status()).folder, game, `${name}: saved and read again`);
     again.close();
+  }
+});
+
+test('Windows source launchers resolve Node on PATH even if where.exe cannot enumerate it', () => {
+  for (const name of Object.keys(STARTS).filter(name => !name.startsWith('Start Win64 '))) {
+    const cmd = readFileSync(name, 'utf8');
+    const fallback = 'if not defined NODE_EXE for %%I in (node.exe) do set "NODE_EXE=%%~$PATH:I"';
+    assert.ok(cmd.includes(fallback), name);
+    assert.ok(cmd.indexOf('$PATH:node.exe') < cmd.indexOf(fallback), name);
+    assert.ok(cmd.indexOf(fallback) < cmd.indexOf('if not defined NODE_EXE ('), name);
   }
 });
