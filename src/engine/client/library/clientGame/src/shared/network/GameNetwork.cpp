@@ -254,6 +254,10 @@ void GameNetwork::Listener::receiveMessage(const MessageDispatch::Emitter & , co
 GameNetwork::GameNetwork     () :
 m_listener                   (new Listener),
 m_connectionServer           (0),
+#if defined(SWG_DATAGRAM_DRIVER)
+m_secureTransport            (false),
+m_worldProvider              (0),
+#endif
 m_loginServer                (0),
 m_loginToken                 (0),
 m_userName                   (ConfigClientGame::getLoginClientID()),
@@ -340,6 +344,15 @@ void GameNetwork::connectConnectionServer(const std::string & address, const uns
 	disconnectConnectionServer();
 	NetworkSetupData setupData;
 	setupData.useTcp = false;
+#if defined(SWG_DATAGRAM_DRIVER)
+	if (requiresTransport())
+	{
+		WorldDriverProvider const provider = s_instance->m_worldProvider;
+		if (!provider || !s_instance->m_loginTokenLength) return;
+		setupData.loginDriver = provider(address, port, name);
+		if (!setupData.loginDriver) return;
+	}
+#endif
 	s_instance->m_connectionServer = new ConnectionServerConnection(address, port, setupData);
 	s_instance->m_pendingCentralServerName = name;
 }
@@ -347,10 +360,22 @@ void GameNetwork::connectConnectionServer(const std::string & address, const uns
 //-----------------------------------------------------------------------
 
 #if defined(SWG_DATAGRAM_DRIVER)
-void GameNetwork::connectAuthenticatedLoginServer(const std::string& address, unsigned short port, SwgDatagramDriver& driver)
+bool GameNetwork::requiresTransport()
+{
+    return s_instance && s_instance->m_secureTransport;
+}
+
+void GameNetwork::connectAuthenticatedLoginServer(const std::string& address, unsigned short port,
+                                                   SwgDatagramDriver& driver, WorldDriverProvider provider)
 {
     DEBUG_FATAL(s_instance == 0, ("GameNetwork not installed"));
+    // Sticky until shutdown, including after timeouts or failed reconnects.
+    s_instance->m_secureTransport = true;
+    s_instance->m_worldProvider = provider;
     disconnectLoginServer();
+    delete[] s_instance->m_loginToken;
+    s_instance->m_loginToken = 0;
+    s_instance->m_loginTokenLength = 0;
     setUserPassword(std::string());
     setUserName(std::string());
     setUserGuid(std::string());
@@ -367,6 +392,9 @@ void GameNetwork::connectLoginServer(const std::string & address, const unsigned
 	if (getenv("SWG_PRIVATE_WORLD_TEST") && (address != "127.0.0.1" || (port != 44453 || getUserPassword().size() != 64))) return;
 #endif
 	DEBUG_FATAL(s_instance == 0, ("GameNetwork not installed"));
+#if defined(SWG_DATAGRAM_DRIVER)
+	if (requiresTransport()) return;
+#endif
 	disconnectLoginServer();
 	NetworkSetupData setupData;
 	setupData.useTcp = false;

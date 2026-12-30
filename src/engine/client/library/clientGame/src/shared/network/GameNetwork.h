@@ -59,7 +59,12 @@ public:
 	static void                        connectLoginServer      (const std::string & address, const unsigned short port);
 #if defined(SWG_DATAGRAM_DRIVER)
     // The owner retains the admitted driver through deferred manager destruction.
-    static void connectAuthenticatedLoginServer(const std::string& address, unsigned short port, SwgDatagramDriver& driver);
+    // Provider returns a fresh pre-admitted world driver for this exact destination,
+    // or null. It must not wait for a network round trip on the game thread.
+    typedef SwgDatagramDriver *(*WorldDriverProvider)(const std::string &, unsigned short, const std::string &);
+    static bool requiresTransport();
+    static void connectAuthenticatedLoginServer(const std::string& address, unsigned short port,
+                                                SwgDatagramDriver& driver, WorldDriverProvider provider);
 #endif
 	static void                        connectConnectionServer (const std::string & address, const unsigned short port, const std::string & name);
 
@@ -148,6 +153,10 @@ private:
 	Listener *               m_listener;
 	ConnectionServerConnection *  m_connectionServer;
 	NetworkScene *           m_currentScene;
+#if defined(SWG_DATAGRAM_DRIVER)
+	bool                     m_secureTransport;
+	WorldDriverProvider      m_worldProvider;
+#endif
 	Connection *             m_loginServer;
 	unsigned char *          m_loginToken;
 	std::string              m_userName;

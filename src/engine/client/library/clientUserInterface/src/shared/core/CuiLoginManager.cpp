@@ -1042,6 +1042,13 @@ void CuiLoginManager::characterNameChanged(const std::string & clusterName, cons
 void CuiLoginManager::connectToCluster            (const ClusterInfo & cinfo)
 {
 	GameNetwork::connectConnectionServer (cinfo.getHost(), cinfo.getPort(), cinfo.name);
+#if defined(SWG_DATAGRAM_DRIVER)
+	if (GameNetwork::requiresTransport() && !GameNetwork::isConnectedToConnectionServer())
+	{
+		s_connectedCluster = 0;
+		return;
+	}
+#endif
 	s_connectedCluster     = cinfo.id;
 	s_lastConnectedCluster = cinfo.id;
 }
@@ -1073,6 +1080,9 @@ void CuiLoginManager::pingServers ()
 
 void CuiLoginManager::pingServer (ClusterInfo & cinfo)
 {
+#if defined(SWG_DATAGRAM_DRIVER)
+	if (GameNetwork::requiresTransport()) return;
+#endif
 	if (!cinfo.getPing ().isEnabled ())
 		return;
 	const uint32 currentTime = cinfo.getPing ().onSendingPing ();
