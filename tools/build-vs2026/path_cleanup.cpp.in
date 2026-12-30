@@ -1,0 +1,110 @@
+// Substitute the graph and allocator to check each search in isolation.
+// Compile the checkout's PathNode and PathSearch, including their cleanup code.
+#include <cfloat>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <new>
+#include <set>
+#include <vector>
+
+using uint = unsigned;
+template<class T> struct stdvector { using fwd = std::vector<T>; };
+constexpr float REAL_MAX = FLT_MAX;
+struct Vector {
+    float x, y, z;
+    static const Vector zero;
+    float magnitudeBetween(Vector const &other) const { return std::fabs(x - other.x); }
+};
+Vector const Vector::zero{};
+class Iff {
+public:
+    int read_int32() { std::abort(); }
+    float read_float() { std::abort(); }
+    Vector read_floatVector() { std::abort(); }
+    template<class T> void insertChunkData(T const &) { std::abort(); }
+};
+struct PerformanceTimer {
+    void start() {}
+    void stop() {}
+    float getElapsedTime() const { return 0; }
+};
+float pathSearchTime = 0;
+#include "PathNode.cpp"
+
+// A chain with a cycle, a self-loop and a duplicate edge, plus an isolated node.
+struct PathEdge { int to; int getIndexB() const { return to; } };
+struct TestNode : PathNode {
+    bool clean() const { return m_searchNode == nullptr; }
+};
+class PathGraph {
+public:
+    TestNode nodes[4];
+    std::vector<PathEdge> edges[4] = {{{0}, {1}, {1}}, {{0}, {2}}, {{1}}, {}};
+    PathGraph() {
+        for (int i = 0; i < 4; ++i) {
+            nodes[i].setIndex(i);
+            nodes[i].setPosition_p({float(i), 0, 0});
+            nodes[i].setType(PNT_CellWaypoint);
+        }
+    }
+    PathGraphType getType() const { return PGT_Cell; }
+    int getEdgeCount(int i) const { return static_cast<int>(edges[i].size()); }
+    PathEdge const *getEdge(int i, int j) const { return &edges[i].at(j); }
+    PathNode const *getNode(int i) const { return &nodes[i]; }
+};
+
+#define MEMORY_BLOCK_MANAGER_INTERFACE_WITH_INSTALL public: static void install() {} \
+    static void *operator new(size_t); static void operator delete(void *) noexcept
+#define MEMORY_BLOCK_MANAGER_IMPLEMENTATION_WITH_INSTALL(...)
+#include "PathSearch.cpp"
+
+static unsigned allocated;
+static std::set<void *> live;
+void *PathSearchNode::operator new(size_t size) {
+    void *p = ::operator new(size);
+    live.insert(p);
+    ++allocated;
+    return p;
+}
+void PathSearchNode::operator delete(void *p) noexcept {
+    if (live.erase(p) != 1) std::abort();
+    ::operator delete(p);
+}
+
+int main() {
+    PathGraph graph;
+    PathSearch search;
+    unsigned count = 0, badPaths = 0, stale = 0, excess = 0, leaks = 0;
+    auto check = [&](int start, auto goal, IndexList const &expected, unsigned limit) {
+        ++count;
+        unsigned before = allocated;
+        bool found = search.search(&graph, start, goal);
+        if (found == expected.empty() || search.getPath() != expected) ++badPaths;
+        // A back edge must reuse the start node, even if the goal is unreachable.
+        if (allocated - before > limit) ++excess;
+        for (TestNode const &node : graph.nodes) {
+            if (!node.clean()) {
+                ++stale;
+                node.clearMarks();
+            }
+        }
+        leaks += static_cast<unsigned>(live.size());
+        // Retire leaked nodes in a failing control so every case can run.
+        while (!live.empty()) delete static_cast<PathSearchNode *>(*live.begin());
+    };
+    for (int i = 0; i < 64; ++i) {
+        check(0, 1, {0, 1}, 2);
+        check(0, 2, {0, 1, 2}, 3);
+        check(2, 0, {2, 1, 0}, 3);
+        check(0, 3, {}, 3);
+        check(3, 0, {}, 1);
+        check(0, 0, {0}, 1);
+        check(2, IndexList{0, 1}, {2, 1}, 2);
+        check(0, IndexList{0, 3}, {0}, 1);
+    }
+    std::printf("path cleanup: searches=%u allocations=%u wrong_paths=%u stale=%u "
+                "excess_searches=%u leaked_nodes=%u\n", count, allocated, badPaths,
+                stale, excess, leaks);
+    return badPaths || stale || excess || leaks;
+}
