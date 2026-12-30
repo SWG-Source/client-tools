@@ -325,36 +325,42 @@ void MeshGeneratorTemplateList::debugDump()
 
 // ======================================================================
 
+MeshGeneratorTemplateList::ReferenceLock::ReferenceLock()
+{
+	s_criticalSection.enter();
+}
+
+// ----------------------------------------------------------------------
+
+MeshGeneratorTemplateList::ReferenceLock::~ReferenceLock()
+{
+	s_criticalSection.leave();
+}
+
+// ----------------------------------------------------------------------
+
+// Called by MeshGeneratorTemplate::release() while holding ReferenceLock.
 void MeshGeneratorTemplateList::stopTracking(const MeshGeneratorTemplate &meshGeneratorTemplate)
 {
 	DEBUG_FATAL(!s_installed, ("MeshGeneratorTemplateList not installed"));
 
-	s_criticalSection.enter();
-
 	//-- get the MeshGenerator name
 	const CrcString &name = meshGeneratorTemplate.getName();
 	if (!name.getString() || !*name.getString())
-	{
-		s_criticalSection.leave();
 		return;
-	}
 
 	//-- check if we have it in the list
-	std::pair<MeshGeneratorTemplateMap::iterator, MeshGeneratorTemplateMap::iterator> rangePair = s_templates.equal_range(&name);
-	if (rangePair.first != rangePair.second)
+	MeshGeneratorTemplateMap::iterator const found = s_templates.find(&name);
+	if (found != s_templates.end() && found->second == &meshGeneratorTemplate)
 	{
 		//-- we've found it
-		s_templates.erase(rangePair.first);
+		s_templates.erase(found);
 	}
 	else
 	{
 		DEBUG_WARNING(true, ("stopTracking() failed to find named MeshGeneratorTemplate [%s]", name.getString()));
-#if 1
 		debugDump();
-#endif
 	}
-
-	s_criticalSection.leave();
 }
 
 // ----------------------------------------------------------------------
@@ -401,6 +407,9 @@ const MeshGeneratorTemplate *MeshGeneratorTemplateList::fetch(const CrcString &f
 			// Return immediately if caller doesn't want to load.
 			if (!create)
 			{
+#ifdef _DEBUG
+				DataLint::popAsset();
+#endif
 				s_criticalSection.leave();
 				return 0;
 			}
@@ -515,8 +524,8 @@ const MeshGeneratorTemplate *MeshGeneratorTemplateList::fetch(const CrcString &f
 			IGNORE_RETURN(s_templates.insert(lowerBoundIt, MeshGeneratorTemplateMap::value_type(&meshGeneratorTemplate->getName(), meshGeneratorTemplate)));
 		}
 
-		//-- increment ref count
-		meshGeneratorTemplate->fetch();
+		// Lookup already holds the registry lock.
+		++meshGeneratorTemplate->m_referenceCount;
 
 #ifdef _DEBUG
 		DataLint::popAsset();
