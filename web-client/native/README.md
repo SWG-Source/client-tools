@@ -53,9 +53,9 @@ The steps below build a single client. For several games in one tab, use the [mu
 
 ### 1. Open the checkout
 
-The Web Client lives in `web-client/` on the [`web-client` branch](https://github.com/SWG-Source/client-tools/tree/web-client/web-client). If you already have that branch checked out, open the directory containing `server.js` and skip to [Check the setup](#2-check-the-setup).
+If your checkout already contains `web-client/server.js`, stay on that branch. Open `web-client/` and skip to [Check the setup](#2-check-the-setup). The build restores header aliases in its Linux overlay so Windows can check out one spelling of each header.
 
-For a new checkout, use sparse checkout to download just the Web Client and the repository’s top-level files.
+For a standalone checkout of the `web-client` branch, use sparse checkout to download just the Web Client and the repository’s top-level files.
 
 ```bash
 git clone --branch web-client --single-branch --filter=blob:none --sparse \

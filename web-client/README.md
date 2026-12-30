@@ -4,7 +4,7 @@ Play Star Wars Galaxies in Chrome or Edge with your own patched SWG installation
 
 [**Web Client guide**](https://swg-source.github.io/client-tools/web-client/) · [Documentation](docs/README.md) · [Offline ZIP](https://github.com/SWG-Source/client-tools/archive/refs/heads/gh-pages.zip)
 
-Run the build and launch commands from `web-client/` on the `web-client` branch.
+Run the npm build and launch commands from `web-client/` in your current checkout.
 
 - **Setup** — [Requirements](docs/GETTING-STARTED.md) · [Web Client build](native/README.md) · [Sign-in](docs/PLAYING.md#server-and-sign-in)
 - **Play** — [Controls and 4K settings](docs/PLAYING.md#controls-and-settings) · [Multiple clients](docs/MULTI.md) · [Troubleshooting](docs/PLAYING.md#troubleshooting)
