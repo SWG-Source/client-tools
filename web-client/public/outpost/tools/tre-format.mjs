@@ -257,11 +257,12 @@ export function* compareTre(left, right) {
 
 // Keep originals separate from the read-only archive indexes. These extensions
 // cover loose art, model, palette, table and localization data, never scripts.
-export const treExtensions = Object.freeze([
-  '.dds', '.tga', '.stf', '.iff', '.sht', '.pal', '.msh', '.lod', '.apt', '.pob',
+export const treIffExtensions = Object.freeze([
+  '.iff', '.sht', '.pal', '.msh', '.lod', '.apt', '.pob',
   '.flr', '.ilf', '.cmp', '.sat', '.lmg', '.mgn', '.skt', '.ans', '.cdf', '.lat',
   '.eft', '.trn', '.sfp', '.ws'
 ]);
+export const treExtensions = Object.freeze(['.dds', '.tga', '.stf', ...treIffExtensions]);
 export const treLimits = Object.freeze({ files: 128, perFile: 32 * MiB, total: 128 * MiB });
 
 function checkInput(condition, message) {

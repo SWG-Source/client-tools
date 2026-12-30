@@ -2,6 +2,7 @@ import { HUD_FEATURES, assertId, compareVersions, stable, validateManifest, vali
 import { parseData } from '../parse.mjs';
 import { resolveProfile } from '../resolve.mjs';
 import { hudInfo } from './catalog.mjs';
+import { editorSession, nextVersion } from './studio.mjs';
 
 const capability = 'web.hud/1';
 const readouts = Object.keys(HUD_FEATURES);
@@ -9,15 +10,6 @@ const covers = ['dusk', 'copper', 'amber', 'ice', 'orbit', 'canopy', 'glacier', 
 const labels = { vitals: 'Health and action', 'precision-target': 'Target distance and health', 'radar-compass': 'Compass bearing' };
 const latest = project => project.releases.reduce((a, b) =>
   compareVersions(a.manifest.version, b.manifest.version) > 0 ? a : b).manifest;
-
-function nextVersion(version) {
-  const parts = version.split('.').map(Number);
-  for (let i = 2; i >= 0; i--) {
-    if (++parts[i] <= 999999) return parts.join('.');
-    parts[i] = 0;
-  }
-  return '';
-}
 
 function projectId(title, taken) {
   if (!title) return '';
@@ -63,6 +55,7 @@ export function renderHud(ctx) {
             <input type="file" hidden accept=".json,application/json" aria-label="HUD project or manifest" data-file>
             <button class="smallbtn soft" type="button" data-load>${icon('box')} Open JSON</button>
             <button class="smallbtn soft" type="button" data-undo hidden>Undo load</button>
+            <button class="lnk small" type="button" data-discard-draft hidden>Discard draft</button>
           </div>
           <div class="tabs" role="group" aria-label="Create from this project" data-modes hidden>
             <button type="button" class="chip" data-mode="copy">Copy with credit</button>
@@ -167,7 +160,8 @@ function start(source, projects, localIds) {
   const { project, manifest } = source;
   const loose = manifest && !project && !projects.has(manifest.id);
   const known = project && projects.get(project.id);
-  const canUpdate = project && (!known || (localIds.includes(project.id) && stable(known) === stable(project)));
+  const canUpdate = project && (!known || stable(known) === stable(project));
+  const exportOnly = !!known && !localIds.includes(project.id);
   const prior = canUpdate && latest(project);
   const next = prior && nextVersion(prior.version);
   const copy = {
@@ -180,7 +174,7 @@ function start(source, projects, localIds) {
     title: project.title, by: project.by, id: project.id, license: project.license, art: project.art,
     description: project.description, version: next, notes: '', customId: true, customDescription: true,
   } : null;
-  return { source, copy, update, prior, mode: 'copy', features: manifest?.features.slice() ?? [] };
+  return { source, copy, update, prior, exportOnly, mode: 'copy', features: manifest?.features.slice() ?? [] };
 }
 
 // When another project already enables a readout both pins still matter.
@@ -214,6 +208,16 @@ export function bindHud(ctx) {
   const sources = new Map();
   const ref = m => m.id + '@' + m.version;
   let draft, previous, redo = false;
+  const session = editorSession(ctx.route, form, () => ({ draft, previous, redo }), () => {
+    draft = previous = null;
+    startDraft(initialSource(ctx));
+  });
+  function exportOnly() {
+    const source = draft.source.project;
+    if (!source || draft.mode !== 'update') return false;
+    const current = projects.get(source.id);
+    return draft.exportOnly || (!!current && (!ctx.state.localIds.includes(source.id) || current !== source && stable(current) !== stable(source)));
+  }
 
   for (const project of projects.values()) {
     if (project.releases[0].manifest.capability !== capability) continue;
@@ -223,6 +227,7 @@ export function bindHud(ctx) {
   }
 
   function startDraft(source) {
+    if (!session.canLoad()) { display(); return; }
     previous = draft;
     redo = false;
     draft = start(source, projects, ctx.state.localIds);
@@ -258,6 +263,17 @@ export function bindHud(ctx) {
       : manifest ? 'This manifest has no creator credit or terms. Confirm permission before sharing.' : '';
     find('[data-kind]').textContent = updating ? 'New version' : project ? 'Credited copy' : 'New project';
     find('[data-attribution]').textContent = project && !updating ? basedOn(project, manifest) : '';
+    const origin = find('[data-origin]');
+    if (exportOnly()) {
+      origin.textContent += ' Export the project JSON for the catalog maintainer. This editor cannot replace a published project.';
+    } else if (!updating && update && draft.exportOnly) {
+      origin.textContent += ' Maintain this project? Choose Add a version to prepare a release for export.';
+    } else if (project && !update) {
+      origin.textContent += draft.prior
+        ? ' The version or history limit has been reached. Create a new project to continue.'
+        : ' The file differs from the catalog. For an update, select the current project under Start from.';
+    }
+    session.retain();
     refresh();
   }
 
@@ -316,7 +332,11 @@ export function bindHud(ctx) {
     status.classList.remove('warn');
     manifestButton.disabled = !manifest;
     download.disabled = !project;
-    if (add) {
+    if (add) add.hidden = exportOnly();
+    if (add && add.hidden) {
+      add.disabled = true;
+      find('[data-review]').textContent = 'Export only. This keeps the installed catalog unchanged.';
+    } else if (add) {
       const plan = project && planReview(ctx.state, project, manifest.version);
       add.disabled = !project;
       add.textContent = plan?.reason ? 'Save to local catalog' : 'Save locally and review';
@@ -348,6 +368,7 @@ export function bindHud(ctx) {
       const data = draft[draft.mode];
       data[flag] = false;
       delete data.stamp;
+      session.retain(true);
       refresh();
       fields[name].focus();
     });
@@ -390,18 +411,22 @@ export function bindHud(ctx) {
     const { manifest, project } = refresh();
     if (button.disabled || !manifest) return;
     const base = manifest.id + '-' + manifest.version;
-    if (button === download) ctx.save(base + '.project.json', project);
+    if (button === download) {
+      ctx.save(base + '.project.json', project);
+      session.exported();
+    }
     else ctx.save(base + '.hud.json', manifest);
   });
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!add || form.inert || ctx.state.mode !== 'local') return;
+    if (!add || form.inert || ctx.state.mode !== 'local' || exportOnly()) return;
     const { project, manifest } = refresh();
     if (!project) return;
     form.inert = true;
     add.textContent = 'Saving…';
     try {
       await ctx.mutate('importProject', { project });
+      session.exported();
       if (!form.isConnected) return;
       const plan = planReview(ctx.state, project, manifest.version);
       ctx.notify('HUD saved in your local catalog.');
@@ -416,5 +441,13 @@ export function bindHud(ctx) {
     }
   });
 
-  startDraft(initialSource(ctx));
+  if (session.saved) {
+    ({ draft, previous, redo } = session.saved);
+    display();
+  }
+  if (ctx.creatorManifest?.capability === capability) {
+    const manifest = validateManifest(ctx.creatorManifest);
+    delete ctx.creatorManifest;
+    startDraft({ manifest, file: true });
+  } else if (!draft) startDraft(initialSource(ctx));
 }

@@ -39,7 +39,7 @@ node outpost/host/serve.mjs --port 8790 \
 
 Replace the example origin with the exact public HTTPS scheme, host and any nonstandard port. Omit the trailing slash and path. Configure the [HTTPS proxy](Hosting.md#publish-over-https) on the same machine. For a same-machine catalog, use `--origin http://127.0.0.1:8790` with the actual listening port. Each database belongs to one exact origin. Use a separate file for a different origin.
 
-For signed updates, add `--catalog` and `--public-key` to the same command. To return to read-only hosting, restart without `--community`, `--origin` and any `--player-files` option. Preserve the private database to resume later.
+For signed updates, add `--catalog` and `--public-key` to the same command. To return to read-only hosting, restart without `--community` and `--origin`. Keep `--player-files` to offer [uncounted player downloads](Hosting.md#offer-player-files-for-your-galaxy), or omit it to withdraw the package. Preserve the private database to resume later.
 
 ## Keep feedback private
 

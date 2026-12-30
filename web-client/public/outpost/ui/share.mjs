@@ -1,15 +1,18 @@
 import {
   compareVersions, stable, validateCatalog, validateCollectionExport, validateCollectionExportShape,
-  validateProfile, validateProject
+  setupPlan, setupSources, validateProfile, validateProject, validateManifest, validateSetup
 } from '../model.mjs';
 import { parseData } from '../parse.mjs';
 import { resolveProfile } from '../resolve.mjs';
+import { savedReference } from '../github.mjs';
 import {
   bindPaintingThumbnails, isPainting, paintingLabel, paintingThumbnail, targetLabel
 } from './catalog.mjs';
 
 const limit = 2 * 1024 * 1024;
 const prefix = 'OUTPOST1.';
+const verifiedPrefix = 'OUTPOST2.';
+const inspections = new WeakMap();
 const maxLength = prefix.length + Math.ceil(limit * 4 / 3);
 const tooLarge = 'Choose a JSON file or code carrying up to 2 MiB of data.';
 const encoder = new TextEncoder();
@@ -24,21 +27,21 @@ function requireValue(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-function encode(bytes) {
+function encode(bytes, start) {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 16384)
     binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
-  return prefix + btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+  return start + btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
 // A code can carry a list of pins. Only an explicit project download can
 // carry artwork, and project metadata never belongs in a setup.
 export function shareCode(data) {
   if (data.kind === 'outpost-collection') validateCollectionExportShape(data);
-  else setupProfile(data);
+  else validateSetup(data);
   const bytes = encoder.encode(JSON.stringify(data));
   requireValue(bytes.length <= limit, tooLarge);
-  return encode(bytes);
+  return encode(bytes, data.schema === 2 ? verifiedPrefix : prefix);
 }
 
 function readData(raw) {
@@ -46,29 +49,35 @@ function readData(raw) {
   const text = raw.trim();
   requireValue(text, 'Paste a complete share code or JAFFM Outpost JSON.');
   if (!text.startsWith('OUTPOST')) return parseData(raw);
-  requireValue(text.startsWith(prefix), 'This version of JAFFM Outpost only reads OUTPOST1 codes.');
+  const start = text.startsWith(verifiedPrefix) ? verifiedPrefix : prefix;
+  requireValue(text.startsWith(start), 'Choose a complete OUTPOST1 or OUTPOST2 code.');
   let json;
   try {
-    const code = text.slice(prefix.length).replaceAll('-', '+').replaceAll('_', '/');
+    const code = text.slice(start.length).replaceAll('-', '+').replaceAll('_', '/');
     const bytes = Uint8Array.from(atob(code), c => c.charCodeAt(0));
-    if (!bytes.length || bytes.length > limit || encode(bytes) !== text) throw new Error();
+    if (!bytes.length || bytes.length > limit || encode(bytes, start) !== text) throw new Error();
     json = decoder.decode(bytes);
   } catch {
     throw new Error('This share code is incomplete or damaged. Copy it again or open the JSON file.');
   }
-  return parseData(json);
+  const data = parseData(json);
+  requireValue(data?.schema === (start === verifiedPrefix ? 2 : 1), 'The share code and document versions differ.');
+  return data;
 }
 
-function setupProfile(data) {
-  requireValue(data.kind === 'outpost-setup' && data.schema === 1, 'Choose a JAFFM Outpost format 1 setup.');
-  requireValue(Object.keys(data).length === 5 && ['name', 'items', 'winners'].every(key => Object.hasOwn(data, key)),
-    'This setup has missing or extra fields. Ask for a fresh export from JAFFM Outpost.');
-  const { name, items, winners } = data;
-  return validateProfile({ id: 'shared', name, items, winners, collections: [] });
+async function fingerprint(text) {
+  if (text === null) return null;
+  requireValue(globalThis.crypto?.subtle, 'Use an HTTPS or local Web Client page to compare release contents.');
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text)));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function releaseDigests(catalog, items) {
+  return Promise.all(setupSources(catalog, items).map(fingerprint));
 }
 
 function separateProfile(state, data) {
-  const draft = structuredClone(setupProfile(data));
+  const draft = structuredClone(data);
   const names = new Set(state.profiles.map(p => p.name.toLowerCase()));
   for (let n = 2; names.has(draft.name.toLowerCase()); n++) {
     const suffix = ' (' + n + ')';
@@ -85,10 +94,18 @@ function issuesFor(result) {
   return [...result.issues, ...result.conflicts.map(({ target }) => 'Choose a ' + targetLabel(target) + ' in profile review.')];
 }
 
-function checkSetup(catalog, data) {
-  const profile = setupProfile(data);
-  requireValue(data.items.length, 'This setup is empty. Ask for a setup with at least one mod.');
-  const result = resolveProfile(catalog, profile);
+async function checkSetup(catalog, data) {
+  validateSetup(data);
+  const modern = data.schema === 2;
+  let plan;
+  try {
+    const digests = modern ? await releaseDigests(catalog, data.items) : [];
+    const tag = data.items.length > 64 ? await fingerprint(stable(data.items)) : '';
+    plan = setupPlan(data, catalog, digests, tag);
+  } catch (error) {
+    return { title: data.name, subtitle: 'Shared setup', rows: data.items, issues: [error.message] };
+  }
+  const result = resolveProfile(plan.catalog, plan.profile);
   const issues = issuesFor(result);
   for (const ref of result.items) {
     if (!data.items.some(r => r.project === ref.project && r.version === ref.version))
@@ -96,7 +113,7 @@ function checkSetup(catalog, data) {
   }
   if (!issues.length && result.active.length !== data.items.length)
     issues.push('The setup includes inactive releases. Ask for an export with only the selected mods.');
-  return { title: data.name, subtitle: 'Shared setup', rows: result.items, issues,
+  return { title: data.name, subtitle: 'Shared setup', rows: result.items, issues, groups: plan.groups, profile: plan.profile,
     palette: result.palette, hud: result.hud, painting: !!result.painting };
 }
 
@@ -135,23 +152,32 @@ function missingHistory(catalog, collection, selection) {
 function checkCollection({ catalog, localCollectionIds }, data) {
   const { collection, revision, choices } = data;
   const issues = [];
+  validateCollectionExportShape(data);
+  const existing = catalog.collections.find(c => c.id === collection.id);
+  const match = existing?.revisions.find(r => r.revision === revision);
+  const same = match && existing.by === collection.by &&
+    stable(match) === stable(collection.revisions.find(row => row.revision === revision));
+  let historyWarning = '';
   try {
     validateCollectionExport(data, catalog);
   } catch (error) {
-    validateCollectionExportShape(data);
-    issues.push(error.message, ...missingHistory(catalog, collection, revision));
+    if (same) {
+      // The exact local revision can be opened without importing unrelated history.
+      try {
+        validateCollectionExport({ ...data, collection: { ...existing, revisions: [match] } }, catalog);
+        historyWarning = 'Using your matching revision only. Other revisions cannot be imported. ' + error.message;
+      } catch (selectionError) { issues.push(selectionError.message); }
+    } else issues.push(error.message, ...missingHistory(catalog, collection, revision));
   }
   const selected = collection.revisions.find(r => r.revision === revision);
   const rows = [
     ...selected.required.map(r => ({ ...r, tag: 'Required' })),
     ...selected.optional.map(r => ({ ...r, tag: choices.includes(r.project) ? 'Selected extra' : 'Optional' }))
   ];
-  const existing = catalog.collections.find(c => c.id === collection.id);
-  const match = existing?.revisions.find(r => r.revision === revision);
   const diff = historyDiff(existing?.revisions ?? [], collection.revisions, r => r.revision);
   if (existing) {
     const newest = Math.max(...existing.revisions.map(row => row.revision));
-    if (existing.by !== collection.by || diff.changed)
+    if (existing.by !== collection.by || (diff.changed && !same))
       issues.push('This collection has different credits or changes a known revision. Nothing was replaced.');
     else if (!match && !localCollectionIds?.includes(collection.id))
       issues.push('Check for a catalog update to get this revision. Files cannot update catalog collections.');
@@ -159,7 +185,8 @@ function checkCollection({ catalog, localCollectionIds }, data) {
       issues.push('New revisions must follow the existing history. Ask for a complete export.');
   }
   return {
-    title: collection.title, art: collection.art, notes: selected.notes,
+    historyWarning: historyWarning || (diff.changed && same ? 'Only the matching local revision will open. Other revisions differ and will be left untouched.' : ''),
+    title: same ? existing.title : collection.title, art: same ? existing.art : collection.art, notes: selected.notes,
     subtitle: 'Collection by ' + collection.by + ' · Revision ' + revision, rows, issues,
     path: 'collection/' + collection.id + '/' + revision + '/' + choices.join(','),
     action: match ? null : 'importCollection', count: diff.added.length
@@ -181,10 +208,10 @@ function checkProject({ catalog, localIds }, project) {
       issues.push('This project changes a known release, credit, source or license. Nothing was replaced.');
     else if (!matches && !localIds?.includes(project.id))
       issues.push('Check for a catalog update to get this release. Files cannot update catalog projects.');
-    else if (!matches && diff.removed) {
-      // Project pages export only the selected edition. Merge it into the
-      // existing local history without requesting or exporting earlier artwork.
-      imported = { ...project, releases: [...existing.releases, ...diff.added] };
+    else if (!matches) {
+      const latest = existing.releases.map(row => row.manifest.version).sort(compareVersions).at(-1);
+      const historyOnly = diff.added.every(row => compareVersions(row.manifest.version, latest) < 0);
+      imported = { ...(historyOnly ? existing : project), releases: [...existing.releases, ...diff.added] };
     }
   }
   if (!matches && !issues.length) {
@@ -237,6 +264,8 @@ function releaseRow(ctx, ref) {
       <span class="small">${esc(ref.project)} · v${esc(ref.version)} · ${description}</span>
       ${isPainting(m) ? `<p>${paintingLabel} · All matching frames on your client</p>` : ''}
       ${hud && (ref.incoming || ref.tag) ? `<p>${m.features.map(id => esc(hudLabels[id])).join(' · ')}</p>` : ''}
+      ${ref.incoming && m?.capability === 'web.palette/1' ? colors(ctx, m) : ''}
+      ${ref.incoming && m?.capability === 'web.accent/1' ? accent(ctx, m) : ''}
       ${ref.incoming ? `<p>${esc(release.notes)}</p>` : ''}
     </div>
   </div>`;
@@ -261,8 +290,19 @@ function colors({ esc }, palette) {
     <span class="small">${label} highlight <code>#${esc(colors.Highlight)}</code></span>
     <svg viewBox="0 0 196 24" aria-hidden="true">
       ${fields.map((key, i) => `<rect x="${28 * i}" width="26" height="24" rx="4" fill="#${esc(colors[key])}"/>`).join('')}
-    </svg></div>`;
+    </svg>
+    <details><summary>${label} color values</summary><dl class="share-values">
+      ${fields.map(field => `<div><dt>${esc(field)}</dt><dd><code>#${esc(colors[field])}</code></dd></div>`).join('')}
+    </dl></details></div>`;
   return `<div class="shareColors full">${sample('Ground', palette.ground)}${sample('Space', palette.space)}</div>`;
+}
+
+function accent({ esc }, manifest) {
+  const [[id, version]] = Object.entries(manifest.requires);
+  return `<div class="shareColors"><div class="column">
+    <strong>${manifest.scene === 'ground' ? 'Ground' : 'Space'} highlight · <code>#${esc(manifest.color)}</code></strong>
+    <svg viewBox="0 0 196 18" aria-hidden="true"><rect width="196" height="18" rx="4" fill="#${esc(manifest.color)}"/></svg>
+    <small>Requires palette ${esc(id)} v${esc(version)}</small></div></div>`;
 }
 
 function issuesList(ctx, issues) {
@@ -276,7 +316,7 @@ function issuesList(ctx, issues) {
 
 function openView({ icon, art, esc, state }) {
   return `<nav class="crumb" aria-label="Breadcrumb"><a href="#collections">Collections</a>${icon('next')}<strong>Open</strong></nav>
-    <div class="lead"><h1>Open a shared setup</h1><p>Check a setup, collection or project before adding anything.</p></div>
+    <div class="lead"><h1>Open a shared setup</h1><p>Check a setup, collection or project, or edit a standalone HUD or palette manifest.</p></div>
     <div class="opOpen">
       <div class="split" data-entry>
         <section class="box" aria-label="Open a JAFFM Outpost export">
@@ -294,7 +334,7 @@ function openView({ icon, art, esc, state }) {
             <label class="field">Share code or JSON
               <textarea rows="8" class="mono" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" aria-describedby="code-hint"></textarea>
             </label>
-            <small id="code-hint">Paste the complete code starting with OUTPOST1. You can also paste the JSON.</small>
+            <small id="code-hint">Paste a complete OUTPOST2 or legacy OUTPOST1 code. You can also paste the JSON.</small>
             <div class="actions">
               <button class="btn primary" data-action="inspect">${icon('search')} Check contents</button>
               <button class="btn soft" data-action="reset">Cancel</button>
@@ -319,6 +359,20 @@ function openView({ icon, art, esc, state }) {
 
 function reportFor(ctx, data) {
   requireValue(data && typeof data === 'object' && !Array.isArray(data), 'Choose a JAFFM Outpost project, collection or setup.');
+  if (data.format === 'outpost-github-intake/1') {
+    const record = savedReference(data);
+    return { title: record.repository, subtitle: 'Saved GitHub reference', rows: [], issues: [], editor: 'import' };
+  }
+  if (Object.hasOwn(data, 'capability')) {
+    const manifest = validateManifest(data);
+    const editor = ({ 'web.hud/1': 'hud', 'web.palette/1': 'palette' })[manifest.capability];
+    requireValue(editor, 'This standalone manifest needs a complete project file. Ask the creator for Export project.');
+    return {
+      title: manifest.id + ' · v' + manifest.version, subtitle: 'Standalone manifest',
+      rows: [], issues: [], editor,
+      preview: editor === 'palette' ? colors(ctx, manifest) : setupDetails(ctx, { hud: manifest.features })
+    };
+  }
   if (data.kind === 'outpost-setup') return checkSetup(ctx.state.catalog, data);
   if (data.kind === 'outpost-collection') return checkCollection(ctx.state, data);
   if (Object.hasOwn(data, 'kind')) throw new Error('This export is not a supported JAFFM Outpost project, collection or setup.');
@@ -328,19 +382,36 @@ function reportFor(ctx, data) {
 function reportView(ctx, data, info) {
   const { esc, icon, art, state } = ctx;
   const { title, subtitle, notes, rows, issues, action } = info;
+  if (info.editor) {
+    const git = info.editor === 'import';
+    return `<section class="box stack full wrap">
+      <div class="eyebrow">${esc(subtitle)}</div><h2 tabindex="-1">${esc(title)}</h2>
+      ${info.preview ?? ''}
+      <p>${git ? 'On GitHub intake, choose Open saved reference and select this file.' :
+        'Open these settings in the matching editor to add creator details before exporting a project.'}</p>
+      <div class="actions">
+        <button class="btn primary" data-action="editor">${git ? 'Open GitHub intake' : info.editor === 'hud' ? 'Edit HUD' : 'Edit palette'}</button>
+        <button class="smallbtn soft" data-action="reset">Open something else</button>
+      </div></section>`;
+  }
   const local = state.mode === 'local';
   const setup = data.kind === 'outpost-setup';
   const collection = data.kind === 'outpost-collection';
   const valid = !issues.length;
-  const canOpen = valid && (local || (!setup && !action));
+  const full = setup && local && state.profiles.length >= 64;
+  const canOpen = valid && !full && (local || (!setup && !action));
   let label, hint;
   if (!valid) {
     hint = 'Check the highlighted releases or ask for a corrected export. JAFFM Outpost never substitutes another version.';
+  } else if (full) {
+    hint = 'All 64 profile slots are in use. Free a slot in your library and return to this inspection.';
   } else if (!canOpen) {
     hint = 'Open this file in your local Web Client to use it. This catalog can only show the contents.';
   } else if (setup) {
-    label = 'Preview in a new profile';
-    hint = 'Review these exact versions in a separate profile. Your other profiles stay unchanged.';
+    const parts = info.groups.length;
+    label = parts ? `Add ${parts} local groups and review` : 'Preview in a new profile';
+    hint = parts ? 'This large setup needs local collections of up to 64 pins each. Adding them saves the groups to Local imports. Your profiles stay unchanged until you save.' :
+      'Review these exact versions in a separate profile. Your other profiles stay unchanged.';
   } else if (action) {
     label = collection ? 'Add and preview collection' : 'Add and view project';
     const count = info.count;
@@ -366,10 +437,13 @@ function reportView(ctx, data, info) {
     ${info.source ? `<p class="wrap"><strong>Source</strong> · ${esc(info.source)}</p>` : ''}
   </section>
   <aside class="box">
-    ${valid ? `<div class="notice">${icon('check')} ${setup ? 'All releases matched' : 'Contents checked'}</div>` : issuesList(ctx, issues)}
+    ${valid ? `<div class="notice">${icon('check')} ${setup ? data.schema === 2 ? 'All release contents matched' : 'IDs and versions matched' : 'Contents checked'}</div>` : issuesList(ctx, issues)}
+    ${setup && data.schema === 1 ? '<p class="callout attn">Legacy setup · The original release contents cannot be compared. Check local projects with the sender.</p>' : ''}
+    ${info.historyWarning ? `<p class="callout attn">${esc(info.historyWarning)}</p>` : ''}
     <p>${esc(hint)}</p>
+    ${full ? ctx.link('library', 'Open library') : ''}
     ${canOpen ? `<button class="btn primary full" data-action="open">${icon(action ? 'plus' : 'eye')} ${label}</button>` : ''}
-    ${valid && local && collection ? `<button class="btn full" data-action="edit">${icon('pencil')} Edit a copy</button>` : ''}
+    ${valid && local && collection && !info.historyWarning ? `<button class="btn full" data-action="edit">${icon('pencil')} Edit a copy</button>` : ''}
     ${valid && setup && !local ? `<button class="btn primary full" data-action="copy">${icon('link')} Copy share code</button>
       <label class="field" hidden>Setup code<textarea readonly rows="5" spellcheck="false" class="mono" dir="ltr"></textarea></label>
       <div class="callout full" role="status" hidden></div>` : ''}
@@ -410,6 +484,7 @@ function bindOpen(ctx, panel) {
 
   function reset(pasting) {
     generation++;
+    inspections.delete(ctx.root);
     data = info = null;
     message();
     report.hidden = true;
@@ -421,19 +496,25 @@ function bindOpen(ctx, panel) {
     (pasting ? input : find('[data-action="file"]')).focus();
   }
 
-  function inspect(text) {
-    generation++;
+  async function inspect(source, fromFile = false) {
+    const current = ++generation;
     message();
     try {
-      data = readData(text);
-      info = reportFor(ctx, data);
-      report.innerHTML = reportView(ctx, data, info);
-      bindPaintingThumbnails(ctx, report, data.kind ? null : data);
+      const incoming = typeof source === 'string' ? readData(source) : source;
+      const next = await reportFor(ctx, incoming);
+      if (current !== generation || !panel.isConnected) return;
+      if (fromFile && input.value && next.issues.length) return message(next.issues[0]);
+      report.innerHTML = reportView(ctx, incoming, next);
+      bindPaintingThumbnails(ctx, report, incoming.kind || next.editor ? null : incoming);
+      data = incoming;
+      info = next;
+      inspections.set(ctx.root, data);
       entry.hidden = true;
       report.hidden = false;
       input.value = '';
       report.querySelector('h2').focus();
     } catch (error) {
+      if (current !== generation || !panel.isConnected) return;
       data = info = null;
       message(error.message);
     }
@@ -441,13 +522,13 @@ function bindOpen(ctx, panel) {
 
   async function read(files) {
     const source = files[0], count = files.length;
-    reset(false);
+    const current = ++generation;
+    file.value = '';
     if (count !== 1 || !/\.json$/i.test(source.name)) return message('Choose just one .json file.');
     if (source.size > limit) return message(tooLarge);
-    const current = generation;
     try {
       const bytes = await source.arrayBuffer();
-      if (current === generation && panel.isConnected) inspect(decoder.decode(bytes));
+      if (current === generation && panel.isConnected) await inspect(decoder.decode(bytes), true);
     } catch {
       if (current === generation && panel.isConnected) message('Choose a readable UTF-8 JSON file.');
     }
@@ -456,6 +537,10 @@ function bindOpen(ctx, panel) {
   async function proceed(action) {
     if (!data || !info || info.issues.length) return;
     const local = ctx.state.mode === 'local';
+    if (action === 'editor' && info.editor) {
+      if (info.editor === 'hud' || info.editor === 'palette') ctx.creatorManifest = structuredClone(data);
+      return ctx.go(info.editor);
+    }
     if (action === 'save') {
       const name = data.kind ?? 'outpost-project';
       return ctx.save(name + '.json', data);
@@ -472,7 +557,16 @@ function bindOpen(ctx, panel) {
     }
     if (action !== 'open') return;
     if (data.kind === 'outpost-setup') {
-      if (local) return ctx.review(separateProfile(ctx.state, data));
+      if (!local) return;
+      const state = ctx.state;
+      requireValue(state.profiles.length < 64, 'Free a profile slot in your library to review this setup.');
+      const plan = await checkSetup(state.catalog, data);
+      if (!panel.isConnected) return;
+      requireValue(!plan.issues.length, plan.issues[0]);
+      requireValue(ctx.state === state && stable(plan.groups) === stable(info.groups),
+        'The library changed. Reopen this setup to review the latest details.');
+      if (plan.groups.length) await ctx.mutate('importSetupGroups', { collections: plan.groups });
+      if (panel.isConnected) ctx.review(separateProfile(ctx.state, plan.profile));
       return;
     }
     if (info.action) {
@@ -483,7 +577,10 @@ function bindOpen(ctx, panel) {
     if (panel.isConnected) ctx.go(info.path);
   }
 
-  input.addEventListener('input', () => message());
+  input.addEventListener('input', () => {
+    generation++;
+    message();
+  });
   input.addEventListener('paste', event => {
     const text = event.clipboardData?.getData('text/plain');
     if (text && text.length + input.value.length - (input.selectionEnd - input.selectionStart) > maxLength) {
@@ -523,6 +620,10 @@ function bindOpen(ctx, panel) {
       busy = button.disabled = false;
     }
   });
+  // Retain one inspected document in this tab. Recheck against the current
+  // library when returning from an individual release or from profile review.
+  const previous = inspections.get(ctx.root);
+  if (previous) void inspect(previous);
 }
 
 function profileFor(ctx) {
@@ -544,7 +645,6 @@ export function renderShare(ctx) {
     <p>Choose a profile from your library to share its mods.</p>${link('library', 'Open library')}</section>`;
   const result = resolveProfile(state.catalog, profile);
   const issues = issuesFor(result);
-  if (result.active.length > 64) issues.push('A shared setup can contain up to 64 releases. Choose a smaller profile.');
   if (issues.length || !result.active.length) return header + `<section class="box">
     <h2 class="wrap">${esc(profile.name)}</h2>
     ${issues.length ? issuesList(ctx, issues) : '<p>This profile has no mods to share. Browse the catalog to choose your first mod.</p>'}
@@ -554,11 +654,12 @@ export function renderShare(ctx) {
   return header + `<div class="split shareView">
     <section class="box">
       <div class="pair full"><h2 class="wrap">From ${esc(profile.name)}</h2>
-        <span class="badge blue">${count} ${count === 1 ? 'release' : 'releases'}</span></div>
+        <span class="badge gold">${count} ${count === 1 ? 'release' : 'releases'}</span></div>
       ${setupDetails(ctx, result)}
       <div class="list">${result.active.map(row => releaseRow(ctx, row)).join('')}</div>
       ${local ? '<div class="callout attn full">This list includes a local project. Your friend needs that exact project release in their catalog to open the setup.</div>' : ''}
-      <div class="view-title muted">${icon('lock')} Only the public name, project IDs, versions and selected overrides travel with this setup.</div>
+      ${count > 64 ? '<p class="callout info">This large setup opens as groups of up to 64 releases. Your friend can review the groups before adding them to Local imports.</p>' : ''}
+      <div class="view-title muted">${icon('lock')} This setup shares its public name, project IDs, versions, content fingerprints and selected overrides.</div>
       ${link('compose/from/' + profile.id, 'Customize as a collection', 'smallbtn soft')}
     </section>
     <aside class="box">
@@ -567,8 +668,8 @@ export function renderShare(ctx) {
       </label>
       <small id="share-hint">Anyone with the code can read it. Leave out personal details.</small>
       <span class="warn small" id="share-warning" role="alert" hidden></span>
-      <button class="btn primary full" data-copy>${icon('link')} Copy share code</button>
-      <button class="btn full" data-save>${icon('download')} Save setup JSON</button>
+      <button class="btn primary full" data-copy disabled>${icon('link')} Copy share code</button>
+      <button class="btn full" data-save disabled>${icon('download')} Save setup JSON</button>
       <div class="callout full" data-status role="status" hidden></div>
       <div class="column"><strong>For your friend</strong>
         <p>Go to <a href="#open">Open a shared setup</a> in JAFFM Outpost and paste the code or drop the file. Review it in a new profile.</p>
@@ -593,15 +694,16 @@ export function bindShare(ctx) {
   const { active } = resolveProfile(ctx.state.catalog, profile);
   const items = active.map(({ project, version }) => ({ project, version }));
   const winners = Object.fromEntries(Object.entries(profile.winners).filter(([, id]) => items.some(r => r.project === id)));
-  let data;
+  let data, manifestSha256;
 
   function refresh() {
+    if (!manifestSha256) return;
     status.hidden = true;
     const name = title.value.trim();
     try {
       requireValue(name, 'Give the setup a public name.');
       requireValue(!/[\\/@]/.test(name), 'Leave email addresses and paths out of the setup name.');
-      data = { kind: 'outpost-setup', schema: 1, name, items, winners };
+      data = { kind: 'outpost-setup', schema: 2, name, items, winners, manifestSha256 };
       area.value = shareCode(data);
       warning.hidden = true;
       title.removeAttribute('aria-invalid');
@@ -616,7 +718,15 @@ export function bindShare(ctx) {
   }
 
   title.addEventListener('input', refresh);
-  refresh();
+  status.textContent = 'Preparing release fingerprints…';
+  status.hidden = false;
+  releaseDigests(ctx.state.catalog, items).then(digests => {
+    if (!panel.isConnected) return;
+    manifestSha256 = digests;
+    refresh();
+  }).catch(error => {
+    if (panel.isConnected) status.textContent = error.message;
+  });
   save.addEventListener('click', () => {
     if (!data) return;
     try {

@@ -76,9 +76,13 @@ export function renderGuides(ctx) {
     </div>`;
 }
 
-// Only link to another known guide or to public files served by the site.
+// The ship guide cites an operator launcher and a specific kit revision.
 // References to engine code remain readable paths in a source checkout.
 function reference(href, label, esc, sources) {
+  if (href === 'https://swgoldflurry.com/getting-started#download-launcher' ||
+      /^https:\/\/github\.com\/edgewoodnm\/razor-crest-pob\/(?:tree\/[a-f0-9]{40}|blob\/[a-f0-9]{40}\/LICENSE)$/.test(href))
+    return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  if (href.startsWith('https://')) return `${label} (<code>${esc(href)}</code>)`;
   if (href.startsWith('#') && routes.has(href.slice(1))) return `<a href="${esc(href)}">${label}</a>`;
   const guide = href.match(/^(?:\.\/)?([a-zA-Z-]+)(?:\.md)?(?:#([a-z0-9-]+))?$/);
   const page = guide && lookup(guide[1]);

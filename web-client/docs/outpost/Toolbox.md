@@ -125,7 +125,7 @@ A collection or shared setup carries pins only. If two projects target this fram
 | `inspect FILE` | Shows document metadata or a catalog summary. Add `--project ID` or `--collection ID` to review a listing. Image bytes stay out of the terminal. |
 | `resolve FILE` | Shows pins, dependency paths, selected HUD features, painting and colors. Exit code 2 indicates an unresolved selection. Invalid input or file errors use exit code 1. |
 
-A [shared setup](../../public/outpost/schemas/setup.schema.json) uses its saved winners and must include every active dependency. For private releases, point `--catalog` at an unsigned catalog containing those exact pins. For example, use `node outpost/studio/mod.mjs resolve outpost-setup.json --catalog revised.json` for a setup using the releases in the HUD walkthrough.
+A [shared setup](../../public/outpost/schemas/setup.schema.json) uses its saved winners and must include every active dependency. Resolve schema 2 against the same release manifests as the sender. The tool checks each manifest digest. Legacy setups can match only IDs and versions. For private releases, point `--catalog` at an unsigned catalog containing those exact pins. For example, use `node outpost/studio/mod.mjs resolve outpost-setup.json --catalog revised.json` for a setup using the releases in the HUD walkthrough.
 
 Use a stable ID of up to 46 lowercase letters, digits and single hyphens beginning with a letter. Exact project releases use `X.Y.Z`. Missing releases or incompatible versions require correcting the pins. See [Interfaces](Interfaces.md) for the full field rules.
 

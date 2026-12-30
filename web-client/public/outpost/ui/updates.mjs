@@ -1,7 +1,7 @@
 import { resolveProfile } from '../resolve.mjs';
-import { selectedMembers, sharedUpdates, updatedProfile } from '../updates.mjs';
+import { emptySelection, selectedMembers, sharedUpdates, updatedProfile } from '../updates.mjs';
 import { browserNotice } from './browser-shelf.mjs';
-import { followedUpdates } from './library.mjs';
+import { followedUpdates, reconcileUpdates } from './library.mjs';
 import { bindShipPosters } from './ship.mjs';
 import {
   bindPaintingThumbnails, isPainting, paintingLabel, paintingThumbnail, targetLabel
@@ -9,7 +9,7 @@ import {
 
 const manifestAt = (project, version) => project?.releases.find(row => row.manifest.version === version)?.manifest;
 
-function feedStatus({ state: { feed, mode, catalog }, esc }) {
+function feedStatus({ state: { feed, mode, catalog, repair }, esc }) {
   if (mode === 'catalog') {
     return `<div class="small wrap">Catalog ${catalog.sequence} · Published <time datetime="${esc(catalog.publishedAt)}">${esc(new Date(catalog.publishedAt).toLocaleString())}</time></div>`;
   }
@@ -18,7 +18,21 @@ function feedStatus({ state: { feed, mode, catalog }, esc }) {
     : '';
   if (feed.status === 'offline') {
     return `<div class="callout attn full wrap" role="status">Couldn’t refresh the catalog.
-      ${feed.error ? esc(feed.error) : ''}${when}</div>`;
+      ${feed.error ? esc(feed.error) : ''}${when}
+      ${feed.repairable ? `<p>Preview a verified replacement from the configured publisher. The damaged catalog’s history cannot be compared. Review earlier pins before applying a profile again.</p>
+        ${repair ? `<section class="stack">
+          <h3 tabindex="-1" data-repair-summary>Verified catalog ${repair.sequence} · ${esc(new Date(repair.publishedAt).toLocaleString())}</h3>
+          <p>After merging local imports · ${repair.projects} projects · ${repair.collections} collections</p>
+          ${repair.catalogWarning ? `<p>${esc(repair.catalogWarning)}</p>` : ''}
+          ${repair.concerns.length ? `<details open><summary>Profiles and launches needing review</summary>
+            <ul>${repair.concerns.map(row => `<li>${esc(row)}</li>`).join('')}</ul></details>` :
+            '<p>All saved profiles and launch snapshots resolve against these releases.</p>'}
+          <div class="actions">
+            <button class="smallbtn primary" data-repair-feed>Use this verified catalog</button>
+            <button class="smallbtn" data-cancel-repair>Cancel repair</button>
+          </div>
+        </section>` : '<button class="smallbtn" data-preview-repair>Preview catalog repair</button>'}` : ''}
+      <a href="#library/imports">Review local imports</a></div>`;
   }
   const label = !feed.configured || feed.status === 'bundled'
     ? 'Bundled catalog · No remote feed configured'
@@ -73,8 +87,11 @@ function membership(ctx, projects, { previous, next, selection, shared }) {
   const after = selectedMembers(next, selection.choices);
   const details = [];
   const pictures = [];
+  const mandatory = new Set(next.required.map(ref => ref.project));
   for (const { project, version } of after) {
     const old = before.find(ref => ref.project === project);
+    if (selection.choices.includes(project) && mandatory.has(project))
+      details.push(`${title(project)} is now required. It can no longer be switched off separately.`);
     if (old?.version === version) continue;
     if (isPainting(manifestAt(projects.get(project), version))) {
       pictures.push(`<a href="#project/${esc(project)}/${esc(version)}">${esc(title(project))} v${esc(version)}</a>`);
@@ -88,12 +105,13 @@ function membership(ctx, projects, { previous, next, selection, shared }) {
       details.push(`${title(project)} ${optional ? 'is now optional and off' : 'leaves this collection'}`);
     }
   }
-  const kept = selection.choices.filter(id => after.some(ref => ref.project === id));
-  if (kept.length) details.push(`Keeps ${kept.map(title).join(', ')}`);
-  const dropped = selection.choices.filter(id => !kept.includes(id));
+  const kept = selection.choices.filter(id => !mandatory.has(id) && after.some(ref => ref.project === id));
+  if (kept.length) details.push(`Keeps as extras · ${kept.map(title).join(', ')}`);
+  const dropped = selection.choices.filter(id => !mandatory.has(id) && !kept.includes(id));
   return `${details.length ? `<ul>${details.map(text => `<li>${esc(text)}</li>`).join('')}</ul>` : ''}
     ${pictures.length ? `<p>Review the artwork for ${paintingLabel} · ${pictures.join(', ')}. One picture appears in every matching frame.</p>` : ''}
     ${dropped.length ? `<p class="warm">This revision drops your selection of ${esc(dropped.map(title).join(', '))}.</p>` : ''}
+    ${emptySelection(next, selection.choices) ? '<p class="warm">No mods will be selected in this collection. Pick an extra, remove the collection or confirm you want to keep it inactive in review.</p>' : ''}
     ${shared.length ? `<p class="warm">Matching personal pins · ${esc(shared.map(item =>
       `${title(item.id)} ${item.from} → ${item.to}`).join(', '))}. Include these changes to keep the versions together.</p>` : ''}`;
 }
@@ -116,7 +134,7 @@ function updateRow(ctx, projects, change) {
     <div class="info flex wrap">
       <div class="row">
         <h3><a class="featureTitle" href="#${esc(path)}">${esc(entry.title)}</a></h3>
-        <span class="badge blue">${collection ? 'Revision' : painting ? 'Painting' : 'Mod'} ${esc(from)} → ${esc(to)}</span>
+        <span class="badge gold">${collection ? 'Revision' : painting ? 'Painting' : 'Mod'} ${esc(from)} → ${esc(to)}</span>
       </div>
       ${painting ? `<small>${paintingLabel} · By ${esc(entry.by)} · ${ctx.state.localIds.includes(entry.id) ? 'Local project' : 'Catalog project'}</small>
         <p>${previous ? `<a href="#project/${esc(entry.id)}/${esc(from)}">View v${esc(from)}</a> · ` : ''}
@@ -133,6 +151,36 @@ function updateRow(ctx, projects, change) {
   </article>`;
 }
 
+// A newer personal release and a collection's exact target can both appear
+// in the same batch. Defer incompatible updates before constructing a draft.
+function pinPlans(changes) {
+  const plans = new Map();
+  for (const change of changes) {
+    const needs = change.kind === 'mod' ? [change] : change.shared;
+    for (const { id, to } of needs) {
+      if (!plans.has(id)) plans.set(id, new Map());
+      const targets = plans.get(id);
+      if (!targets.has(to)) targets.set(to, []);
+      targets.get(to).push(change.kind === 'mod' ? 'personal update' : change.entry?.title ?? change.id);
+    }
+  }
+  return [...plans].filter(([, targets]) => targets.size > 1);
+}
+
+function batchChoice({ esc }, changes, projects) {
+  const plans = pinPlans(changes);
+  if (!plans.length) return '';
+  return `<section class="callout attn full stack">
+    <strong>Choose versions for Review all together</strong>
+    <small>Updates that need a different version will stay available for later.</small>
+    ${plans.map(([id, targets]) => `<label class="field">${esc(projects.get(id)?.title ?? id)}
+      <select class="selector" data-update-pin="${esc(id)}" required>
+        <option value="">Choose a version</option>
+        ${[...targets].map(([to, names]) => `<option value="${esc(to)}">v${esc(to)} · ${esc(names.join(', '))}</option>`).join('')}
+      </select></label>`).join('')}
+  </section>`;
+}
+
 function profileSection(ctx, projects, profile) {
   const { state, esc } = ctx;
   const changes = changesFor(state, profile, projects);
@@ -145,6 +193,7 @@ function profileSection(ctx, projects, profile) {
       <div class="column"><span class="eyebrow">Profile</span><h2>${esc(profile.name)}</h2></div>
       ${changes.length > 1 ? '<button class="smallbtn" data-update-review="all">Review all together</button>' : ''}
     </div>
+    ${batchChoice(ctx, changes, projects)}
     ${problems.length ? `<div class="callout attn full">
       <strong>Check this profile</strong>
       <ul>${problems.map(text => `<li>${esc(text)}</li>`).join('')}</ul>
@@ -242,6 +291,7 @@ export function renderUpdates(ctx) {
     </div>
     <p>${description}</p>
     ${feedStatus(ctx)}
+    ${ctx.state.catalogWarning ? `<p class="callout attn full">${ctx.esc(ctx.state.catalogWarning)} <a href="#library/imports">Review local imports</a></p>` : ''}
     ${browserNotice(ctx)}
     <div class="callout error wrap" role="alert" data-update-error hidden></div>
   </header>
@@ -258,7 +308,18 @@ function reviewChanges(ctx, button) {
   const changes = changesFor(state, profile, projects);
   const key = button.dataset.updateReview;
   const all = key === 'all';
-  const selected = all ? changes : changes.filter(change => changeKey(change) === key);
+  const choices = new Map();
+  if (all) {
+    for (const field of button.closest('[data-update-profile]').querySelectorAll('[data-update-pin]')) {
+      if (!field.reportValidity()) return;
+      choices.set(field.dataset.updatePin, field.value);
+    }
+  }
+  const compatible = pin => !choices.has(pin.id) || choices.get(pin.id) === pin.to;
+  const selected = all ? changes.filter(change =>
+    change.kind === 'mod' ? compatible(change) : change.shared.every(compatible))
+    : changes.filter(change => changeKey(change) === key);
+  if (all && choices.size && !selected.length) throw new Error('No updates match all these versions. Choose a different combination or review one update at a time.');
   if (!selected.length) throw new Error('These updates changed. Check the catalog again.');
   let draft = profile;
   const pins = new Map();
@@ -277,6 +338,15 @@ function reviewChanges(ctx, button) {
       draft = updatedProfile(state.catalog, draft, pin);
     }
   }
+  if (all && choices.size) {
+    const plan = reconcileUpdates(ctx, draft, choices);
+    if (plan.changes.length && !window.confirm(
+      'These versions require additional changes in the review draft. Your saved profile stays unchanged.\n\n' +
+      plan.changes.join('\n') + '\n\nContinue to review?')) return;
+    draft = plan.draft;
+  }
+  if (all && selected.length < changes.length)
+    ctx.notify(`Deferred ${changes.length - selected.length} updates with different version requirements.`);
   return ctx.review(draft);
 }
 
@@ -300,18 +370,20 @@ export function bindUpdates(ctx) {
   }
   async function run(action, button) {
     if (button.disabled) return;
-    const controls = root.querySelectorAll('[data-update-check], [data-update-seen], [data-update-review]');
+    const controls = root.querySelectorAll('[data-update-check], [data-update-seen], [data-update-review], [data-repair-feed], [data-preview-repair], [data-cancel-repair]');
     controls.forEach(control => { control.disabled = true; });
     const label = [...button.childNodes];
-    button.textContent = action === 'check' ? 'Checking…' : 'Saving…';
+    button.textContent = action === 'check' || action === 'previewRepair' ? 'Checking…' : action === 'repairFeed' ? 'Repairing…' : 'Saving…';
     error.hidden = true;
     try {
       const { newMods, newCollections } = ctx.state.updates;
-      if (action === 'check') await ctx.mutate('check');
+      if (action === 'repairFeed') await ctx.mutate(action, { id: ctx.state.repair.id });
+      else if (action === 'check' || action === 'previewRepair') await ctx.mutate(action);
       else await ctx.mutate('seen', { projects: newMods, collections: newCollections });
       if (!root.contains(button)) return;
       ctx.render();
-      root.querySelector('[data-update-check]')?.focus({ preventScroll: true });
+      if (action === 'previewRepair') root.querySelector('[data-repair-summary]')?.focus();
+      else root.querySelector('[data-update-check]')?.focus({ preventScroll: true });
       if (action === 'seen') ctx.notify('Marked as seen. The listings are still here.');
       else if (ctx.state.feed.status !== 'offline') ctx.notify('Catalog checked.');
     } catch (reason) {
@@ -321,6 +393,15 @@ export function bindUpdates(ctx) {
     }
   }
   check.addEventListener('click', () => run('check', check));
+  const preview = root.querySelector('[data-preview-repair]');
+  preview?.addEventListener('click', () => run('previewRepair', preview));
+  root.querySelector('[data-cancel-repair]')?.addEventListener('click', () => {
+    delete ctx.state.repair;
+    ctx.render();
+    root.querySelector('[data-preview-repair]')?.focus();
+  });
+  const repair = root.querySelector('[data-repair-feed]');
+  repair?.addEventListener('click', () => run('repairFeed', repair));
   seen?.addEventListener('click', () => run('seen', seen));
   root.querySelectorAll('[data-update-review]').forEach(button => {
     button.addEventListener('click', async () => {

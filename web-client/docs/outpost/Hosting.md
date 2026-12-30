@@ -47,7 +47,15 @@ To offer ratings, endorsements, download counts and Trending, follow [Enable com
 
 After [preparing both halves](Galaxy-files.md), verify the release in game and confirm redistribution rights for every file. The catalog host serves anyone who can reach it. Keep the operator's `host/` tree private. Give the service account read access only to the player files in a separate directory named `client` outside the checkout and web roots.
 
-Set `OUTPOST_PLAYERS` to the absolute path of that `client` directory. Use the private database directory and exact public origin from [community setup](Community.md#enable-community-features).
+Set `OUTPOST_PLAYERS` to the absolute path of that `client` directory. For read-only downloads, start the host with the player directory alone.
+
+```sh
+node outpost/host/serve.mjs --port 8790 --player-files "$OUTPOST_PLAYERS"
+```
+
+This mode needs no community database or session. Downloads use `GET /outpost/player/<descriptor-sha256>/<part>`. The five part names are `archive`, `descriptor`, `readme`, `license` and `notice`. No activity is counted. A request for an earlier release returns 404 so the player can reload the listing and check the new version.
+
+To count downloads and accept feedback, use the private database directory and exact public origin from [community setup](Community.md#enable-community-features).
 
 ```sh
 node outpost/host/serve.mjs --port 8790 \
@@ -56,7 +64,7 @@ node outpost/host/serve.mjs --port 8790 \
   --player-files "$OUTPOST_PLAYERS"
 ```
 
-The host validates one Razor Crest package at startup against the catalog's kit revision, the 34 client resources, their digests and the original notices. It offers only the TRE, `client.json`, setup notes, license and credits through the community download route. Only a completed TRE transfer counts toward downloads. The launcher links for Old Flurry Live remain separate.
+Both modes validate one Razor Crest package at startup against the catalog's kit revision, the 34 client resources, their digests and the original notices. The host offers only the TRE, `client.json`, setup notes, license and credits. With community features enabled, these use the community download route exclusively. Only a completed TRE transfer counts toward downloads. The launcher links for Old Flurry Live remain separate.
 
 You can add `--catalog` and `--public-key` for signed updates. The catalog signature covers neither the operator's TRE nor its file list. Share the SHA-256 of `client.json` independently with players. For an update, prepare a new matched release and restart the service with its new directory. Restart without `--player-files` to withdraw the package.
 
@@ -101,7 +109,7 @@ node outpost/host/serve.mjs --port 8790 \
   --public-key "$OUTPOST_PUBLIC/public.pem"
 ```
 
-Compare the startup fingerprint and sequence with the signing record. A missing file, invalid schema or bad signature stops startup before the port opens. The process reads and verifies the catalog once. Replacing files on disk leaves the running snapshot unchanged. A supervisor should use the checkout's `web-client/` working directory and the same explicit arguments on restart.
+Compare the startup fingerprint and sequence with the signing record. A missing file, invalid schema, bad signature or incompatible change from the bundled catalog stops startup before the port opens. If the host has a newer baseline, build and sign a compatible release against that checkout and the last published catalog. The process reads and verifies the catalog once. Replacing files on disk leaves the running snapshot unchanged. A supervisor should use the checkout's `web-client/` working directory and the same explicit arguments on restart.
 
 ## Publish over HTTPS
 

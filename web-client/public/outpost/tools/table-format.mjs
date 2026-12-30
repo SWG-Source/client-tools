@@ -180,7 +180,7 @@ function quote(text) {
   return text.includes('"') ? '"' + text.replaceAll('"', '""') + '"' : text;
 }
 
-/** Guard structural limits without requiring an unfinished edit to be valid. @param {Table} table */
+/** Guard structural limits and return the expanded source size. @param {Table} table */
 export function checkTableBounds(table) {
   check(Array.isArray(table?.columns) && Array.isArray(table.rows), 'Expected columns and rows.');
   const { columns, rows } = table;
@@ -199,6 +199,15 @@ export function checkTableBounds(table) {
     check(Array.isArray(row) && row.length === columns.length, 'Every row must match the column count.');
     for (const value of row) field(value, limit.cell);
   }
+  return size;
+}
+
+/** Update the size of a bounded, unchanged table shape after a single field edit. */
+export function editedTableSize(size, previous, value, maximum) {
+  check(typeof value === 'string' && value.length <= maximum, 'Fields must be text within the editor limits.');
+  const next = size - previous.length + value.length;
+  checkSize(next);
+  return next;
 }
 
 /** Read a SWG spreadsheet without invoking an external compiler. @param {string|Uint8Array} input @returns {Table} */
@@ -537,9 +546,10 @@ function rowMap(table, key, names) {
 }
 
 /** Compare authoring text by exact column name and either position or stored key.
- * @param {Table} before @param {Table} after @param {Options} [options]
+ * @param {Table} before @param {Table} after @param {Options & {offset?:number}} [options]
  * @returns {{count:number, changes:Change[]}} */
-export function compareTables(before, after, { key = null } = {}) {
+export function compareTables(before, after, { key = null, offset = 0 } = {}) {
+  check(Number.isSafeInteger(offset) && offset >= 0, 'Choose a valid change offset.');
   checkTableBounds(before);
   checkTableBounds(after);
   check(key === null || (Number.isInteger(key) && after.columns[key]), 'Choose a valid comparison key.');
@@ -552,7 +562,7 @@ export function compareTables(before, after, { key = null } = {}) {
   let count = 0;
   const add = (kind, from, to, row, column) => {
     count++;
-    if (changes.length < limit.changes) changes.push({ kind, from, to, row, column });
+    if (count > offset && changes.length < limit.changes) changes.push({ kind, from, to, row, column });
   };
   // Compare relative order only among surviving entries, so insertions do not
   // turn every subsequent unchanged field into a move.

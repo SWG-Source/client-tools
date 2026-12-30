@@ -236,8 +236,8 @@ void main() {
   vec3 fill = normalize(vec3(.9,.12,.4));
   float soft = .56 + .11*n.y + .41*max(dot(n,key),0.) + .18*max(dot(n,fill),0.);
   float rim = pow(1.-clamp(dot(n,v),0.,1.),3.);
-  vec3 lit = tex.rgb*soft + vec3(.04,.055,.07)*rim;
-  if (pass == 1) lit = vec3(.012,.024,.04)*soft + .06*lit;
+  vec3 lit = tex.rgb*soft + vec3(.055,.053,.05)*rim;
+  if (pass == 1) lit = vec3(.035,.023,.01)*soft + .06*lit;
   color = vec4(srgb(lit),1.);
 }`;
 
@@ -323,12 +323,15 @@ function upload(gl, models, release) {
   return meshes;
 }
 
-function controls(canvas, signal, { rotate, zoom, reset, pan }) {
+export function bindViewControls(canvas, signal, { rotate, zoom, reset, pan }) {
   const points = new Map();
   const listen = (event, listener) => canvas.addEventListener(event, listener, { signal, passive: false });
   const distance = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
+  const active = () => canvas.matches(':focus') || !!canvas.closest('dialog[open]');
+  listen('click', () => canvas.focus({ preventScroll: true }));
   listen('pointerdown', event => {
     if (event.button !== 0 || points.size >= 2) return;
+    if (event.pointerType === 'touch' && !active()) return;
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(event.pointerId);
     points.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -355,7 +358,7 @@ function controls(canvas, signal, { rotate, zoom, reset, pan }) {
     points.clear();
   }, { once: true });
   listen('wheel', event => {
-    if (event.ctrlKey || event.metaKey || !event.deltaY) return;
+    if (!active() || event.ctrlKey || event.metaKey || !event.deltaY) return;
     event.preventDefault();
     const step = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
     const rect = canvas.getBoundingClientRect();
@@ -367,6 +370,7 @@ function controls(canvas, signal, { rotate, zoom, reset, pan }) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const step = event.shiftKey ? pan : rotate;
     switch (event.key) {
+      case 'Escape': if (!canvas.closest('dialog[open]')) canvas.blur(); return;
       case 'ArrowLeft': step(-32, 0); break;
       case 'ArrowRight': step(32, 0); break;
       case 'ArrowUp': step(0, -32); break;
@@ -618,7 +622,7 @@ export async function createModelView(canvas, parts, materials, {
       canvas.setAttribute(name, value);
       release.push(() => canvas.removeAttribute(name));
     }
-    controls(canvas, active, { rotate, zoom, reset, pan });
+    bindViewControls(canvas, active, { rotate, zoom, reset, pan });
     canvas.addEventListener('webglcontextlost', event => {
       event.preventDefault();
       fail(new Error(interrupted));

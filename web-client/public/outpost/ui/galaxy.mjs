@@ -7,8 +7,8 @@ const eligible = item => item.id === clientId && item.delivery?.kit === clientKi
 
 function packageCard({ state, esc, icon }, item) {
   const pack = state.player;
-  if (!pack || pack.id !== item.id || !state.community) return '';
-  return `<section class="box stack gf-download">
+  if (!pack || pack.id !== item.id) return '';
+  return `<section class="box stack gf-download" data-package="${esc(pack.descriptorSha256)}">
     <span class="eyebrow">${icon('download')} For players on ${esc(pack.galaxy)} only</span>
     <h2>${esc(pack.galaxy)} · ${esc(pack.version)}</h2>
     <p>Prepared by ${esc(pack.credit)}. This update belongs to ${esc(pack.galaxy)}. Check its name and release with your operator first.
@@ -33,16 +33,17 @@ function checker(ctx) {
   return `<section class="box stack gf-check">
     <div class="eyebrow">${icon('search')} Player files</div>
     <h2>Check your files</h2>
-    <p>${local ? 'Check the selected game folder for the 34 client resources. Add your operator’s client.json for an exact comparison.'
-      : 'Use your operator’s client.json to check a downloaded TRE here. To check an installed folder, open this listing from Mods in your Web Client.'}</p>
+    <p>${local ? 'Check the selected game folder without choosing either file. Add your operator’s client.json to compare the installed files with a specific release.'
+      : 'Choose both files from your operator’s release. To check an installed folder, open this listing from Mods in your Web Client.'}</p>
     <div class="gf-inputs">
       <label class="field">Operator file list · client.json<input type="file" data-gf-receipt accept=".json,application/json"></label>
-      <label class="field">Downloaded archive · optional<input type="file" data-gf-archive accept=".tre"></label>
+      <label class="field">Downloaded archive · TRE<input type="file" data-gf-archive accept=".tre"></label>
     </div>
     <div data-gf-summary aria-live="polite"></div>
+    <small id="gf-needed" data-gf-needed aria-live="polite">Select both client.json and the TRE to verify a download.</small>
     <div class="actions">
       ${local ? '<button class="btn primary" data-gf-installed>Check selected game folder</button>' : ''}
-      <button class="btn" data-gf-verify disabled>Verify downloaded TRE</button>
+      <button class="btn" data-gf-verify aria-describedby="gf-needed" disabled>Verify downloaded TRE</button>
       <button class="smallbtn soft" data-gf-reset>Clear</button>
     </div>
     <small>These checks run on your computer. No files are uploaded or installed.</small>
@@ -98,13 +99,20 @@ async function digest(buffer) {
 }
 
 async function folder(ctx) {
-  const response = await fetch('api/coverage', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Outpost-Token': ctx.state.token },
-    credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(45000),
-    body: JSON.stringify({ id: clientId, kit: clientKit }),
-  });
-  const result = await response.json();
-  if (!response.ok) throw Error(result.error || 'Couldn’t check the game folder. Reload Mods.');
+  const signal = AbortSignal.timeout(45000);
+  let result;
+  try {
+    const response = await fetch('api/coverage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Outpost-Token': ctx.state.token },
+      credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal,
+      body: JSON.stringify({ id: clientId, kit: clientKit }),
+    });
+    result = await response.json();
+    if (!response.ok) throw Error(result.error || 'Couldn’t check the game folder. Reload Mods.');
+  } catch (error) {
+    if (signal.aborted) throw Error('Inconclusive folder check. The request timed out. Finish any updates and try again.');
+    throw error;
+  }
   const expected = new Set(clientPaths);
   if (result.files?.length !== expected.size || result.files.some(row => !expected.delete(row.path)))
     throw Error('Incomplete check. Reload the Web Client.');
@@ -114,14 +122,60 @@ async function folder(ctx) {
 function comparison({ esc }, check, receipt) {
   const expected = new Map(receipt?.files.map(row => [row.path, row.sha256]));
   const issues = [];
+  const counts = { missing: 0, deleted: 0, different: 0, ambiguous: 0, unknown: 0 };
   for (const file of check.files) {
-    const status = file.status !== 'present' ? file.status : expected.size && expected.get(file.path) !== file.sha256 ? 'different' : '';
-    if (status) issues.push(`<li><strong>${esc(status)}</strong> <code>${esc(file.path)}</code></li>`);
+    let reason = file.status;
+    if (reason === 'present') {
+      if (!expected.size || expected.get(file.path) === file.sha256) continue;
+      reason = /^[a-f0-9]{64}$/.test(file.sha256) ? 'different' : 'unknown';
+    }
+    if (!Object.hasOwn(counts, reason)) reason = 'unknown';
+    counts[reason]++;
+    issues.push(`<li><strong>${reason === 'unknown' ? 'unchecked' : reason}</strong> <code>${esc(file.path)}</code></li>`);
   }
-  const outcome = expected.size ? 'match the supplied file list' : 'were found without a version check';
-  return `<div class="stack"><p class="callout${issues.length || !expected.size ? ' attn' : ''}">${check.files.length - issues.length} of ${check.files.length} client files ${outcome}.</p>
-    ${issues.length ? `<details open><summary>${issues.length} files to check</summary><ul>${issues.join('')}</ul></details>` : ''}
-    ${check.notes.map(note => `<p>${esc(note)}</p>`).join('')}</div>`;
+  const checked = check.files.length - counts.ambiguous - counts.unknown;
+  const found = check.files.length - issues.length;
+  const notes = check.notes.map(note => `<p>${esc(note)}</p>`).join('');
+  const lead = checked ? (checked < check.files.length ? 'Partial folder check. ' : '') +
+    `${found} of ${checked} checked files ${expected.size ? 'match the file list' : 'were found without a version check'}.`
+    : 'Inconclusive folder check. No files could be verified.';
+  const breakdown = Object.entries(counts).filter(([, n]) => n)
+    .map(([key, n]) => n + ' ' + (key === 'unknown' ? 'unchecked' : key)).join(' · ');
+  return `<div class="stack"><p class="callout${issues.length || !expected.size ? ' attn' : ''}">${lead}</p>
+    ${notes}${!checked ? '<p>Confirm the game folder, finish any updates and try the folder check again.</p>' : ''}
+    ${issues.length ? `<details open><summary>${breakdown}</summary><ul>${issues.join('')}</ul></details>` : ''}</div>`;
+}
+
+// Keep the outcome reachable when navigation or a catalog refresh replaced
+// the button that started the request.
+function transferResult(ctx, owner, part, error) {
+  const result = ctx.root.querySelector('[data-package]');
+  const message = `${owner.name} · ${part} · ${error ? error.message : 'File checked. See your browser downloads.'}`;
+  let panel = document.querySelector('.gf-transfer');
+  if (panel) Array.from(panel.children).find(entry => entry.dataset.file === part)?.remove();
+  if (result?.dataset.package === owner.digest) {
+    if (panel && !panel.childElementCount) panel.remove();
+    result.querySelector('[data-player-status]').textContent = message;
+  } else {
+    if (!panel) {
+      panel = document.createElement('aside');
+      panel.className = 'gf-transfer';
+      panel.setAttribute('aria-label', 'Galaxy downloads');
+      document.body.append(panel);
+    }
+    const notice = document.createElement('div');
+    notice.dataset.file = part;
+    notice.innerHTML = `<span role="${error ? 'alert' : 'status'}">${ctx.esc(message)}</span>
+      ${ctx.link('feature/' + owner.id, 'Return to downloads', 'smallbtn')}
+      <button type="button" class="smallbtn soft">Dismiss</button>`;
+    const dismiss = () => {
+      notice.remove();
+      if (!panel.childElementCount) panel.remove();
+    };
+    notice.querySelector('button').onclick = dismiss;
+    notice.querySelector('a').onclick = dismiss;
+    panel.prepend(notice);
+  }
 }
 
 export function bindGalaxyFiles(ctx) {
@@ -130,12 +184,18 @@ export function bindGalaxyFiles(ctx) {
   const controls = [...box.querySelectorAll('[data-player]')];
   for (const control of controls) control.onclick = async () => {
     const feedback = box.querySelector('[data-player-status]');
+    const pack = ctx.state.player;
+    const name = ctx.state.catalog.features.find(item => item.id === pack.id)?.title ?? pack.id;
+    const owner = { name: name + ' · ' + pack.galaxy, id: pack.id, digest: pack.descriptorSha256 };
+    const part = control.dataset.player;
+    const file = { archive: pack.archive.name, descriptor: 'client.json', readme: 'README.txt',
+      license: 'LICENSE', notice: 'NOTICE.txt' }[part];
     controls.forEach(el => { el.disabled = true; });
     feedback.textContent = 'Checking the download…';
     try {
-      await downloadPlayer(ctx, control.dataset.player);
-      feedback.textContent = 'File checked. See your browser downloads.';
-    } catch (e) { feedback.textContent = e.message; }
+      await downloadPlayer(ctx, part, progress => { if (feedback.isConnected) feedback.textContent = progress; });
+      transferResult(ctx, owner, file);
+    } catch (e) { transferResult(ctx, owner, file, e); }
     finally { controls.forEach(el => { el.disabled = false; }); }
   };
   const receipt = box.querySelector('[data-gf-receipt]');
@@ -145,15 +205,18 @@ export function bindGalaxyFiles(ctx) {
   const installed = box.querySelector('[data-gf-installed]');
   const summary = box.querySelector('[data-gf-summary]');
   const output = box.querySelector('[data-gf-result]');
-  let selected, epoch = 0;
+  const needed = box.querySelector('[data-gf-needed]');
+  let selected, advertised, epoch = 0;
   const update = () => {
     verify.disabled = !selected || !archive.files.length;
     if (installed) installed.disabled = !!receipt.files.length && !selected;
+    needed.textContent = selected ? (archive.files.length ? 'Ready to compare the archive with client.json.' : 'Select the matching TRE to verify this download.')
+      : (archive.files.length ? 'Select a valid client.json for this TRE.' : 'Select both client.json and the TRE to verify a download.');
   };
   const problem = e => `<p class="callout error">${ctx.esc(e.message)}</p>`;
   receipt.onchange = async () => {
     const turn = ++epoch;
-    selected = null;
+    selected = advertised = null;
     summary.textContent = output.textContent = '';
     update();
     const file = receipt.files[0];
@@ -165,8 +228,12 @@ export function bindGalaxyFiles(ctx) {
       const hash = await digest(bytes);
       if (turn !== epoch) return;
       selected = item;
+      const pack = ctx.state.player;
+      if (pack?.id === item.id) advertised = hash === pack.descriptorSha256;
+      const release = advertised == null ? '' : advertised ? '<p>This file list matches the package offered here.</p>' :
+        `<p class="callout attn">This file list differs from the hosted package for ${ctx.esc(pack.galaxy)} · ${ctx.esc(pack.version)}. Confirm your release with the operator.</p>`;
       summary.innerHTML = `<strong>${ctx.esc(item.galaxy)} · ${ctx.esc(item.version)}</strong>
-        <p>${ctx.esc(item.credit)} · Compare this file list’s SHA-256 with your operator before using it.</p><code>${hash}</code>`;
+        ${release}<p>${ctx.esc(item.credit)} · Compare this file list’s SHA-256 with your operator before using it.</p><code>${hash}</code>`;
       update();
     } catch (e) { if (turn === epoch) summary.innerHTML = problem(e); }
   };
@@ -187,6 +254,8 @@ export function bindGalaxyFiles(ctx) {
     const file = archive.files[0];
     if (!file || file.size !== selected.archive.bytes || await digest(await file.arrayBuffer()) !== selected.archive.sha256)
       throw Error('This archive differs from the operator’s file list. Keep the original installation and get the matching release.');
+    if (advertised === false)
+      return '<p class="callout attn">The archive matches your selected file list. That list differs from the hosted release. Confirm with your operator before installing.</p>';
     return '<p class="callout">The archive matches the file list. Follow the operator’s setup notes and check the installed folder before playing.</p>';
   });
   if (installed) installed.onclick = () => run(async () => comparison(ctx, await folder(ctx), selected));

@@ -380,7 +380,8 @@ export function renderTexture({ icon }) {
               </select>
             </label>
             <small data-tx="formatNote">${formats.BC3[1]}</small>
-            <label class="tx-mips"><input type="checkbox" data-tx="mipmaps" checked> Rebuild mipmaps to 1 × 1</label>
+            <label class="tx-mips"><input type="checkbox" data-tx="mipmaps" checked aria-describedby="tx-filter"> Rebuild mipmaps to 1 × 1</label>
+            <small id="tx-filter">For color artwork only. This filter averages colors and cannot normalize surface normals or preserve cutout coverage. For a normal map, clear this option to export the top level, then generate lower levels with a normal-map tool.</small>
             <div class="tx-estimate" data-tx="estimate">Open a file to calculate output size.</div>
             <small class="warm" data-tx="caution" hidden></small>
             <button type="button" class="btn primary full" data-tx="build">${icon('layers')} Build DDS</button>

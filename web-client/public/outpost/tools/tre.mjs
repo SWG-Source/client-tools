@@ -96,11 +96,23 @@ export function renderTre(ctx) {
           <p>Add loose files you made or have permission to package. Set the path the client should look up for each one. The writer uses lowercase names and forward slashes.</p>
           <div class="row">
             <button type="button" class="btn" data-add>Add files</button>
+            <button type="button" class="btn soft" data-folder-add hidden>Add folder</button>
+            <input type="file" data-folder webkitdirectory multiple hidden>
             <input type="file" data-loose multiple accept="${treExtensions.join(',')}" hidden>
             <input type="file" data-replacement hidden>
             <button type="button" class="lnk small" data-empty hidden>Clear list</button>
           </div>
           <p class="warn wrap" data-add-error role="alert" hidden></p>
+          <fieldset class="box stack" data-folder-review hidden>
+            <legend>Review folder paths</legend>
+            <p data-folder-info class="wrap"></p>
+            <label class="choice"><input type="checkbox" data-folder-parent> Keep the top folder in game paths</label>
+            <small data-folder-example class="mono wrap"></small>
+            <div class="actions">
+              <button class="btn" type="button" data-folder-accept>Add to draft</button>
+              <button class="lnk" type="button" data-folder-cancel>Cancel</button>
+            </div>
+          </fieldset>
           <div class="treDraft full" data-draft></div>
           <details>
             <summary>Supported files and limits</summary>
@@ -176,7 +188,7 @@ function resultRow({ path, a, b, status }, i, both, esc) {
     <summary>
       <span class="mono">${esc(path)}</span>
       <span class="treSizes small">${both ? 'A ' + size(a) + ' · B ' + size(b) : size(a || b)}</span>
-      <span class="badge ${isMarker || status === 'size' || status === 'checksumDiff' ? 'yellow' : a && b ? 'blue' : ''}">${tag}</span>
+      <span class="badge ${isMarker || status === 'size' || status === 'checksumDiff' ? 'yellow' : a && b ? 'gold' : ''}">${tag}</span>
     </summary>
     <div class="treDetails">${entryDetail(a, 'A', esc)}${entryDetail(b, 'B', esc)}</div>
     ${eligible ? `<button class="smallbtn soft" type="button" data-target="${i}">Choose my own file for this path</button>` : ''}
@@ -387,6 +399,12 @@ export function bindTre(ctx) {
 
   const draft = find('[data-draft]');
   const loose = find('[data-loose]');
+  const folder = find('[data-folder]');
+  const chooseFolder = find('[data-folder-add]');
+  const folderReview = find('[data-folder-review]');
+  const keepParent = find('[data-folder-parent]');
+  const acceptFolder = find('[data-folder-accept]');
+  let pending = [];
   const replacement = find('[data-replacement]');
   const output = find('[data-name]');
   const addError = find('[data-add-error]');
@@ -409,12 +427,20 @@ export function bindTre(ctx) {
         const seen = targets.get(path);
         if (seen !== undefined) throw new Error('Same target as file ' + (seen + 1) + '. Choose a different path.');
         targets.set(path, i);
-        const hits = ['A', 'B'].filter(side => sources[side] && lookupTre(sources[side], path));
-        const hint = hits.length ? ' · Found in ' + hits.join(' and ') :
-          sources.A || sources.B ? ' · No match in open indexes' : '';
-        caption.textContent = path + ' · ' + code(pathCrc(path)) + hint;
-        caption.classList.toggle('warm', Boolean(hits.length));
-        caption.classList.remove('warn');
+        let hit = false, warning = false;
+        const details = ['A', 'B'].filter(side => sources[side]).map(side => {
+          const entry = lookupTre(sources[side], path);
+          if (!entry) return side + ' · no match';
+          hit = true;
+          const flags = [];
+          if (entry.marker) flags.push(entry.marker === 'deleted' ? 'deletion marker' : entry.marker);
+          if (entry.crcValid === false) flags.push('path CRC mismatch');
+          if (flags.length) warning = true;
+          return side + ' · ' + (flags.join(', ') || 'file entry');
+        });
+        caption.textContent = [path, code(pathCrc(path)), ...details].join(' · ');
+        caption.classList.toggle('warm', hit && !warning);
+        caption.classList.toggle('warn', warning);
       } catch (reason) {
         caption.classList.remove('warm');
         caption.classList.add('warn');
@@ -435,7 +461,7 @@ export function bindTre(ctx) {
       }
       tally.textContent = number(items.length) + (items.length === 1 ? ' file · ' : ' files · ') +
         bytes(plan.bytes) + ' including the index';
-      download.disabled = !rights.checked;
+      download.disabled = !rights.checked || pending.length > 0;
     } catch (reason) {
       tally.textContent = reason.message;
       tally.classList.add('warn');
@@ -463,7 +489,7 @@ export function bindTre(ctx) {
     edited();
   }
 
-  function addFiles(files, target) {
+  function addFiles(files, target, fromFolder = false) {
     if (!files.length || writer) return;
     changeMode('build');
     if (files.length + items.length > treLimits.files) {
@@ -472,12 +498,63 @@ export function bindTre(ctx) {
       return;
     }
     addError.hidden = true;
-    for (const file of files) items.push({ file, path: target || file.name });
+    for (const file of files) items.push({ file, path: fromFolder ? folderPath(file) : target || file.name });
     renderDraft();
     draft.querySelector('[data-path="' + (items.length - files.length) + '"]').focus();
   }
   find('[data-add]').addEventListener('click', () => loose.click());
   loose.addEventListener('change', () => { addFiles(loose.files); loose.value = ''; });
+  function folderPath(file) {
+    const path = file.webkitRelativePath;
+    return keepParent.checked ? path : path.slice(path.indexOf('/') + 1);
+  }
+  function cancelFolder() {
+    pending = [];
+    folderReview.hidden = true;
+    updateDraft();
+  }
+  function showExample() {
+    if (!pending.length) return;
+    find('[data-folder-example]').textContent = 'First target · ' + folderPath(pending[0]);
+  }
+  chooseFolder.hidden = !('webkitdirectory' in folder);
+  chooseFolder.onclick = () => folder.click();
+  keepParent.onchange = showExample;
+  folder.onchange = () => {
+    if (!folder.files.length || writer) return;
+    cancelFolder();
+    const files = folder.files;
+    const rootName = files[0].webkitRelativePath.split('/')[0];
+    let count = 0;
+    for (const file of files) {
+      if (!treExtensions.some(ext => file.name.toLowerCase().endsWith(ext))) continue;
+      if (!file.webkitRelativePath.startsWith(rootName + '/')) continue;
+      if (++count <= treLimits.files) pending.push(file);
+    }
+    const skipped = files.length - count;
+    folder.value = '';
+    if (!count || count + items.length > treLimits.files) {
+      pending = [];
+      addError.textContent = count
+        ? `${count} supported files found. Choose a smaller folder with at most ${treLimits.files - items.length} files.`
+        : 'No supported files with relative paths were found. Check the file list below.';
+      addError.hidden = false;
+      return;
+    }
+    addError.hidden = true;
+    keepParent.checked = false;
+    find('[data-folder-info]').textContent = `${rootName} · ${count} supported, ${skipped} skipped. Check every target before packing.`;
+    folderReview.hidden = false;
+    showExample();
+    updateDraft();
+    keepParent.focus();
+  };
+  find('[data-folder-cancel]').onclick = () => { cancelFolder(); chooseFolder.focus(); };
+  acceptFolder.onclick = () => {
+    const files = pending;
+    cancelFolder();
+    addFiles(files, '', true);
+  };
   list.addEventListener('click', event => {
     const button = event.target.closest('[data-target]');
     if (!button || writer) return;
@@ -504,6 +581,7 @@ export function bindTre(ctx) {
   });
   empty.addEventListener('click', () => {
     if (writer) return;
+    if (items.length && !window.confirm(`Remove all ${items.length} files and their edited target paths from this draft?`)) return;
     items.length = 0;
     addError.hidden = true;
     renderDraft();

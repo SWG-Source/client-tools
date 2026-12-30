@@ -2,6 +2,9 @@ import {
   IFF_FIELDS, IFF_LIMITS, parseIff, exportIff, iffPath, chunkBytes,
   compareIff, findIff, parseHex, readIffField, encodeIffField, replaceIffRange
 } from './iff-format.mjs';
+import { treIffExtensions } from './tre-format.mjs';
+
+const exportExtensions = new Set([...treIffExtensions, '.prt', '.cef', '.spr', '.snd', '.swt']);
 
 const pageRows = 100;
 const pageBytes = 64;
@@ -40,6 +43,7 @@ function selectedDocument() {
 }
 
 function select(id, offset = 0, readOnly = false) {
+  work.searchAfterEdit = false;
   work.readOnly = readOnly;
   work.selected = id;
   work.offset = Math.min(offset, selectedDocument().nodes[id].length);
@@ -64,10 +68,22 @@ function edit(patch, reverse = false) {
   work.exportRequested = false;
   work.changes = compareIff(work.original, work.doc);
   refreshComparison();
-  work.matches = [];
-  work.query = '';
   select(id, offset);
-  revealSelection();
+  if (work.mode === 'search') {
+    // A range edit changes one chunk. All other blocks keep their IDs.
+    if (work.searchBy !== 'tag') {
+      const found = findIff(work.doc, work.query, work.searchBy, { id });
+      const index = work.matches.findIndex(row => row.id >= id);
+      const at = index === -1 ? work.matches.length : index;
+      work.matches.splice(at, work.matches[at]?.id === id ? 1 : 0, ...found);
+      work.searchAfterEdit = reverse ? before.length < after.length : after.length < before.length;
+    }
+    const next = work.matches.findIndex(row => row.id >= id);
+    work.page = Math.floor(Math.max(0, next) / pageRows);
+  } else {
+    work.matches = [];
+    revealSelection();
+  }
 }
 
 function treeRows() {
@@ -97,7 +113,8 @@ function revealSelection() {
 
 function downloadName() {
   const safe = work.name.replace(/[^a-zA-Z0-9_.-]/g, '_').replace(/^\.+/, '');
-  const ext = safe.match(/\.(iff|msh|skt|mgn|apt|sht|lod|pob|prt|sat|ans|trn|cef|eft|spr|snd|swt)$/i)?.[0] || '.iff';
+  const suffix = safe.slice(safe.lastIndexOf('.'));
+  const ext = exportExtensions.has(suffix.toLowerCase()) ? suffix : '.iff';
   return (safe.replace(/\.[^.]*$/, '').slice(0, 96) || 'resource') + '.edited' + ext;
 }
 
@@ -229,6 +246,7 @@ function explorer(ctx) {
         <button ${pressed(compare)} data-action="differences">Differences · ${format.format(work.differences.length)}</button>
       </div>
       ${searchForm(ctx.esc)}
+      ${search && rows.length ? '<button type="button" class="smallbtn" data-action="next-result">Next search result</button>' : ''}
       <p class="small">${description}</p>
     </div>
     <div class="iff-nodes">
@@ -355,7 +373,7 @@ function inspector(ctx) {
   return `<section class="iff-panel iff-inspector stack">
     <div class="pair full">
       <h2 tabindex="-1" data-inspector>${node.kind === 'form' ? 'FORM' : 'Chunk'} <span class="iff-tag">${ctx.esc(display(node.tag))}</span></h2>
-      <span class="badge${work.readOnly ? ' blue' : ' green'}">${origin}</span>
+      <span class="badge${work.readOnly ? ' gold' : ' green'}">${origin}</span>
     </div>
     <div class="column full">
       <code>${ctx.esc(iffPath(doc, node.id))}</code>
@@ -582,6 +600,7 @@ export function bindIff(ctx) {
       throw new Error(`Enter a chunk offset from 0 to ${node.length} in decimal or 0x-prefixed hex.`);
     }
     work.offset = offset;
+    work.searchAfterEdit = false;
     redraw('byte', true);
   }
 
@@ -652,6 +671,20 @@ export function bindIff(ctx) {
         work.page += key === 'next' ? 1 : -1;
         redraw('[data-node]');
         return;
+      case 'next-result': {
+        if (!work.matches.length) return;
+        const id = work.selected;
+        const node = work.doc.nodes[id];
+        // A deletion can bring the following match to the exact edit offset.
+        const offset = work.offset + (work.searchAfterEdit ? 0 : 1);
+        const more = node?.kind === 'chunk' && work.searchBy !== 'tag' && offset < node.length
+          ? findIff(work.doc, work.query, work.searchBy, { id, offset })[0] : null;
+        const match = more || work.matches.find(row => row.id > id) || work.matches[0];
+        select(match.id, match.offset ?? 0);
+        work.page = Math.floor(work.matches.findIndex(row => row.id === match.id) / pageRows);
+        redraw('selection');
+        return;
+      }
       case 'next-match': {
         const id = work.selected;
         const offset = Math.min(work.offset + 1, work.doc.nodes[id].length);

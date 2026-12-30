@@ -1,5 +1,5 @@
 import { resolveProfile } from '../resolve.mjs';
-import { compareVersions, validateCollectionExport, validateProfile } from '../model.mjs';
+import { compareVersions, selectionProblem, validateCollectionExport, validateProfile } from '../model.mjs';
 import { downloadListing, renderSignals } from './community.mjs';
 import { copyViewLink } from './view-link.mjs';
 import { bindCapture, captureCover, capturePanel } from './captures.mjs';
@@ -27,6 +27,7 @@ const selectionRoute = ({ collection, revision, draft }) =>
 
 function rememberSelection(page) {
   const { ctx, revision, draft } = page;
+  if (selectionProblem(revision, draft.choices, page.projects)) return;
   const route = selectionRoute(page);
   try {
     window.history.replaceState(window.history.state, '', '#' + route);
@@ -103,7 +104,7 @@ function card(ctx, collection, profile, projects) {
       <p>${esc(collection.description)}</p>
       ${hasCommunity(ctx.state) ? renderSignals(ctx, 'collection', collection) : ''}
       <div class="card-bottom">
-        <span class="badge ${pin ? 'blue' : ''}">${esc(status || `${latest.required.length} required · ${latest.optional.length} optional`)}</span>
+        <span class="badge ${pin ? 'gold' : ''}">${esc(status || `${latest.required.length} required · ${latest.optional.length} optional`)}</span>
         ${bookmark(ctx, collection, true)}
       </div>
     </div>
@@ -190,7 +191,8 @@ function readPage(ctx) {
   const key = draftKey(route, revision);
   let draft = book.forms.get(key);
   if (!draft || (draft.id && state.profiles.some(p => p.id === draft.id))) {
-    draft = { choices, open: [], keep: true, destination: 'new', name: profile ? copyName(collection, state.profiles) : '' };
+    draft = { choices, open: [], keep: true, destination: profile && state.profiles.length >= 64 ? 'edit' : 'new',
+      name: profile ? copyName(collection, state.profiles) : '' };
   }
   storeDraft(book, draft, key);
   const projects = projectMap(state.catalog);
@@ -203,7 +205,7 @@ function readPage(ctx) {
     groups.get(slot).push(ref.project);
   }
   const overlap = [...groups].find(([, ids]) => ids.filter(id => draft.choices.includes(id)).length > 1);
-  return { ...page, groups, overlap };
+  return { ...page, groups, overlap, problem: selectionProblem(revision, draft.choices, projects) };
 }
 
 function swatch(value) {
@@ -258,10 +260,10 @@ function member(page, ref, optional) {
     </div>
     ${optional ? `<label class="collection-extra">
       ${sample(page.ctx, m)}
-      <span><input type="checkbox" id="extra-${id}" data-extra="${id}" aria-label="Include ${name}"${checked(on)}>
+      <span><input type="checkbox" id="extra-${id}" data-extra="${id}" aria-label="Include ${name}"${checked(on)}${draft.downloading ? ' disabled' : ''}>
         ${on ? 'Included' : 'Include'}</span></label>`
       : `<a class="collection-required" href="${path}" aria-label="Required release · ${name} ${esc(ref.version)}">
-        ${sample(page.ctx, m)}<span class="badge blue">Required</span></a>`}
+        ${sample(page.ctx, m)}<span class="badge gold">Required</span></a>`}
   </div>`;
 }
 
@@ -282,10 +284,10 @@ function contents(page) {
     ${revision.optional.length ? `<div class="pair full"><h3>Optional extras</h3>
       <div class="row"><span aria-live="polite" class="small">${draft.choices.length} of ${revision.optional.length} selected</span>
         ${bulk
-          ? `<button type="button" class="smallbtn soft" id="collection-extras" data-clear="${clear}">
+          ? `<button type="button" class="smallbtn soft" id="collection-extras" data-clear="${clear}"${draft.downloading ? ' disabled' : ''}>
             ${clear ? 'Clear extras' : 'Include all'}</button>` : ''}
       </div></div>
-      ${choices.filter(([slot]) => slot !== overlap?.[0]).map(([slot]) => `<p>Choose one ${esc(slot)} or leave the options off.</p>`).join('')}
+      ${choices.filter(([slot]) => slot !== 'painting' && slot !== overlap?.[0]).map(([slot]) => `<p>Choose one ${esc(slot)} or leave the options off.</p>`).join('')}
       ${overlap ? `<p class="callout attn">More than one ${esc(overlap[0])} is selected. Keep your choices and review which one to use in the local manager.</p>` : ''}
       <div class="list">${revision.optional.map(ref => member(page, ref, true)).join('')}</div>
       <button type="button" class="smallbtn full" id="collection-show-selection">
@@ -423,7 +425,8 @@ function reviewPanel(page) {
   const name = esc(profile.name);
   const empty = !revision.required.length && !draft.choices.length;
   const full = !pin && draft.keep && profile.collections.length >= 64;
-  const restricted = !removing && (empty || full);
+  const atLimit = page.ctx.state.profiles.length >= 64;
+  const restricted = !removing && (empty || full || (atLimit && separate));
   const other = profile.items.length || profile.collections.some(item => item.id !== collection.id);
   const action = removing ? 'Review removal' : separate ? 'Review new profile' : 'Review changes';
   return `<form class="box collection-plan" id="collection-plan">
@@ -435,11 +438,12 @@ function reviewPanel(page) {
     </div>` : ''}
     <label class="field">Destination
       <select id="collection-destination">
-        <option value="new"${separate ? ' selected' : ''}>New profile</option>
+        <option value="new"${separate ? ' selected' : ''}${atLimit ? ' disabled' : ''}>New profile</option>
         <option value="edit"${draft.destination === 'edit' ? ' selected' : ''}>${pin ? 'Edit' : 'Add to'} ${name}</option>
         ${pin ? `<option value="remove"${removing ? ' selected' : ''}>Remove from ${name}</option>` : ''}
       </select>
     </label>
+    ${atLimit ? '<p class="callout attn">All 64 profile slots are in use. Edit the selected profile or <a href="#library">free a slot in your library</a>.</p>' : ''}
     ${separate ? `<label class="field">New profile name
       <input id="collection-name" value="${esc(draft.name)}" required autocomplete="off"></label>` : ''}
     ${!removing && other ? `<label class="collection-keep">
@@ -460,7 +464,7 @@ function selectionSummary(page) {
   const members = selectedMembers(page);
   return `<div class="collection-selection full">
     <div class="pair full">
-      <h2>Your selection</h2><span class="badge blue" role="status">${modCount(members.length)}</span>
+      <h2>Your selection</h2><span class="badge gold" role="status">${modCount(members.length)}</span>
     </div>
     <span class="small">Revision ${revision.revision} · ${revision.required.length} required</span>
     ${revision.optional.length ? `<button type="button" class="lnk small" id="collection-show-extras">
@@ -488,11 +492,12 @@ function toolsPanel(page) {
   return `<section class="box collection-export" id="collection-selection" tabindex="-1" aria-label="Selected mods and sharing">
     ${selectionSummary(page)}
     ${localRefs ? '<small class="warm">This file references local releases. Anyone opening it needs those exact projects in their own catalog.</small>' : ''}
+    ${page.problem ? `<p class="callout attn" role="alert">${esc(page.problem)}</p>` : ''}
     <div class="column full">
       <button class="btn full ${profile ? 'soft' : 'primary'}" type="button" id="collection-download"
-        ${draft.downloading ? 'disabled aria-busy="true"' : ''}>
+        ${draft.downloading ? 'disabled aria-busy="true"' : page.problem ? 'disabled' : ''}>
         ${icon('download')} ${profile ? 'Save collection file' : 'Download collection JSON'}</button>
-      <button class="btn full" type="button" id="collection-link">${icon('link')} Copy link with my choices</button>
+      <button class="btn full" type="button" id="collection-link"${page.problem ? ' disabled' : ''}>${icon('link')} Copy link with my choices</button>
     </div>
     ${loopback ? '<small>This link works only on this computer. Share the JSON file to use these choices elsewhere.</small>' : ''}
     <details id="collection-help"><summary>How to use the file</summary>
@@ -609,7 +614,7 @@ export function bindCollections(ctx) {
   });
   root.querySelectorAll('[data-extra]').forEach(control => control.addEventListener('change', () => {
     const changed = control.dataset.extra;
-    const group = [...groups.values()].find(ids => ids.includes(changed));
+    const group = [...groups].find(([slot, ids]) => slot !== 'painting' && ids.includes(changed))?.[1];
     const replaced = draft.choices.filter(id => control.checked && group?.includes(id) && id !== changed);
     draft.choices = revision.optional.map(ref => ref.project).filter(id =>
       id === changed ? control.checked : draft.choices.includes(id) && !replaced.includes(id));
@@ -618,11 +623,12 @@ export function bindCollections(ctx) {
     if (replaced.length) notify(`Selected ${title(page, changed)} in place of ${replaced.map(id => title(page, id)).join(', ')}.`);
   }));
   get('collection-download')?.addEventListener('click', async event => {
-    if (draft.downloading) return;
+    if (draft.downloading || page.problem) return;
     const selection = { revision: revision.revision, choices: [...draft.choices] };
     try {
       if (hasCommunity(ctx.state)) {
         draft.downloading = true;
+        root.querySelectorAll('[data-extra], #collection-extras').forEach(el => { el.disabled = true; });
         event.currentTarget.disabled = true;
         event.currentTarget.setAttribute('aria-busy', 'true');
         await downloadListing(ctx, 'collection/' + collection.id, selection);
@@ -631,9 +637,6 @@ export function bindCollections(ctx) {
       const data = validateCollectionExport({
         kind: 'outpost-collection', schema: 1, collection, ...selection
       }, ctx.state.catalog);
-      if (new TextEncoder().encode(JSON.stringify(data, null, 2) + '\n').length > 2 * 1024 * 1024) {
-        throw new Error('This file exceeds 2 MiB. Edit a copy to start a new history.');
-      }
       ctx.save(`${collection.id}.r${revision.revision}.json`, data);
     } catch (error) {
       notify(error.message);
@@ -643,6 +646,7 @@ export function bindCollections(ctx) {
         draft.downloading = false;
         const button = drafts.get(root)?.current === draft && get('collection-download');
         if (button) {
+          root.querySelectorAll('[data-extra], #collection-extras').forEach(el => { el.disabled = false; });
           button.disabled = false;
           button.removeAttribute('aria-busy');
         }
@@ -667,6 +671,8 @@ export function bindCollections(ctx) {
     event.preventDefault();
     const removing = draft.destination === 'remove';
     if (removing && !page.pin) return;
+    if (draft.destination === 'new' && ctx.state.profiles.length >= 64)
+      return notify('Free a profile slot or add this collection to your selected profile.');
     if (!removing && !(revision.required.length || draft.choices.length)) return;
     if (draft.destination === 'new') draft.name = get('collection-name').value;
     try {

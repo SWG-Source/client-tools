@@ -82,7 +82,8 @@ export function createFeed() {
     try {
       previous = verifyEnvelope(saved.envelope, key);
     } catch {
-      return { blocked: true, error: 'The saved catalog failed verification. Restore a trusted copy of the library.' };
+      return { blocked: true, repairable: true,
+        error: 'The saved catalog failed verification. Review a fresh download from the configured publisher or restore a trusted backup.' };
     }
     // A client upgrade can ship a newer baseline. Retain the authenticated
     // history even when it can no longer supply the displayed catalog.
@@ -100,7 +101,7 @@ export function createFeed() {
     const checkedAt = configured ? timestamp(saved?.checkedAt) : null;
     if (state.error) {
       const fallback = state.current ? 'Showing the last verified catalog.' : 'Showing the bundled catalog.';
-      return { configured, status: 'offline', checkedAt, error: `${state.error} ${fallback}` };
+      return { configured, status: 'offline', checkedAt, repairable: !!state.repairable, error: `${state.error} ${fallback}` };
     }
     return { configured, status: !configured ? 'bundled' : state.current ? 'current' : 'unchecked', checkedAt };
   }
@@ -110,9 +111,11 @@ export function createFeed() {
     return structuredClone(inspect(saved).current ?? bundled);
   }
 
-  async function check(saved) {
+  async function check(saved, repair = false) {
     const state = inspect(saved);
-    if (state.blocked) return saved ?? null;
+    // Explicit recovery is limited to an unreadable cache for this same
+    // configured publisher. Never replace history on a failed download.
+    if (state.blocked && !(repair && state.repairable)) return saved ?? null;
     let failure = 'network';
     try {
       const bytes = await download(url);

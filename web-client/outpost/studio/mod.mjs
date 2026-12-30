@@ -3,7 +3,8 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import {
   HUD_FEATURES, PAINTING_TARGET, assertId, compareVersions, decodePaintingBC1, stable, validateCatalog,
-  validateCollectionExport, validateManifest, validateProfile, validateProject, validateRef, validateUpgrade
+  validateCollectionExport, validateManifest, validateProfile, validateProject, validateRef, validateUpgrade,
+  setupPlan, setupSources, validateSetup
 } from '../../public/outpost/model.mjs';
 import { parseData } from '../../public/outpost/parse.mjs';
 import { resolveProfile } from '../../public/outpost/resolve.mjs';
@@ -36,6 +37,7 @@ Ground HUD features (init defaults to vitals)
 ${Object.keys(HUD_FEATURES).map(name => `  ${name.padEnd(18)} ${hudText[name]}`).join('\n')}
 
 Repeat --feature, --require, --optional, --choose or --winner for multiple entries.
+With --optional alone a collection has no required releases. With neither option it starts with Numeric Vitals.
 On a new HUD release, --feature selects the entire new list for that release.
 Use Export project in Painting Studio for paintings. Console summaries omit artwork.
 The default base is the bundled catalog. New files only. No network or installation.
@@ -106,7 +108,7 @@ function init(kind, id, options) {
   const listing = { id, title, by: options.by };
   const publishedAt = new Date().toISOString();
   if (kind === 'collection') {
-    const required = (options.require ?? ['numeric-vitals@1.0.0']).map(pin);
+    const required = (options.require ?? (options.optional ? [] : ['numeric-vitals@1.0.0'])).map(pin);
     const optional = (options.optional ?? []).map(pin);
     const collection = {
       ...listing, description: `A selection of Web Client mods for ${title}.`, art: 'dusk',
@@ -224,8 +226,6 @@ function merge(base, data) {
       if (stable(row) !== stable(old.get(number)))
         fail(`${listing.id} at ${number} is immutable. Create a new version or revision with next.`);
     } else {
-      if (latest && compareVersions(number, latest) <= 0)
-        fail(`Choose a version above every published release of ${listing.id}.`);
       additions.push(row);
     }
   }
@@ -233,7 +233,8 @@ function merge(base, data) {
   // current listing when reviewing it without adding any releases.
   if (!additions.length) return { catalog: base, additions: [] };
   const entries = [...base[group]];
-  if (previous) entries[entries.indexOf(previous)] = { ...listing, [history]: [...old.values(), ...additions] };
+  const historical = latest && additions.every(row => compareVersions(key(row), latest) < 0);
+  if (previous) entries[entries.indexOf(previous)] = { ...(historical ? previous : listing), [history]: [...old.values(), ...additions] };
   else entries.push(listing);
   const catalog = candidate(base, { [group]: entries });
   return { catalog, additions: additions.map(key) };
@@ -247,11 +248,11 @@ function candidate(base, changes) {
 function checkedDocument(data, base) {
   if (data?.projects) return { kind: 'catalog', catalog: validateCatalog(data) };
   if (data?.kind === 'outpost-setup') {
-    const { name, items, winners } = data;
-    if (data.schema !== 1 || Object.keys(data).length !== 5 || !Array.isArray(items) || !items.length)
-      fail('Choose a JAFFM Outpost format 1 setup with at least one mod.');
-    const profile = validateProfile({ id: 'shared', name, items, collections: [], winners });
-    return { kind: 'setup', profile, catalog: base };
+    validateSetup(data);
+    const hash = text => text && createHash('sha256').update(text).digest('hex');
+    const digests = setupSources(base, data.items).map(hash);
+    if (data.schema === 1) console.warn('Legacy setup. Only IDs and versions can be compared.');
+    return { kind: 'setup', ...setupPlan(data, base, digests, hash(stable(data.items))) };
   }
   if (data?.items) return { kind: 'profile', profile: validateProfile(data), catalog: base };
   if (data?.capability) return { kind: 'manifest', manifest: validateManifest(data), catalog: base };
@@ -287,8 +288,8 @@ function resolve(data, doc, options) {
   // The browser exports an exact selection. Each dependency must be present
   // and every pin in the file must contribute to the result.
   if (doc.kind === 'setup' && !result.issues.length && !result.conflicts.length) {
-    if (result.items.length !== profile.items.length) fail('The setup is missing an exact dependency pin.');
-    if (result.active.length !== profile.items.length) fail('The setup includes inactive releases.');
+    if (result.items.length !== data.items.length) fail('The setup is missing an exact dependency pin.');
+    if (result.active.length !== data.items.length) fail('The setup includes inactive releases.');
   }
   return result;
 }

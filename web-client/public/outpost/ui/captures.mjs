@@ -9,6 +9,7 @@ const label = {
   'radar-compass': 'Compass'
 };
 const url = file => 'preview-media/' + encodeURIComponent(file);
+const clipKey = clip => JSON.stringify([clip.project, clip.version, clip.feature]);
 
 function examples(ctx, kind, item, release) {
   const clips = ctx.state.localCaptures;
@@ -60,7 +61,7 @@ export function capturePanel(ctx, kind, item, release, draft) {
   const collection = kind === 'collection';
   const names = new Map(ctx.state.catalog.projects.map(p=>[p.id,p.title]));
   const heading = collection ? 'Preview the mods' : 'In the game';
-  const active = Math.max(0,clips.findIndex(c=>c.project === draft?.previewProject));
+  const active = Math.max(0, clips.findIndex(clip => clipKey(clip) === draft?.previewClip));
   const revision = collection && item.revisions.find(r=>r.revision === release);
   function choice(clip, i) {
     if (!revision || !draft) return '';
@@ -80,10 +81,11 @@ export function capturePanel(ctx, kind, item, release, draft) {
         <button class="smallbtn soft" type="button" data-enlarge>${icon('eye')} Enlarge</button></header>
       ${clips.length > 1 ? `<div class="capture-switch" role="group" aria-label="Choose a readout">
         ${clips.map((clip,i)=>`<button type="button" class="chip" data-clip="${i}"
+          aria-label="${esc(label[clip.feature])} · ${esc(names.get(clip.project))} · v${esc(clip.version)}"
           aria-pressed="${i === active}">${esc(label[clip.feature])}</button>`).join('')}
       </div>` : ''}
       <div aria-live="polite">
-        ${clips.map((clip,i)=>`<div data-shot="${esc(clip.project)}" ${i !== active ? 'hidden' : ''}>
+        ${clips.map((clip,i)=>`<div data-shot="${esc(clipKey(clip))}" ${i !== active ? 'hidden' : ''}>
           ${panelBody(ctx,clip,names.get(clip.project))}${choice(clip,i)}</div>`).join('')}
       </div>
     </div>
@@ -99,7 +101,7 @@ export function bindCapture(ctx, draft) {
       for (const choice of choices) choice.setAttribute('aria-pressed', String(choice === button));
       const index = Number(button.dataset.clip);
       shots.forEach((shot,i)=>{ shot.hidden = i !== index; });
-      if (draft) draft.previewProject = shots[index].dataset.shot;
+      if (draft) draft.previewClip = shots[index].dataset.shot;
     };
     zoom.onclick = () => {
       const dialog = document.createElement('dialog');

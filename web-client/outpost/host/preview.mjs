@@ -9,8 +9,8 @@ import { assertId } from '../../public/outpost/model.mjs';
 import { parseData } from '../../public/outpost/parse.mjs';
 
 const MiB = 1024 * 1024;
-const limits = { json: 5 * MiB, dds: 24 * MiB, webp: 3 * MiB };
-const types = { json: 'application/json', dds: 'application/octet-stream', webp: 'image/webp' };
+const limits = { json: 5 * MiB, dds: 24 * MiB, webp: 3 * MiB, jpg: 4 * MiB };
+const types = { json: 'application/json', dds: 'application/octet-stream', webp: 'image/webp', jpg: 'image/jpeg' };
 const prefix = '/outpost/preview-media/';
 const decode = bytes => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 
@@ -83,6 +83,42 @@ function geometry(bytes, count) {
   return Buffer.from(JSON.stringify(parts));
 }
 
+// Accept still frames with bounded decoded dimensions. A scene has equal-size
+// windows. A small, declared vertical shift can compensate for player height.
+// Surface maps of different resolutions share a single proportional crop.
+function dimensions(bytes, ext) {
+  if (ext === 'webp') {
+    check(bytes.length >= 25 && bytes.toString('latin1', 0, 4) === 'RIFF' &&
+      bytes.toString('latin1', 8, 12) === 'WEBP' && bytes.readUInt32LE(4) + 8 === bytes.length);
+    const tag = bytes.toString('latin1', 12, 16);
+    if (tag === 'VP8L') {
+      check(bytes[20] === 0x2f);
+      const packed = bytes.readUInt32LE(21);
+      return [(packed & 16383) + 1, ((packed >>> 14) & 16383) + 1];
+    }
+    check(bytes.length >= 30);
+    if (tag === 'VP8X') {
+      check(!(bytes[20] & 2), 'Use a single still image.');
+      return [bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1];
+    }
+    check(tag === 'VP8 ' && bytes.readUIntLE(23, 3) === 0x2a019d);
+    return [bytes.readUInt16LE(26) & 16383, bytes.readUInt16LE(28) & 16383];
+  }
+  check(bytes.length >= 16 && bytes.readUInt16BE(0) === 0xffd8 &&
+    bytes.readUInt16BE(bytes.length - 2) === 0xffd9);
+  for (let at = 2; at + 9 < bytes.length;) {
+    const marker = bytes.readUInt16BE(at), length = bytes.readUInt16BE(at + 2);
+    check((marker & 0xff00) === 0xff00 && length >= 2 && at + 2 + length <= bytes.length);
+    if (marker === 0xffc0 || marker === 0xffc2) {
+      check(length >= 8 && bytes[at + 4] === 8);
+      return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];
+    }
+    check(marker !== 0xffda && marker !== 0xffe1, 'Choose a game capture without personal metadata.');
+    at += 2 + length;
+  }
+  throw Error('Choose a readable JPEG capture.');
+}
+
 function snapshot(path, catalog) {
   const dir = privateDirectory(path);
   const index = parseData(decode(read(join(dir, 'index.json'), 64 * 1024)));
@@ -93,7 +129,7 @@ function snapshot(path, catalog) {
   const files = new Map();
   let remaining = 192 * MiB, subjects = 0;
   function load(name, ext, count = 0) {
-    check(typeof name === 'string' && /^[a-z][a-z0-9-]{0,63}\.(json|dds|webp)$/.test(name) &&
+    check(typeof name === 'string' && /^[a-z][a-z0-9-]{0,63}\.(json|dds|webp|jpg)$/.test(name) &&
       name !== 'index.json' && name.endsWith('.' + ext));
     const existing = files.get(name);
     if (existing) {
@@ -106,9 +142,11 @@ function snapshot(path, catalog) {
     if (ext === 'dds') check(bytes.length >= 128 && bytes.toString('latin1', 0, 4) === 'DDS ' &&
       bytes.readUInt32LE(4) === 124 && bytes.readUInt32LE(76) === 32 &&
       [12, 16].every(at => bytes.readUInt32LE(at) > 0 && bytes.readUInt32LE(at) <= 4096));
-    if (ext === 'webp') check(bytes.length >= 20 && bytes.toString('latin1', 0, 4) === 'RIFF' &&
-      bytes.toString('latin1', 8, 12) === 'WEBP' && bytes.readUInt32LE(4) + 8 === bytes.length);
     const resource = { bytes, type: types[ext], count, digest: createHash('sha256').update(bytes).digest() };
+    if (ext === 'webp' || ext === 'jpg') {
+      resource.size = dimensions(bytes, ext);
+      check(resource.size.every(v => v >= 1 && v <= 4096) && resource.size[0] * resource.size[1] <= 9 * MiB);
+    }
     files.set(name, resource);
     return resource;
   }
@@ -135,7 +173,10 @@ function snapshot(path, catalog) {
     }
     const ids = new Set();
     for (const row of preview.subjects) {
-      fields(row, ['id', 'title', 'parts', 'referenceParts', 'hd', 'originals'], ['normal', 'poster', 'note', 'camera']);
+      const flat = row?.kind === 'scene' || row?.kind === 'surface';
+      if (flat) fields(row, ['id', 'title', 'kind', 'original', 'hd'], ['frame', 'poster', 'note', 'hdOffsetY']);
+      else fields(row, ['id', 'title', 'parts', 'referenceParts', 'hd', 'originals'],
+        ['normal', 'poster', 'note', 'camera', 'layers', 'zoom']);
       if (Object.hasOwn(row, 'camera'))
         check(Array.isArray(row.camera) && row.camera.length === 2 && row.camera.every(Number.isFinite) &&
           Math.abs(row.camera[0]) <= 360 && Math.abs(row.camera[1]) <= 89);
@@ -144,18 +185,45 @@ function snapshot(path, catalog) {
       check(!ids.has(assertId(row.id)) && typeof row.title === 'string' && row.title.trim() === row.title &&
         row.title.length && row.title.length <= 96 && !/[\p{Cc}\p{Cf}]/u.test(row.title));
       ids.add(row.id);
+      if (Object.hasOwn(row, 'poster'))
+        include(row.poster, row.kind === 'scene' && row.poster === row.hd ? 'jpg' : 'webp');
+      if (flat) {
+        const ext = row.kind === 'scene' ? 'jpg' : 'webp';
+        include(row.original, ext);
+        include(row.hd, ext);
+        const [w, h] = files.get(row.hd).size, [pw, ph] = files.get(row.original).size;
+        check(w * ph === pw * h && (ext !== 'jpg' || w === pw), 'Use matching views for the comparison.');
+        if (Object.hasOwn(row, 'frame')) {
+          check(Array.isArray(row.frame) && row.frame.length === 4 && row.frame.every(Number.isSafeInteger));
+          const [x, y, width, height] = row.frame;
+          check(x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= w && y + height <= h);
+          revision.update(JSON.stringify(row.frame));
+        }
+        if (Object.hasOwn(row, 'hdOffsetY')) {
+          check(row.kind === 'scene' && row.frame && Number.isSafeInteger(row.hdOffsetY),
+            'Use a whole-pixel vertical offset with a scene frame.');
+          const [, y, , height] = row.frame;
+          const top = y + row.hdOffsetY;
+          check(Math.abs(row.hdOffsetY) <= Math.min(64, height * .08) && top >= 0 && top + height <= h,
+            'Keep both frames inside their images and move the HD view by at most 64 pixels or 8% of the frame height.');
+          revision.update('offset-y:' + row.hdOffsetY);
+        }
+        continue;
+      }
+      if (Object.hasOwn(row, 'zoom')) check(Number.isFinite(row.zoom) && row.zoom >= 1 && row.zoom <= 4);
+      if (Object.hasOwn(row, 'layers')) check(Array.isArray(row.layers) && row.layers.length <= 7);
+      const enhanced = [row.hd, ...(row.layers || [])];
       check(Array.isArray(row.originals) && row.originals.length && row.originals.length <= 8);
-      include(row.parts, 'json', 1);
+      include(row.parts, 'json', enhanced.length);
       include(row.referenceParts, 'json', row.originals.length);
       // Each diffuse slot is decoded separately, even for a repeated file.
       let texels = 0;
-      for (const name of [row.hd, ...row.originals]) {
+      for (const name of [...enhanced, ...row.originals]) {
         const dds = include(name, 'dds');
         texels += dds.readUInt32LE(12) * dds.readUInt32LE(16);
         check(texels <= 32 * MiB, 'Choose smaller diffuse textures for this pair.');
       }
       if (Object.hasOwn(row, 'normal')) include(row.normal, 'dds');
-      if (Object.hasOwn(row, 'poster')) include(row.poster, 'webp');
     }
     preview.contentRevision = revision.digest('hex');
   }

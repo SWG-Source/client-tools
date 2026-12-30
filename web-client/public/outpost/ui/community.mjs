@@ -1,5 +1,6 @@
 import { compareVersions, stable, validateCollectionExport, validateProject } from '../model.mjs';
 import { parseData } from '../parse.mjs';
+import { bindShipPosters } from './ship.mjs';
 
 const groups = { project: 'projects', collection: 'collections', feature: 'features' };
 const filters = [
@@ -48,18 +49,19 @@ function enqueue(ctx, operation) {
   return pending;
 }
 
-async function request(ctx, route, data) {
+async function request(ctx, route, data, signal) {
   if (!enabled(ctx)) throw new Error('Open the community catalog to use this action.');
   if (data && !ctx.community) throw new Error('Refresh the community catalog and try again.');
   const response = await fetch('community/' + route, {
     credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-    signal: AbortSignal.timeout(route === 'download' ? 30000 : 8000),
+    signal: signal ?? AbortSignal.timeout(8000),
     ...(data && {
       method: 'POST', keepalive: data.action === 'refer',
       headers: { 'Content-Type': 'application/json', 'X-Outpost-Token': ctx.community.token },
       body: JSON.stringify(data),
     }),
   }).catch(() => {
+    if (route === 'download') throw new Error(downloadNotStarted);
     throw new Error(data ? 'Connection interrupted. Refresh the listing to check what was saved.'
       : 'The community catalog isn’t responding. Try again shortly.');
   });
@@ -67,7 +69,8 @@ async function request(ctx, route, data) {
     const message = (await response.json().catch(() => null))?.error;
     if (response.status === 403) {
       // Refresh a stale browser session without resubmitting someone's vote.
-      if (data) await refresh(ctx).catch(() => {});
+      if (route === 'download') void enqueue(ctx, () => refresh(ctx)).catch(() => {});
+      else if (data) await refresh(ctx).catch(() => {});
       throw new Error('Check that first-party cookies are enabled, then try again.');
     }
     if (response.status === 429) throw new Error('Too many requests. Try again in a minute.');
@@ -186,15 +189,17 @@ function repaint(ctx) {
   const order = ctx.root.querySelector('[data-catalog-order]')?.value;
   if (['downloads','rating','trending','endorsements'].includes(order)) {
     // A direct link can select a community sort before the first counts arrive.
-    ctx.render();
+    ctx.redrawListings();
     return;
   }
   // A vote or transfer may finish after navigation to Trending. Recalculate
   // rank and recent activity along with totals, leaving the header in place.
   const results = ctx.root.querySelector('[data-social-results]');
   if (results) {
-    results.innerHTML = ranking(ctx);
-    bindChart(ctx);
+    ctx.redrawListings(() => {
+      results.innerHTML = ranking(ctx);
+      bindChart(ctx);
+    });
     return;
   }
   for (const widget of ctx.root.querySelectorAll('[data-social-key]')) {
@@ -218,7 +223,10 @@ function repaint(ctx) {
 
 async function action(ctx, payload) {
   const response = await request(ctx, 'action', payload);
-  readState(ctx, await response.json());
+  const state = await response.json().catch(() => {
+    throw new Error('Connection interrupted. Refresh the listing to check what was saved.');
+  });
+  readState(ctx, state);
   repaint(ctx);
 }
 
@@ -297,9 +305,109 @@ function verifyDownload(ctx, key, selection, data) {
 const maxJson = 2 * 1024 * 1024;
 const utf8 = bytes => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 const fileError = 'This file differs from the catalog release. Reload the listing and check with your galaxy operator.';
+const downloadNotStarted = 'The download didn’t start. Check your connection and try downloading again.';
+
+// Downloads belong to this tab, even if the user leaves the initiating page.
+// Bound inactivity separately from the total transfer time. Large releases
+// get two minutes for setup plus enough time for 32 KiB/s sustained delivery.
+function transferPanel(ctx, name, bytes, onProgress) {
+  let panel = document.querySelector('.outpost-transfers');
+  if (!panel) {
+    panel = document.createElement('aside');
+    panel.className = 'outpost-transfers';
+    panel.setAttribute('aria-label', 'Active downloads');
+    document.body.append(panel);
+  }
+  const row = document.createElement('div');
+  row.className = 'outpost-transfer';
+  row.innerHTML = `<strong>${ctx.esc(name)}</strong>
+    <button type="button" class="smallbtn" aria-label="Cancel download · ${ctx.esc(name)}">Cancel</button>
+    <progress aria-label="Downloading ${ctx.esc(name)}"></progress><small role="status"></small>`;
+  panel.append(row);
+  const meter = row.querySelector('progress');
+  const status = row.querySelector('small');
+  const cancel = row.querySelector('button');
+  const controller = new AbortController();
+  const size = n => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KiB' : (n / 1048576).toFixed(1) + ' MiB';
+  let idle, last = 0;
+  function stop(message) {
+    controller.abort(new Error(message));
+    cancel.disabled = true;
+  }
+  const deadline = setTimeout(() => stop('Download took too long. Check your connection and retry the download.'),
+    120000 + Math.ceil(bytes / 32768) * 1000);
+  cancel.onclick = () => stop('Download cancelled. You can start it again.');
+  function update(message) {
+    status.textContent = message;
+    onProgress?.(message);
+  }
+  function progress(received = 0, total) {
+    clearTimeout(idle);
+    idle = setTimeout(() => stop(received ? 'Download stalled. Check your connection and retry the download.'
+      : downloadNotStarted), 45000);
+    const now = performance.now();
+    if (!received || (received !== total && now - last < 400)) return;
+    last = now;
+    if (total) {
+      meter.max = total;
+      meter.value = received;
+    }
+    update(total ? `${size(received)} of ${size(total)} · ${Math.floor(received * 100 / total)}%`
+      : `${size(received)} received`);
+  }
+  progress();
+  update('Starting download…');
+  return {
+    signal: controller.signal, progress,
+    checking() {
+      clearTimeout(idle);
+      update('Checking the downloaded file…');
+    },
+    close() {
+      clearTimeout(idle);
+      clearTimeout(deadline);
+      row.remove();
+      if (!panel.children.length) panel.remove();
+    },
+  };
+}
+
+async function downloadResponse(ctx, data, signal) {
+  if (enabled(ctx)) {
+    if (!ctx.community) await enqueue(ctx, () => ctx.community || refresh(ctx))
+      .catch(() => { throw new Error(downloadNotStarted); });
+    signal.throwIfAborted();
+    return request(ctx, 'download', data, signal);
+  }
+  // A read-only catalog has no community session or activity counts.
+  if (ctx.state.mode !== 'catalog' || !data.part || !ctx.state.player) throw new Error(downloadNotStarted);
+  const path = 'player/' + encodeURIComponent(ctx.state.player.descriptorSha256) + '/' + encodeURIComponent(data.part);
+  const response = await fetch(path, {
+    credentials: 'omit', cache: 'no-store', redirect: 'error', signal,
+  }).catch(() => { throw new Error(downloadNotStarted); });
+  if (!response.ok) throw new Error('Download unavailable. Reload the listing and try downloading again.');
+  return response;
+}
+
+async function download(ctx, data, options, verify) {
+  const { name, type, limit, exact, onProgress } = options;
+  const transfer = transferPanel(ctx, name, exact ?? limit, onProgress);
+  try {
+    const response = await downloadResponse(ctx, data, transfer.signal);
+    const bytes = await attachment(response, type, limit, exact, transfer.progress);
+    transfer.checking();
+    const filename = await verify(bytes);
+    transfer.signal.throwIfAborted();
+    saveAttachment(ctx, filename, type, bytes, enabled(ctx) && (!data.part || data.part === 'archive'));
+  } catch (error) {
+    throw transfer.signal.aborted ? transfer.signal.reason : error;
+  } finally {
+    transfer.close();
+  }
+}
 
 // Limit the decoded body too. A proxy may omit Content-Length or compress an attachment.
-async function attachment(response, type, limit, exact) {
+async function attachment(response, type, limit, exact, progress) {
   const reader = response.body?.getReader();
   if (!reader) throw new Error(fileError);
   try {
@@ -311,12 +419,16 @@ async function attachment(response, type, limit, exact) {
         (exact !== undefined && declared !== undefined && declared !== exact)) throw new Error(fileError);
     const buffer = new Uint8Array(exact ?? declared ?? limit);
     let used = 0;
+    progress();
     for (;;) {
-      const { value, done } = await reader.read();
+      const { value, done } = await reader.read().catch(() => {
+        throw new Error('Download interrupted. No file was saved. Check the connection and try downloading again.');
+      });
       if (done) break;
       if (value.byteLength > buffer.length - used) throw new Error(fileError);
       buffer.set(value, used);
       used += value.byteLength;
+      if (value.byteLength) progress(used, exact ?? declared);
     }
     if (!used || used !== (exact ?? declared ?? used)) throw new Error(fileError);
     return buffer.subarray(0, used);
@@ -328,7 +440,7 @@ async function attachment(response, type, limit, exact) {
   }
 }
 
-async function saveAttachment(ctx, name, type, bytes, counted = true) {
+function saveAttachment(ctx, name, type, bytes, counted) {
   const href = URL.createObjectURL(new Blob([bytes], { type }));
   const a = document.createElement('a');
   a.download = name;
@@ -337,23 +449,19 @@ async function saveAttachment(ctx, name, type, bytes, counted = true) {
   setTimeout(() => URL.revokeObjectURL(href), 30000);
   if (!counted) return;
   // The host counts delivered responses. A save dialog can still be dismissed.
-  try {
+  void enqueue(ctx, async () => {
     await refresh(ctx);
     repaint(ctx);
-  } catch {
+  }).catch(() => {
     ctx.notify('Download sent. Refresh the catalog to see updated counts.');
-  }
+  });
 }
 
 export async function downloadListing(ctx, key, selection) {
   const choice = structuredClone(selection);
-  await enqueue(ctx, async () => {
-    if (!ctx.community) await refresh(ctx);
-    const response = await request(ctx, 'download', { key, ...choice });
-    const bytes = await attachment(response, 'application/json', maxJson);
-    const name = verifyDownload(ctx, key, choice, parseData(utf8(bytes)));
-    await saveAttachment(ctx, name, 'application/json', bytes);
-  });
+  const name = listing(ctx, key)?.item.title ?? key;
+  await download(ctx, { key, ...choice }, { name, type: 'application/json', limit: maxJson },
+    bytes => verifyDownload(ctx, key, choice, parseData(utf8(bytes))));
 }
 
 // Player releases are distinct from the public launcher's patch and from the
@@ -366,9 +474,9 @@ const playerFiles = {
   readme: ['README.txt', 'text/plain', 64 * 1024],
 };
 
-export async function downloadPlayer(ctx, part) {
+export async function downloadPlayer(ctx, part, onProgress) {
   const player = ctx.state.player;
-  if (!enabled(ctx) || !player || !Object.hasOwn(playerFiles, part) ||
+  if (ctx.state.mode !== 'catalog' || !player || !Object.hasOwn(playerFiles, part) ||
       !listing(ctx, 'feature/' + player.id)) throw new Error('Choose a hosted galaxy file.');
   const [name, type, limit] = playerFiles[part];
   const archive = part === 'archive';
@@ -378,10 +486,8 @@ export async function downloadPlayer(ctx, part) {
   if (player.archive.name !== playerFiles.archive[0] || (archive && !exact) ||
       (exact !== undefined && (!validCount(exact) || !exact || exact > limit)) ||
       ((archive || descriptor) && !/^[a-f0-9]{64}$/.test(expected))) throw new Error(fileError);
-  await enqueue(ctx, async () => {
-    if (!ctx.community) await refresh(ctx);
-    const response = await request(ctx, 'download', { key: 'feature/' + player.id, version: player.version, part });
-    const bytes = await attachment(response, type, limit, exact);
+  const data = { key: 'feature/' + player.id, version: player.version, part };
+  await download(ctx, data, { name, type, limit, exact, onProgress }, async bytes => {
     if (archive || descriptor) {
       const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
       if (Array.from(hash, n => n.toString(16).padStart(2, '0')).join('') !== expected)
@@ -396,11 +502,17 @@ export async function downloadPlayer(ctx, part) {
       const text = utf8(bytes);
       if (!text.trim() || text.includes('\0')) throw new Error(fileError);
     }
-    await saveAttachment(ctx, name, type, bytes, archive);
+    return name;
   });
 }
 
 const pageSize = 24;
+
+export function compareTrending(a, b) {
+  return (b.entry?.score ?? -1) - (a.entry?.score ?? -1) ||
+    (b.entry?.downloads ?? 0) - (a.entry?.downloads ?? 0) ||
+    (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+}
 
 function ranked(ctx, filter) {
   const rows = [];
@@ -412,8 +524,7 @@ function ranked(ctx, filter) {
       if (entry?.score > 0) rows.push({ kind, item, entry, key });
     }
   }
-  return rows.sort((a, b) => b.entry.score - a.entry.score || b.entry.downloads - a.entry.downloads ||
-    (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return rows.sort(compareTrending);
 }
 
 function rankCard(ctx, row, rank) {
@@ -505,6 +616,7 @@ function bindChart(ctx) {
   // Catalog cards render signals too. Load their optional picture helper
   // only when the current chart includes paintings.
   const chart = ctx.root.querySelector('.social-chart');
+  if (chart) bindShipPosters(ctx);
   if (chart?.querySelector('[data-painting-project]')) {
     void import('./catalog.mjs').then(({ bindPaintingThumbnails }) => {
       if (chart.isConnected) bindPaintingThumbnails(ctx, chart);

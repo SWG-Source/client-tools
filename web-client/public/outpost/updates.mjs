@@ -29,6 +29,10 @@ export function selectedMembers(revision, choices) {
   ] : [];
 }
 
+export function emptySelection(revision, choices) {
+  return !!revision && !revision.required.length && !revision.optional.some(ref => choices.includes(ref.project));
+}
+
 // An accent can bring in a palette even if it isn't listed in the collection.
 // An ambiguous dependency is left for conflict review.
 function selectedVersions(projects, revision, choices) {

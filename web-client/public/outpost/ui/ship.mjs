@@ -12,14 +12,14 @@ const interior = props => [
 ];
 const modes = [['exterior','Exterior'],['interior','Interior'],['textures','Textures']];
 const tips = {
-  exterior: 'Drag to orbit · Scroll to zoom · Shift-drag to pan',
-  interior: 'Drag to look around · Move with WASD or the direction pad · Scroll to zoom',
+  exterior: 'Tap or click to explore · Drag to orbit · Pinch or scroll to zoom · Esc to exit',
+  interior: 'Tap or click to explore · Drag to look around · Move with WASD or the direction pad · Esc to exit',
   textures: 'Scroll to zoom · Drag to pan · Select UVs to see the mesh on the texture'
 };
 const url = key => 'preview-media/' + encodeURIComponent(key);
 const count = value => value.toLocaleString('en-US');
 // Three 16-bit indices take six bytes, exactly eight Base64 characters.
-const faces = ({ parts }) => parts.reduce((n, p) => n + p.i.length / 8, 0);
+const faces = mesh => mesh?.parts.reduce((n, p) => n + p.i.length / 8, 0) || 0;
 const labels = new Map([
   ['collar.dds','Collar'], ['console.dds','Console'], ['hull.dds','Hull'],
   ['interior.dds','Interior panels'], ['recess.dds','Recess'],
@@ -50,20 +50,20 @@ function buttons(items, attr) {
 function deckPlan(info) {
   const floor = info.floor.map(face => {
     const [x,y,z,b,u,c,d,v,e] = face.map(Number);
-    const fill = y !== u || y !== v ? '#91734b' : y > 0 ? '#365d73' : '#284354';
+    const fill = y !== u || y !== v ? '#c18e42' : y > 0 ? '#6a6051' : '#443f36';
     return `<polygon points="${x},${-z} ${b},${-c} ${d},${-e}" fill="${fill}" stroke="${fill}" stroke-width=".04"/>`;
   });
   const walls = cabinObstacles(info).map(box => {
     const [x,,z,x1,,z1] = box.map(Number);
-    return `<rect x="${x}" y="${-z1}" width="${x1-x}" height="${z1-z}" fill="#98afbd"/>`;
+    return `<rect x="${x}" y="${-z1}" width="${x1-x}" height="${z1-z}" fill="#d2caba"/>`;
   });
   return `<div class="ship-plan" role="img" aria-label="Deck plan. Cockpit at the top, ramp in gold. The arrow shows your position and heading." hidden>
     Cockpit
     <svg viewBox="-2.85 -6.6 5.7 13.2" aria-hidden="true">
       ${floor.join('')}${walls.join('')}
       <g data-heading>
-        <circle r=".55" fill="#0c1c28" stroke="#a8ffec" stroke-width=".07"/>
-        <path d="M0 -.54 .39 .32 0 .16 -.39 .32Z" fill="#8bf5da"/>
+        <circle r=".55" fill="#0d0d0c" stroke="#fff4d7" stroke-width=".07"/>
+        <path d="M0 -.54 .39 .32 0 .16 -.39 .32Z" fill="#ffcf71"/>
       </g>
     </svg>
     Aft
@@ -92,8 +92,12 @@ export function shipInspector(ctx, feature) {
         </button>
       </div>
     </div>
+    <div class="ship-recovery" hidden>
+      <span role="status"></span>
+      <button type="button" data-retry-ship>Retry missing files</button>
+    </div>
     <div class="ship-stage">
-      <canvas class="ship-scene" tabindex="0" aria-label="Interactive ship model. Drag or use arrow keys to turn. Plus and minus zoom. Home resets the camera. Move inside with WASD." hidden></canvas>
+      <canvas class="ship-scene" tabindex="0" aria-label="Interactive ship model. Tap, click or press Enter to activate zoom. Escape releases it. Drag or use arrow keys to turn. Shift and drag to pan. Plus and minus zoom. Home resets the camera. Move inside with WASD." hidden></canvas>
       <img class="ship-still" alt="" ${poster ? `src="${esc(url(poster))}"` : 'hidden'}>
       <div class="ship-pick-help" role="status" hidden></div>
       <div class="ship-load" role="status">Loading the ship…</div>
@@ -158,21 +162,48 @@ async function read(file, signal) {
   return file.endsWith('.json') ? res.json() : readDDS(await res.arrayBuffer());
 }
 
-async function media(info, signal) {
-  const names = [...new Set(info.materials.map(m=>m.map))];
-  const fetchPair = async ([key,file])=>[key, await read(file,signal)];
-  const [models,maps,engine] = await Promise.all([
-    Promise.all(Object.entries(info.models).map(fetchPair)).then(Object.fromEntries),
-    Promise.all(names.map(name=>fetchPair([name,name]))),
-    import('./ship-render.mjs').catch(()=>null)
-  ]);
-  return { models, textures: new Map(maps), engine };
+// The gallery host serves immutable, digest-addressed files. Keep successful
+// reads for this viewer only, so a retry requests just the missing files.
+async function media(info, signal, ready, cover = false) {
+  const failed = new Set();
+  async function get(file, label) {
+    if (!ready.has(file)) {
+      try {
+        const value = await read(file, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+        if (!signal.aborted) ready.set(file, value);
+      } catch {
+        if (!signal.aborted) failed.add(label);
+      }
+    }
+    return ready.get(file);
+  }
+  const engine = import('./ship-render.mjs').catch(() => null);
+  const labels = { near: 'high detail hull', far: 'low detail hull', cabin: 'cabin' };
+  const entries = Object.entries(info.models).filter(([key]) => !cover || key === 'near');
+  const shapes = await Promise.all(entries.map(async ([key, file]) => [key, await get(file, labels[key])]));
+  signal.throwIfAborted();
+  const used = cover && new Set(shapes[0]?.[1]?.parts.map(p => p.material));
+  const needed = new Map(info.materials.flatMap((m, i) =>
+    !cover || used.has(i) || m.texture === 'hull.dds' ? [[m.map, m.texture]] : []));
+  const maps = await Promise.all([...needed].map(async ([file, name]) => [file, await get(file, name)]));
+  signal.throwIfAborted();
+  const textures = new Map(maps.filter(([, image]) => image));
+  const models = {};
+  for (const [key, mesh] of shapes) {
+    if (mesh?.parts?.length && mesh.parts.every(p => textures.has(info.materials[p.material]?.map))) {
+      models[key] = mesh;
+    } else failed.add(labels[key]);
+  }
+  const renderer = await engine;
+  if (!renderer) failed.add('3D renderer');
+  return { models, textures, engine: renderer, failed: [...failed] };
 }
 
-async function renderCover(info) {
-  const controller = new AbortController();
-  const data = await media(info,controller.signal);
-  if (data.engine) {
+async function renderCover(info, signal) {
+  const data = await media(info, signal, new Map(), true);
+  signal.throwIfAborted();
+  if (data.engine && data.models.near) {
+    const controller = new AbortController();
     try {
       const canvas = document.createElement('canvas');
       const ignore = () => {};
@@ -184,24 +215,50 @@ async function renderCover(info) {
     } finally { controller.abort(); }
   }
   const canvas = document.createElement('canvas');
-  const map = info.materials.find(m=>m.texture==='hull.dds').map;
-  draw(canvas, data.textures.get(map).levels[0]);
+  const map = info.materials.find(m => m.texture === 'hull.dds').map;
+  const levels = data.textures.get(map).levels;
+  draw(canvas, levels.find(level => level.width <= 512) || levels.at(-1));
   return canvas.toDataURL('image/webp', .9);
 }
 
-// Retain one still per local listing for this tab. The decoded meshes, maps
-// and graphics context can be released as soon as the image is drawn.
+// A shelf and a detail card can request the same fallback during a redraw.
+// Drop detached consumers before doing more decoding or creating a context.
 const covers = new WeakMap();
 export function bindShipPosters({ root, state }) {
-  const images = root.querySelectorAll('[data-ship-cover]');
-  if (!images.length) return;
   const info = state.localShip;
-  if (!covers.has(info)) covers.set(info, renderCover(info));
-  covers.get(info).then(url => {
-    for (const image of images) if (image.isConnected) image.src = url;
+  const images = [...root.querySelectorAll('[data-ship-cover]')].filter(i => i.isConnected);
+  if (!images.length || !info) return;
+  let job = covers.get(info);
+  if (job?.url) {
+    for (const image of images) image.src = job.url;
+    return;
+  }
+  if (job) {
+    for (const image of images) job.images.add(image);
+    return;
+  }
+  const controller = new AbortController();
+  job = { images: new Set(images) };
+  covers.set(info, job);
+  const observer = new MutationObserver(() => {
+    for (const image of job.images) if (!image.isConnected) job.images.delete(image);
+    if (!job.images.size) {
+      observer.disconnect();
+      if (covers.get(info) === job) covers.delete(info);
+      controller.abort();
+    }
+  });
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+  renderCover(info, controller.signal).then(url => {
+    if (controller.signal.aborted) return;
+    for (const image of job.images) if (image.isConnected) image.src = url;
+    covers.set(info, { url });
   }).catch(() => {
-    covers.delete(info);
-    for (const image of images) image.alt = 'Local ship cover unavailable';
+    if (covers.get(info) === job) covers.delete(info);
+    for (const image of job.images) if (image.isConnected) image.alt = 'Local ship cover unavailable';
+  }).finally(() => {
+    observer.disconnect();
+    job.images.clear();
   });
 }
 
@@ -245,7 +302,7 @@ function setupTextures(root, info, data, scene, signal, renderSignal, changed) {
   const caption = root.querySelector('.ship-map-info');
   const backLabel = root.querySelector('[data-back-model] span');
   const inspector = createMapInspector(root.querySelector('.ship-map'), {signal});
-  const maps = [...new Map(info.materials.map(m=>[m.map,m.texture]))];
+  const maps = [...new Map(info.materials.map(m=>[m.map,m.texture]))].filter(([file]) => textures.has(file));
   maps.sort(([,a],[,b])=>Number(b==='hull.dds')-Number(a==='hull.dds'));
   let selected = maps[0], far = false, point, destination;
   // Picking a surface retains the exact camera. Choosing a swatch or opening a
@@ -291,6 +348,8 @@ function setupTextures(root, info, data, scene, signal, renderSignal, changed) {
   };
   const repaint = bindShipRepaint({
     root, info, textures, scene, signal: renderSignal,
+    available: file => Object.values(models).some(mesh =>
+      mesh.parts.some(part => info.materials[part.material]?.map === file)),
     onChange(file) {
       if (signal.aborted || file !== selected[0]) return;
       if (mapView.hidden) inspector.clear();
@@ -303,8 +362,8 @@ function setupTextures(root, info, data, scene, signal, renderSignal, changed) {
     const original = current === textures.get(file);
     const hull = far ? models.far : models.near;
     const matches = part => info.materials[part.material].map === file;
-    const body = hull.parts.filter(matches);
-    const parts = body.concat(models.cabin.parts.filter(matches));
+    const body = hull?.parts.filter(matches) || [];
+    const parts = body.concat(models.cabin?.parts.filter(matches) || []);
     const title = labels.get(name) || name;
     uvButton.parentElement.hidden = !paintableZone(name) || !parts.length;
     uvNote.textContent = '';
@@ -318,7 +377,9 @@ function setupTextures(root, info, data, scene, signal, renderSignal, changed) {
   }
   function choose(pair, uv, locate) {
     point = uv;
-    const next = locate && viewpoints[pair[1]];
+    const candidate = locate && viewpoints[pair[1]];
+    const next = candidate && (exterior.some(([key]) => key === candidate[0])
+      ? models.near || models.far : models.cabin) ? candidate : null;
     destination = next?.[0];
     backLabel.textContent = next?.[1] || 'Back to model';
     selected = pair;
@@ -343,17 +404,19 @@ function setupTextures(root, info, data, scene, signal, renderSignal, changed) {
     low: () => far,
     destination: () => destination,
     open(id, distant, hit) {
-      far = hit ? hit.low : distant;
+      far = !models.near || (!!models.far && (hit ? hit.low : distant));
       const pair = maps.find(([file,name])=>hit ? hit.file === file : textureId(name) === id);
       choose(pair || selected,hit?.uv,!!id);
     }
   };
 }
 
-export function bindShip(ctx, feature) {
+export function bindShip(ctx, feature, ready = new Map(), restored = null) {
   const root = ctx.root.querySelector('[data-ship]'), info = localShip(ctx,feature);
   if (!root || !info) return;
   const controller = new AbortController(), { signal } = controller;
+  const pristine = root.cloneNode(true);
+  let disposeNext;
   const one = selector => root.querySelector(selector);
   const many = selector => [...root.querySelectorAll(selector)];
   const canvas = one('.ship-scene'), still = one('.ship-still'), status = one('.ship-load');
@@ -370,6 +433,7 @@ export function bindShip(ctx, feature) {
   const rendering = new AbortController();
   signal.addEventListener('abort', () => rendering.abort(), { once: true });
   let texturePanel, scene, counts, zone = 'exterior', error = '';
+  let parts;
   const link = one('[data-view-link]');
   const params = shipViewParams();
   const pick = one('[data-pick]'), how = one('.ship-pick-help');
@@ -481,6 +545,7 @@ export function bindShip(ctx, feature) {
     for (const group of groups) toggle([...group.children],group.querySelector('[data-camera="'+name+'"]'));
   }
   function display(next, mapId = null, hit = null) {
+    if (next === 'textures' && !texturePanel) return;
     pickMode(false);
     const changed = zone !== next;
     if (changed && next === 'textures') returnZone = zone;
@@ -488,24 +553,25 @@ export function bindShip(ctx, feature) {
     const maps = zone === 'textures', cabin = zone === 'interior';
     toggle(choices, one('[data-zone="'+zone+'"]'));
     root.dataset.zone = zone;
-    groups[0].hidden = zone !== 'exterior' || !scene;
-    groups[1].hidden = !cabin || !scene;
+    const interactive = scene && (cabin ? parts.cabin : parts.near || parts.far);
+    groups[0].hidden = zone !== 'exterior' || !interactive;
+    groups[1].hidden = !cabin || !interactive;
     one('.ship-detail').hidden = groups[0].hidden;
     one('.ship-textures').hidden = !maps;
     if (changed && maps) texturePanel.open(mapId, detail.value === 'far', hit);
-    pick.hidden = maps || !scene;
+    pick.hidden = maps || !interactive;
     back.hidden = !maps || !scene;
     one('.ship-walk').hidden = planToggle.hidden = groups[1].hidden;
     plan.hidden = planToggle.hidden || planToggle.getAttribute('aria-pressed') !== 'true';
-    one('.ship-zoom').hidden = wire.hidden = canvas.hidden = maps || !scene;
+    one('.ship-zoom').hidden = wire.hidden = canvas.hidden = maps || !interactive;
     compare.hidden = groups[0].hidden || detail.value !== 'compare';
     one('.ship-hint').textContent = tips[zone];
     const poster = info.posters?.[cabin ? 'cabin' : 'hull'];
-    still.hidden = maps || !!scene || !poster;
+    still.hidden = maps || !!interactive || !poster;
     if (!still.hidden) still.src = url(poster);
-    message(maps || scene ? '' : error);
-    scene?.show(!maps);
-    if (!maps && scene) {
+    message(maps || interactive ? '' : error);
+    scene?.show(!maps && !!interactive);
+    if (!maps && interactive) {
       if (changed) {
         scene.enter(cabin);
         mark(active[zone]);
@@ -603,10 +669,44 @@ export function bindShip(ctx, feature) {
   one('[data-step="out"]').onclick = () => scene?.zoom(1/1.23);
 
   async function init() {
-    const { models, textures, engine } = await media(info, signal);
+    const { models, textures, engine, failed } = restored || await media(info, signal, ready);
     if (signal.aborted) return;
+    parts = models;
+    const hull = !!(models.near || models.far);
+    const available = { exterior: hull, interior: !!models.cabin, textures: textures.size > 0 };
+    if (failed.length) {
+      const recovery = one('.ship-recovery');
+      const summary = recovery.querySelector('span'), retry = one('[data-retry-ship]');
+      summary.textContent = 'Unavailable · ' + failed.join(', ');
+      recovery.hidden = false;
+      retry.onclick = async () => {
+        retry.disabled = true;
+        summary.textContent = 'Retrying ' + failed.join(', ') + '…';
+        try {
+          const next = await media(info, signal, ready);
+          if (signal.aborted || !root.isConnected) return;
+          if (next.failed.length >= failed.length) {
+            summary.textContent = 'Still unavailable · ' + failed.join(', ');
+            return;
+          }
+          if (!one('[data-repaint-view]').hidden &&
+              !window.confirm('Apply the recovered files and reset this view? Save your repaint first to keep it.')) {
+            summary.textContent = 'Files recovered. Retry when you are ready to reset the view.';
+            return;
+          }
+          controller.abort();
+          root.replaceWith(pristine);
+          disposeNext = bindShip(ctx, feature, ready, next);
+          pristine.querySelector('[data-zone]:not(:disabled)')?.focus({ preventScroll: true });
+        } catch {
+          if (!signal.aborted) summary.textContent = 'Retry interrupted. Your current view is unchanged.';
+        } finally {
+          if (!signal.aborted) retry.disabled = false;
+        }
+      };
+    }
     counts = { near:faces(models.near), far:faces(models.far), cabin:faces(models.cabin), maps:textures.size };
-    if (engine) {
+    if (engine && (hull || models.cabin)) {
       try {
         canvas.hidden = false;
         const moved = () => {
@@ -619,26 +719,35 @@ export function bindShip(ctx, feature) {
         scene = null;
         error = e.message || 'This browser could not open the 3D view.';
       }
-    } else error = 'The 3D renderer could not load. Reload to reconnect.';
-    texturePanel = setupTextures(root,info,{models,textures},scene,signal,rendering.signal,persist);
-    choices.forEach(button=>{ button.disabled = false; });
+    } else error = 'The 3D view is unavailable. Retry the missing files.';
+    if (available.textures) texturePanel = setupTextures(root,info,{models,textures},scene,signal,rendering.signal,persist);
+    choices.forEach(button=>{ button.disabled = !available[button.dataset.zone]; });
+    if (!hull && !models.cabin && !available.textures) {
+      message(error);
+      return;
+    }
+    for (const option of detail.options) option.disabled = option.value === 'compare'
+      ? !models.far || !models.near : !models[option.value];
     link.disabled = false;
     const preset = params.get('view');
     const toCabin = interior(info.props).some(([id]) => id === preset);
-    const start = toCabin ? 'interior' : 'exterior';
-    if (toCabin || exterior.some(([id]) => id === preset)) {
+    const start = models.cabin && (toCabin || !hull) ? 'interior' : 'exterior';
+    returnZone = start;
+    if (toCabin && models.cabin || hull && exterior.some(([id]) => id === preset)) {
       selected[start] = active[start] = preset;
       scene?.visit(preset);
       mark(preset);
     }
     if (params.has('detail')) detail.value = params.get('detail');
+    if (detail.selectedOptions[0]?.disabled) detail.value = models.near ? 'near' : 'far';
     if (params.has('split')) range.value = params.get('split');
     if (params.get('wire') === '1') {
       wire.setAttribute('aria-pressed','true');
       scene?.wireframe(true);
     }
     if (params.get('plan') === '1') planToggle.setAttribute('aria-pressed','true');
-    display(params.has('map') ? 'textures' : start, params.get('map'));
+    display(available.textures && (params.has('map') || !hull && !models.cabin)
+      ? 'textures' : start, params.get('map'));
     if (scene && params.get('pick') === '1') {
       pickMode(true);
       if (document.activeElement === ctx.root) canvas.focus({ preventScroll:true });
@@ -650,5 +759,5 @@ export function bindShip(ctx, feature) {
     canvas.hidden = true;
     message(e.message || 'Cannot load the local ship. Reload to reconnect.');
   });
-  return () => { controller.abort(); };
+  return () => { controller.abort(); disposeNext?.(); ready.clear(); };
 }

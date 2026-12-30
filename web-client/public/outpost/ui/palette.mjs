@@ -1,5 +1,6 @@
 import { assertId, compareVersions, stable, validateManifest, validateProject } from '../model.mjs';
 import { parseData } from '../parse.mjs';
+import { editorSession, nextVersion } from './studio.mjs';
 
 const capability = 'web.palette/1';
 const scenes = { ground: 'Ground', space: 'Space' };
@@ -41,15 +42,6 @@ function weakest(colors) {
       direction: 1.05 / (b + .05) >= (b + .05) / .05 ? 'Lighten' : 'Darken'
     };
   }).reduce((weak, next) => weak.ratio <= next.ratio ? weak : next);
-}
-
-function nextVersion(version) {
-  const parts = version.split('.').map(Number);
-  for (let index = 2; index >= 0; index--) {
-    if (++parts[index] <= 999999) return parts.join('.');
-    parts[index] = 0;
-  }
-  return null;
 }
 
 function palettes(project) {
@@ -105,7 +97,7 @@ export function renderPalette(ctx) {
       <h1>Palette Studio</h1>
       <p>Set seven colors for each scene and check the lettering here.
         ${local ? 'Download the files or add a project to your local catalog.'
-          : 'Download your work before leaving this editor to keep your changes.'}</p>
+          : 'Drafts stay in this tab. Download your work before closing it.'}</p>
     </div>
     <form class="opPalette" autocomplete="off" novalidate>
       <section class="paletteStart full column">
@@ -117,6 +109,7 @@ export function renderPalette(ctx) {
             <small data-source-hint hidden>Open a palette manifest to edit its colors or a project JSON file to make a copy.</small>
             <input type="file" aria-label="Open palette manifest or project" data-file accept=".json,application/json" hidden>
             <button type="button" class="smallbtn soft" data-back hidden>Undo load</button>
+            <button type="button" class="lnk small" data-discard-draft hidden>Discard draft</button>
           </div>
           <div class="tabs" role="group" aria-label="Project destination" data-destination hidden>
             <button type="button" class="chip" data-mode="copy">New project</button>
@@ -268,6 +261,11 @@ export function bindPalette(ctx) {
 
   let draft, previous, fixTarget, busy = false, redo = false;
   let scene = 'ground';
+  const session = editorSession(ctx.route, form, () => ({ draft, previous, redo, scene }), () => {
+    draft = previous = null;
+    scene = 'ground';
+    load(initialSource(ctx));
+  });
   const fields = () => draft[draft.mode];
   const updating = () => draft.mode === 'update';
 
@@ -286,6 +284,7 @@ export function bindPalette(ctx) {
   }
 
   function load(source) {
+    if (!session.canLoad()) { display(); return; }
     const { project, manifest } = source;
     const initial = manifest || defaults;
     previous = draft;
@@ -310,7 +309,9 @@ export function bindPalette(ctx) {
     if (local && project && !source.file && ctx.state.localIds.includes(project.id)) {
       draft.latest = palettes(project)[0].version;
       const version = nextVersion(draft.latest);
-      if (version) draft.update = {
+      if (project.releases.length >= 256) draft.limit = 'This palette has reached 256 releases. Create a copy with a new ID to continue.';
+      else if (!version) draft.limit = 'The highest version has been reached. Create a copy with a new ID to continue.';
+      else draft.update = {
         label: manifest.label, key: manifest.key, id: project.id, version, notes: '',
         by: project.by, description: project.description, art: project.art, license: project.license
       };
@@ -338,6 +339,7 @@ export function bindPalette(ctx) {
       ? `Only add a version if you maintain ${project.title}. Existing releases stay unchanged. Profiles keep their pinned versions.`
       : project ? `Release notes will credit ${project.title} ${manifest.version} by ${project.by}. ${project.license}`
       : 'This manifest has no creator credit or license. Check the original terms before sharing.';
+    if (draft.limit) origin.textContent = draft.limit + ' ' + origin.textContent;
     find('#palette-release').textContent = updating() ? 'New version of ' + project.title : 'New project';
     for (const [key, input] of Object.entries(inputs)) input.value = data[key];
     for (const key of ['id', 'key', 'by', 'art', 'description', 'license']) inputs[key].disabled = updating();
@@ -392,6 +394,7 @@ export function bindPalette(ctx) {
 
   function displayScene(id) {
     scene = id;
+    session.retain();
     tabs.forEach(button => select(button, button.dataset.scene === scene));
     find('#palette-inks').textContent = scenes[scene] + ' colors';
     find('[data-caption]').textContent = scenes[scene] + '  /  ' + (scene === 'ground' ? '01' : '02');
@@ -544,6 +547,7 @@ export function bindPalette(ctx) {
       incomplete[scene] = {};
     }
     invalidateRelease();
+    session.retain(true);
     displayScene(scene);
   });
 
@@ -566,6 +570,7 @@ export function bindPalette(ctx) {
     draft.copy.customId = draft.copy.customKey = false;
     delete draft.copy.publishedAt;
     generateIds();
+    session.retain(true);
     review();
     inputs.key.focus();
   });
@@ -621,7 +626,10 @@ export function bindPalette(ctx) {
       const prefix = manifest.id + '-' + manifest.version;
       try {
         if (button === exportManifest) ctx.save(prefix + '.palette.json', manifest);
-        else ctx.save(prefix + '.project.json', project);
+        else {
+          ctx.save(prefix + '.project.json', project);
+          session.exported();
+        }
       } catch (error) {
         status.classList.add('warn');
         status.textContent = 'Could not start the download. ' + error.message;
@@ -638,6 +646,7 @@ export function bindPalette(ctx) {
     add.textContent = 'Saving…';
     try {
       await ctx.mutate('importProject', { project });
+      session.exported();
       if (form.isConnected) ctx.go('project/' + project.id);
     } catch (error) {
       busy = false;
@@ -649,5 +658,13 @@ export function bindPalette(ctx) {
     }
   });
 
-  load(initialSource(ctx));
+  if (session.saved) {
+    ({ draft, previous, redo, scene } = session.saved);
+    display();
+  }
+  if (ctx.creatorManifest?.capability === capability) {
+    const manifest = validateManifest(ctx.creatorManifest);
+    delete ctx.creatorManifest;
+    load({ manifest, file: true });
+  } else if (!draft) load(initialSource(ctx));
 }

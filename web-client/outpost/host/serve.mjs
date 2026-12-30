@@ -3,18 +3,18 @@ import { createServer } from 'node:http';
 import { readPlayer } from './player.mjs';
 import { readPreviews } from './preview.mjs';
 import { readCaptures } from './captures.mjs';
-import { openCommunity } from './community.mjs';
+import { openCommunity, sendPlayerPart } from './community.mjs';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import pkg from '../../package.json' with { type: 'json' };
-import { stable } from '../../public/outpost/model.mjs';
+import { stable, validateUpgrade } from '../../public/outpost/model.mjs';
 import { checkUpdates } from '../../public/outpost/updates.mjs';
 import { serveSite } from '../site.mjs';
 import { fingerprint, parseHostOptions, readCatalog, readEnvelope, readPublicKey } from './sign.mjs';
 
 const HOST = '127.0.0.1';
 const usage = `node outpost/host/serve.mjs [--port 8790] [--catalog SIGNED.json --public-key PUBLIC.pem]
-  [--community DATABASE --origin ORIGIN [--player-files DIRECTORY]] [--local-previews DIRECTORY]
+  [--community DATABASE --origin ORIGIN] [--player-files DIRECTORY] [--local-previews DIRECTORY]
   [--local-ship KIT [--ship-props DIRECTORY] [--ship-posters DIRECTORY]]
   [--local-captures DIRECTORY]
 Local previews, ship galleries and HUD captures are private to this computer.
@@ -57,9 +57,16 @@ async function snapshot(opts) {
   if (Boolean(opts.catalog) !== Boolean(opts['public-key'])) throw new Error(usage);
   const key = opts.catalog ? readPublicKey(opts['public-key']) : null;
   const envelope = key ? readEnvelope(opts.catalog, key) : null;
-  const catalog = envelope ? envelope.catalog : readCatalog();
-  if (opts['player-files'] && !opts.community)
-    throw new Error('Enable community hosting to serve a reviewed player package.');
+  const bundled = readCatalog();
+  const catalog = envelope ? envelope.catalog : bundled;
+  if (envelope) {
+    // Apply the same baseline as the receiving gateway before opening the
+    // database or offering any file. A valid signature can outlive its build.
+    try { validateUpgrade(bundled, catalog); }
+    catch (error) {
+      throw new Error(`Catalog ${catalog.sequence} is incompatible with bundled sequence ${bundled.sequence}. ${error.message} Publish an updated catalog or use the bundled one.`);
+    }
+  }
   const player = opts['player-files'] ? await readPlayer(opts['player-files'], catalog) : null;
   const ship = await shipGallery(opts, catalog);
   const captures = opts['local-captures'] ? readCaptures(opts['local-captures'], catalog) : null;
@@ -85,6 +92,7 @@ async function snapshot(opts) {
   // A running host never rereads a changed catalog or starts serving a half-published release.
   return Object.freeze({
     previews,
+    player: opts.community ? null : player,
     community: opts.community ? openCommunity({ catalog, path: opts.community, origin: opts.origin, player }) : null,
     sequence: catalog.sequence,
     fingerprint: key ? fingerprint(key) : null,
@@ -114,6 +122,15 @@ async function handle(req, res, data) {
   }
   const path = req.url.split('?', 1)[0];
   if (data.previews?.handle(req, res, data.state, reply)) return;
+  if (path.startsWith('/outpost/player/')) {
+    // Only the named files from the in-memory snapshot are public. A stale
+    // tab cannot accidentally download a file from a newer publication.
+    const match = /^\/outpost\/player\/([0-9a-f]{64})\/([a-z]+)$/.exec(path);
+    if (!data.player || !match || match[1] !== data.player.info.descriptorSha256 ||
+        !Object.hasOwn(data.player.parts, match[2]))
+      return reply(req, res, 404, 'Reload the galaxy page for the current package.');
+    return sendPlayerPart(req, res, data.player.parts[match[2]]);
+  }
   if (path === '/outpost/api/state') return reply(req, res, 200, data.state, 'application/json');
   if (path === '/outpost/v1/catalog.json' && data.feed)
     return reply(req, res, 200, data.feed, 'application/json');
@@ -153,6 +170,7 @@ async function main(args) {
   server.listen(Number(port), HOST, () => {
     console.log(`JAFFM Outpost catalog sequence ${data.sequence} at http://${HOST}:${port}/outpost/`);
     if (data.community) console.log('Community enabled at', opts.origin);
+    if (data.player) console.log('Read-only player package enabled for', data.player.info.galaxy, data.player.info.version);
     if (data.previews) console.log('Private preview media enabled. Do not publish, proxy or forward this port.');
     console.log(data.fingerprint ? `Public key SHA-256 (SPKI DER) ${data.fingerprint}` :
       'Bundled catalog only. The signed update endpoint is disabled.');

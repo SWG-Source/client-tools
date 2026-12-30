@@ -46,7 +46,8 @@ export function renderStf({ link, icon }) {
         <div class="pair full">
           <div class="row stfName">
             <label class="field">Table name
-              <input type="text" data-name maxlength="96" autocomplete="off" spellcheck="false" autocapitalize="none">
+              <input type="text" data-name maxlength="96" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="stf-name-hint">
+              <small class="warn" id="stf-name-hint" data-name-hint role="status" hidden></small>
             </label>
             <span class="mono">.stf</span>
             <small data-summary></small>
@@ -108,10 +109,14 @@ export function renderStf({ link, icon }) {
     </section>`;
 }
 
-function download(name, format, table) {
+function validateTableName(name) {
   if (!/^[a-zA-Z0-9_+-][a-zA-Z0-9_.+-]{0,95}$/.test(name) || name.endsWith('.') ||
       /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name))
     throw new Error('Use a table name of 1–96 letters, digits, underscores, plus signs, hyphens or internal dots.');
+}
+
+function download(name, format, table) {
+  validateTableName(name);
   const type = { stf: 'application/octet-stream', tsv: 'text/tab-separated-values;charset=utf-8', json: 'application/json' }[format];
   const data = format === 'stf' ? writeStf(table) : writeExchange(table, format);
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -256,7 +261,7 @@ export function bindStf({ root, esc }) {
           A new string has no translation source. Compare a source file to mark a translation explicitly.</p>
       </details>`;
     if (compare) editor.querySelector('.stfSource').textContent = prior.text || 'Empty string';
-    if (removed) return;
+    if (removed) { updateLookup(); return; }
 
     const key = get('key'), text = get('text'), stamp = get('stamp');
     const original = current?.text ?? '';
@@ -362,12 +367,22 @@ export function bindStf({ root, esc }) {
 
   function updateLookup() {
     const key = get('key')?.value;
+    const input = get('name');
+    let error = '';
+    try { validateTableName(doc.name); }
+    catch (e) { error = e.message; }
+    input.setAttribute('aria-invalid', String(!!error));
+    input.setCustomValidity(error);
+    get('name-hint').textContent = error;
+    get('name-hint').hidden = !error;
     if (key === undefined) return;
     const label = get('lookup');
-    if (!key) label.textContent = 'Choose a unique lowercase key.';
+    label.classList.toggle('warn', !!error);
+    if (error) label.textContent = 'Correct the table name to see the reference.';
+    else if (!key) label.textContent = 'Choose a unique lowercase key.';
     else if (/^\d/.test(key)) {
       // StringId parses any token starting with a digit as a numeric index.
-      label.textContent = doc.selected
+      label.textContent = doc.selected !== null
         ? `Numeric key prefix. Reference this ID as @${doc.name}:${doc.selected}.`
         : 'Start a new key with a lowercase letter.';
     } else label.textContent = `@${doc.name}:${key}`;
@@ -437,13 +452,17 @@ export function bindStf({ root, esc }) {
       } else if (action === 'delete') {
         if (!window.confirm(`Remove ID ${doc.selected} from the working table?`)) return;
         const entries = doc.table.entries.filter(row => row.id !== doc.selected);
-        commit({ ...doc.table, entries }, doc.selected, 'String removed. Undo brings it back.');
+        // Legacy counters can lag behind the highest allocated number. Keep
+        // the high-water mark even when that entry is no longer in the table.
+        const nextId = doc.table.entries.reduce((next, row) =>
+          Math.max(next, Math.min(0xffffffff, row.id + 1)), doc.table.nextId);
+        commit({ ...doc.table, entries, nextId }, doc.selected, 'String removed. Undo brings it back.');
       } else if (action === 'restore') {
         const { prior, current } = index.get(doc.selected);
         const entries = current
           ? doc.table.entries.map(row => row.id === prior.id ? prior : row)
           : [...doc.table.entries, prior];
-        const nextId = current || !doc.reference ? doc.table.nextId : Math.max(doc.table.nextId, prior.id + 1);
+        const nextId = current || !doc.reference ? doc.table.nextId : Math.max(doc.table.nextId, Math.min(0xffffffff, prior.id + 1));
         commit(validateStf({ ...doc.table, nextId, entries }), prior.id, 'Entry copied into the working table.');
       }
     } catch (error) { note(error.message, true); }

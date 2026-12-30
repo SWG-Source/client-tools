@@ -65,12 +65,14 @@ Links to `127.0.0.1` work only on the same computer. To move the selection to an
 
 The included catalog travels with the source. For live updates, configure a trusted [signed catalog](Hosting.md). A configured gateway can refresh its list from the start page every six hours. A Web Client update requires building the new source yourself.
 
+If the gateway reports a damaged catalog, open **Updates** and choose **Preview catalog repair**. Check the publisher, catalog version and any affected profiles or launches. Select **Use this verified catalog** to replace the damaged copy or **Cancel repair** to keep it. A verified replacement cannot reconstruct lost catalog history.
+
 On participating catalogs, **Trending** shows which mods, collections and galaxy projects drew attention over the last seven UTC days. Open a listing to rate or endorse it. See [Community rankings](Community.md) for how downloads count and how to change your vote.
 
 ## Make or share something
 
 - Use **Tools** to [frame your own painting](Paintings.md), build a HUD, [edit a texture](Textures.md) or assemble a collection.
-- Share a setup to pass on exact choices. Recipients need the matching projects. A setup does not carry private artwork. A painting project export does contain compressed art. Only distribute work you have permission to share.
+- Share a setup to pass on exact choices. Recipients need the matching projects. New codes check each project manifest. Legacy codes compare only the project IDs and versions. Review any proposed groups before importing a large setup. A setup does not carry private artwork. A painting project export does contain compressed art. Only distribute work you have permission to share.
 - Open a project, collection or shared setup from the library. Check the author, terms and included changes before saving. Keep backups of original files outside the game folder.
 
 ## Where files live

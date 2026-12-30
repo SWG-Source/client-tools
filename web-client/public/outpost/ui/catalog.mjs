@@ -4,18 +4,18 @@ import { bindShip, bindShipPosters, localShip, shipInspector, shipPoster, shipVi
 import { renderExhibit, bindExhibit, previewCover } from './preview.mjs';
 import { compareVersions } from '../model.mjs';
 import { resolveProfile } from '../resolve.mjs';
-import { downloadListing, hostedLink, renderSignals } from './community.mjs';
+import { compareTrending, downloadListing, hostedLink, renderSignals } from './community.mjs';
 import { bindGalaxyFiles, renderGalaxyFiles } from './galaxy.mjs';
 
 const communityEnabled = state => state.mode === 'catalog' && state.community === true;
 const batchSize = 24;
-const view = { category: 'all', order: 'featured', slide: 0, limit: batchSize, query: '' };
+const view = { category: 'all', order: 'featured', saved: false, slide: 0, limit: batchSize, query: '' };
 const categories = [
   ['all', 'All'], ['preview', 'Previews'], ['hud', 'Ground HUD'], ['collection', 'Collections'], ['feature', 'Galaxy'],
   ['painting', 'Paintings'], ['palette', 'Palettes'], ['accent', 'Accents']
 ];
 const orders = [
-  ['featured', 'Featured'], ['recent', 'Recently updated'], ['az', 'Name A to Z'], ['saved', 'Saved only']
+  ['featured', 'Featured'], ['recent', 'Recently updated'], ['az', 'Name A to Z']
 ];
 const labels = {
   BaseDark: 'Dark base', BaseLight: 'Light base', AccentDark: 'Dark accent', AccentLight: 'Light accent',
@@ -51,6 +51,8 @@ const latestRelease = project => project.releases.reduce((a, b) =>
 const latestRevision = collection => collection.revisions.reduce((a, b) => a.revision > b.revision ? a : b);
 const findProject = (catalog, id) => catalog.projects.find(project => project.id === id);
 const releaseAt = (project, version) => project?.releases.find(row => row.manifest.version === version);
+const previewSubjects = (ctx, id) => ctx.state.localPreviews?.find(item => item.id === id)?.subjects ?? [];
+const flatPreview = subject => subject.kind === 'scene' || subject.kind === 'surface';
 
 function projectInfo(manifest) {
   if (isPainting(manifest))
@@ -69,12 +71,12 @@ function projectInfo(manifest) {
 function describe(kind, obj) {
   if (kind === 'preview') {
     return { category: kind, icon: 'image', label: 'Preview',
-      version: `About ${obj.approximateGB} GB · TRE`, scope: 'Client only · In development', date: '' };
+      version: `About ${obj.approximateGB} GB · TRE`, scope: 'Client only · In development', date: obj.publishedAt ?? '' };
   }
   if (kind === 'feature') {
     return { category: kind, icon: 'globe', label: 'Galaxy project',
       version: obj.delivery ? `Client files v${obj.delivery.version}` : 'Source only',
-      scope: obj.delivery ? 'Players & operators' : 'Operator required', date: '' };
+      scope: obj.delivery ? 'Players & operators' : 'Operator required', date: obj.publishedAt ?? '' };
   }
   if (kind === 'collection') {
     const revision = latestRevision(obj);
@@ -129,22 +131,28 @@ function colorStrip(manifest) {
 export function card(ctx, kind, obj, meta = describe(kind, obj)) {
   const { art, esc, icon } = ctx;
   const ship = kind === 'feature' && localShip(ctx, obj);
-  const model = kind === 'preview' && ctx.route === 'discover' && ctx.query.trim()
-    ? matchingSubjects(ctx.state.localPreviews?.find(p=>p.id === obj.id)?.subjects ?? [],
-      normalize(ctx.query.trim()).split(/\s+/))[0] : null;
+  const subjects = kind === 'preview' ? previewSubjects(ctx, obj.id) : [];
+  const model = subjects.length && ctx.route === 'discover' && ctx.query.trim()
+    ? matchingSubjects(subjects, normalize(ctx.query.trim()).split(/\s+/)).selected : null;
+  const player = kind === 'feature' && obj.id === ctx.state.player?.id && ctx.state.player;
+  const recent = ctx.route === 'discover' && view.order === 'recent';
   const target = kind + '/' + obj.id + (model ? '?subject=' + encodeURIComponent(model.id) : '');
-  const badge = kind === 'project' ? '' : kind === 'feature' && !obj.delivery ? 'yellow' : 'blue';
-  return `<article class="tile catalog-tile wrap">
+  const badge = kind === 'project' ? '' : kind === 'feature' && !obj.delivery ? 'yellow' : 'gold';
+  return `<article class="tile catalog-tile wrap" data-listing="${esc(kind + '/' + obj.id)}">
     <div class="photo">${kind === 'preview' ? previewCover(ctx, obj, false, model?.id) : ship ? shipPoster(ctx, obj)
       : isPainting(meta.manifest) ? paintingThumbnail(ctx, meta.manifest)
       : captureCover(ctx, kind, obj) || `<img src="${esc(art(obj.art))}" loading="lazy" alt="">`}
       ${kind === 'project' ? captureInset(ctx, kind, obj) : ''}
-      <span class="tag">${icon(meta.icon)}${esc(meta.label)}${ship ? ' · 3D' : ''}</span>
+      ${subjects.length ? '' : `<span class="tag">${icon(meta.icon)}${esc(meta.label)}${ship ? ' · 3D' : ''}</span>`}
       ${meta.category === 'palette' || meta.category === 'accent' ? colorStrip(meta.manifest) : ''}
     </div>
     <div class="detail">
+      ${subjects.length ? `<span class="eyebrow">${icon('image')} Private preview</span>` : ''}
       <h3><a href="#${esc(target)}">${esc(obj.title)}</a></h3>
       <div class="small byline"><span>${esc(obj.by)}</span>${dot}<span>${esc(meta.version)}</span></div>
+      ${player ? `<small>${esc(player.galaxy)} · Player files v${esc(player.version)} · ${esc(player.credit)}</small>` : ''}
+      ${recent ? meta.date ? `<time class="small" datetime="${esc(meta.date)}">${esc(meta.date.slice(0, 10))}</time>`
+        : '<small>Revision date unavailable</small>' : ''}
       <p>${esc(obj.description)}</p>
       ${kind === 'preview' ? '' : renderSignals(ctx, kind, obj)}
       ${kind === 'project' ? `<details class="catalog-license"><summary>License</summary>
@@ -234,28 +242,33 @@ function hero(ctx, choices) {
   const index = view.slide % choices.length;
   const { obj, meta, kind } = choices[index];
   const gallery = kind === 'feature' && localShip(ctx, obj);
-  const action = gallery ? 'Explore in 3D'
+  const privateGallery = kind === 'preview' && previewSubjects(ctx, obj.id).length > 0;
+  const action = privateGallery ? 'Compare originals and HD' : gallery ? 'Explore in 3D'
     : kind === 'preview' ? 'View preview' : kind === 'collection' ? 'Explore collection'
     : kind === 'feature' ? obj.delivery ? 'Files and setup' : 'View project' : 'View mod';
   const count = value => String(value).padStart(2, '0');
   const summary = gallery
     ? 'Orbit the hull, walk up the ramp to the pilot seat, and inspect the original textures. Noncommercial use only.'
     : obj.description;
-  return `<section class="hero media catalog-hero wrap" aria-label="Featured in the catalog">
+  return `<h1 class="catalog-page-title">Discover</h1>
+  <section class="hero media catalog-hero wrap" aria-label="Featured in the catalog">
     ${kind === 'preview' ? previewCover(ctx, obj, true) : (kind === 'feature' && shipPoster(ctx, obj, true)) ||
       captureCover(ctx, kind, obj, true) || `<img class="cover" src="${esc(art(obj.art))}" alt="">`}
     <div class="shade"></div>
     ${captureInset(ctx,kind,obj)}
     <div class="hero-content" aria-live="polite">
-      <span class="eyebrow">${icon(meta.icon)} Featured ${meta.category === 'hud' ? 'HUD mod' : meta.label.toLowerCase()}</span>
-      <h1>${esc(obj.title)}</h1>
+      <span class="eyebrow">${icon(meta.icon)} ${privateGallery ? 'Private preview'
+        : 'Featured ' + (meta.category === 'hud' ? 'HUD mod' : meta.label.toLowerCase())}</span>
+      <h2 class="catalog-feature-title">${esc(obj.title)}</h2>
       <div class="who"><span>By ${esc(obj.by)}</span>${dot}<span>${esc(meta.version)}</span></div>
       <p>${esc(summary)}</p>
       <div class="actions"><a href="#${kind}/${esc(obj.id)}" class="btn primary">${action} ${icon('arrow')}</a>
         ${bookmark(ctx, kind, obj)}</div>
     </div>
     ${choices.length < 2 ? '' : `<div class="hero-pips">
-      <span>${count(index + 1)} / ${count(choices.length)}</span>
+      <span><strong>${count(index + 1)}</strong>
+        <progress value="${index + 1}" max="${choices.length}" aria-label="Featured listing"></progress>
+        ${count(choices.length)}</span>
       <button type="button" data-catalog-slide="-1" aria-label="Previous feature">${icon('back')}</button>
       <button type="button" data-catalog-slide="1" aria-label="Next feature">${icon('arrow')}</button>
     </div>`}
@@ -263,35 +276,50 @@ function hero(ctx, choices) {
 }
 
 function matchingSubjects(subjects, terms) {
-  return subjects.filter(subject=>terms.some(t=>
-    normalize(subject.title).includes(t) || subject.id.includes(t)));
+  const words = [...new Set(terms.filter(Boolean))];
+  const phrase = terms.join(' ');
+  const ranked = subjects.map(subject => {
+    const title = normalize(subject.title), id = normalize(subject.id);
+    const hits = words.filter(term => title.includes(term) || id.includes(term) || subject.kind === term).length;
+    return { subject, score: phrase && (title === phrase || id === phrase) ? words.length + 1 : hits };
+  }).filter(row => row.score).sort((a, b) => b.score - a.score);
+  // Extra words can match the parent listing. A tie between subjects should
+  // open its overview rather than imply a particular subject was requested.
+  return {
+    matches: ranked.map(row => row.subject),
+    selected: ranked[0]?.score > (ranked[1]?.score ?? 0) ? ranked[0].subject : null,
+  };
 }
 
 function galleryShortcuts(ctx, terms, results) {
   const { state, esc, icon } = ctx;
   const links = [];
   const add = (href, file, title, hint, cabin = false) => {
-    if (!file) return;
+    if (!file && cabin) return;
     links.push(`<a href="#${esc(href)}" title="${esc(hint)}" class="${cabin ? 'is-cabin' : ''}">
-      <img alt="" src="preview-media/${encodeURIComponent(file)}">
+      ${file ? `<img alt="" src="preview-media/${encodeURIComponent(file)}">` : icon('image')}
       <span>${esc(title)}</span>${icon('next')}
     </a>`);
   };
   const ship = state.localShip;
-  const listed = (kind, id) => !terms.length || results.some(row=>row.kind === kind && row.obj.id === id);
+  const listed = (kind, id) => results.some(row=>row.kind === kind && row.obj.id === id);
   if (ship && listed('feature',ship.id)) add('feature/'+ship.id+'?view=pilot', ship.posters?.cabin, 'Cockpit', 'Open the Razor Crest pilot view', true);
   for (const item of state.localPreviews ?? []) {
     if (!listed('preview',item.id)) continue;
-    const matches = matchingSubjects(item.subjects,terms);
-    for (const subject of matches.length ? matches : item.subjects) {
+    const { matches } = matchingSubjects(item.subjects,terms);
+    // Give each kind of comparison a place in the short strip. Search keeps
+    // its own relevance order even when one type has many more examples.
+    const representatives = ['scene', 'model', 'surface'].map(kind => item.subjects.find(s => (s.kind || 'model') === kind));
+    const examples = matches.length ? matches : new Set([...representatives.filter(Boolean), ...item.subjects]);
+    for (const subject of examples) {
       if (links.length >= 5) break;
       add('preview/'+item.id+'?subject='+encodeURIComponent(subject.id), subject.poster, subject.title,
-        'Compare '+subject.title+' in 3D');
+        'Compare ' + subject.title + (flatPreview(subject) ? '' : ' in 3D'));
     }
   }
   if (!links.length) return '';
-  return `<nav class="catalog-3d" aria-label="Jump to a 3D view">
-    <span class="eyebrow">${icon('box')} Open in 3D</span>
+  return `<nav class="catalog-3d" aria-label="Jump to a preview">
+    <span class="eyebrow">${icon('box')} Open preview</span>
     <div>${links.join('')}</div>
   </nav>`;
 }
@@ -308,10 +336,14 @@ function discover(ctx) {
     view.query = query;
   }
   const rows = entries(state.catalog);
-  const choices = featured(rows, ctx);
   const url = new URLSearchParams(location.hash.split('?')[1]);
   view.category = url.get('category') || 'all';
   view.order = url.get('sort') || 'featured';
+  // Preserve links saved before the filter was separated from sort order.
+  view.saved = url.get('saved') === '1' || view.order === 'saved';
+  const included = row => !view.saved || state.saved.includes(`${row.kind}/${row.obj.id}`);
+  const choices = featured(rows.filter(included), ctx);
+  view.slideCount = choices.length;
   const slide = Number(url.get('pick'));
   view.slide = Number.isInteger(slide) && slide > 0 && slide <= choices.length ? slide-1 : 0;
   const terms = normalize(query.trim()).split(/\s+/).filter(Boolean);
@@ -322,12 +354,15 @@ function discover(ctx) {
   const projects = new Map(state.catalog.projects.map(project => [project.id, project]));
   const results = rows.filter(row => {
     if (view.category !== 'all' && row.meta.category !== view.category) return false;
-    if (view.order === 'saved' && !state.saved.includes(`${row.kind}/${row.obj.id}`)) return false;
+    if (!included(row)) return false;
     if (!terms.length) return true;
     const examples = row.kind === 'preview' && state.localPreviews?.find(item=>item.id===row.obj.id);
-    const text = searchText(row, projects) + (row.kind === 'feature' && localShip(ctx, row.obj)
+    const player = row.kind === 'feature' && row.obj.id === state.player?.id && state.player;
+    const hosted = player ? ' ' + normalize([player.galaxy, 'v' + player.version, player.credit].join(' ')) : '';
+    const text = searchText(row, projects) + hosted + (row.kind === 'feature' && localShip(ctx, row.obj)
       ? ' 3d model mesh textures exterior interior ship cockpit pilot terminal ramp cabin'
-      : examples ? ' 3d '+normalize(examples.subjects.map(s=>s.id+' '+s.title).join(' ')) : '');
+      : examples ? ' private ' + normalize(examples.subjects.map(s =>
+        [s.id, s.title, flatPreview(s) ? s.kind : '3d'].join(' ')).join(' ')) : '');
     return terms.every(term => text.includes(term));
   });
   if (view.order === 'az') results.sort((a, b) => a.obj.title.localeCompare(b.obj.title, 'en'));
@@ -336,34 +371,49 @@ function discover(ctx) {
   if (field && ctx.community) {
     const signals = row => ctx.community.entries[row.kind+'/'+row.obj.id];
     const value = row => signals(row)?.[field] ?? -1;
-    results.sort((a,b) => value(b)-value(a) || (view.order === 'rating'
+    const ranking = row => ({ key: row.kind + '/' + row.obj.id, entry: signals(row) });
+    if (view.order === 'trending') results.sort((a, b) => compareTrending(ranking(a), ranking(b)));
+    else results.sort((a,b) => value(b)-value(a) || (view.order === 'rating'
       ? (signals(b)?.ratings ?? 0) - (signals(a)?.ratings ?? 0) : 0));
+  }
+  if (ctx.restoreView) {
+    const { limit, open, listing } = ctx.restoreView;
+    const retained = new Set([...open, listing]);
+    const last = results.findLastIndex(row => retained.has(row.kind + '/' + row.obj.id));
+    view.limit = Math.max(batchSize, limit, Math.ceil((last + 1) / batchSize) * batchSize);
   }
 
   return `${terms.length ? `<div class="pair">
     <h1 class="query-title wrap">“${esc(query.trim())}”</h1>
-    <button type="button" class="smallbtn soft" data-catalog-reset>${icon('close')} Clear search</button>
+    <button type="button" class="smallbtn soft" data-catalog-clear>${icon('close')} Clear search</button>
   </div>` : hero(ctx, choices)}${galleryShortcuts(ctx, terms, results)}
   <section id="catalog" aria-labelledby="catalog-heading">
     <div class="headline"><h2 id="catalog-heading">${terms.length ? 'Search results' : 'Browse the catalog'}</h2>
-      <select class="selector" data-catalog-order aria-label="Sort or limit results">
-        ${sortOptions.map(([value, label]) => `<option value="${value}" ${view.order === value ? 'selected' : ''}>${label}</option>`).join('')}
-      </select>
+      <div class="actions">
+        <label class="catalog-saved"><input type="checkbox" data-catalog-saved${view.saved ? ' checked' : ''}> Saved only</label>
+        <select class="selector" data-catalog-order aria-label="Sort results">
+          ${sortOptions.map(([value, label]) => `<option value="${value}" ${view.order === value ? 'selected' : ''}>${label}</option>`).join('')}
+        </select>
+      </div>
     </div>
     <div class="pair">
       <div class="filters" role="group" aria-label="Filter by category">
         ${available.map(([key, label]) => `<button type="button" class="chip${view.category === key ? ' on' : ''}"
           data-catalog-category="${key}" aria-pressed="${view.category === key}">${label}</button>`).join('')}
       </div>
-      <span class="small" role="status">${results.length} ${results.length === 1 ? 'result' : 'results'}</span>
+      <div class="actions">
+        <span class="small" role="status">${results.length} ${results.length === 1 ? 'result' : 'results'}</span>
+        ${terms.length && view.category !== 'all' ? '<button class="smallbtn soft" type="button" data-catalog-category="all">Search all categories</button>' : ''}
+        ${terms.length || view.saved || view.category !== 'all' || view.order !== 'featured'
+          ? '<button type="button" class="smallbtn soft" data-catalog-reset>Clear filters</button>' : ''}
+      </div>
     </div>
     ${field && !ctx.community ? `<p class="small" role="status">${ctx.communityLoading ? 'Loading activity…' :
       'Activity is unavailable. Showing the catalog in its usual order.'}</p>` : ''}
     ${results.length ? `<div class="cards${results.length <= 6 ? ' three' : ''}">${results.slice(0, view.limit).map(row => card(ctx, row.kind, row.obj, row.meta)).join('')}</div>`
       : rows.length ? `<div class="box topGap">
-        <h3>${view.order === 'saved' ? 'No saved items match' : 'No matches'}</h3>
+        <h3>${view.saved ? 'No saved items match' : 'No matches'}</h3>
         <p>Try a title, creator or feature such as health, compass or painting.</p>
-        <button type="button" class="smallbtn" data-catalog-reset>Clear filters</button>
       </div>` : '<div class="box topGap"><h3>The catalog is empty</h3><p>Open a shared project or check for catalog updates.</p></div>'}
     ${view.limit < results.length ? `<button type="button" class="btn topGap" data-catalog-more>
       Show ${Math.min(batchSize, results.length - view.limit)} more ${icon('down')}</button>` : ''}
@@ -536,7 +586,7 @@ function releaseNotes(ctx, project, release) {
   const others = project.releases.filter(row => row !== release)
     .sort((a, b) => compareVersions(b.manifest.version, a.manifest.version));
   return `<section class="box">
-    <div class="pair full"><h2>Release notes</h2><span class="badge blue">v${esc(release.manifest.version)}</span></div>
+    <div class="pair full"><h2>Release notes</h2><span class="badge gold">v${esc(release.manifest.version)}</span></div>
     <time class="small" datetime="${esc(release.publishedAt)}">${esc(release.publishedAt.slice(0, 10))}</time>
     <p>${esc(release.notes)}</p>
     ${others.length ? `<details><summary>Other versions (${others.length})</summary>
@@ -692,7 +742,7 @@ function projectPage(ctx, project, release) {
       </aside>
       <div class="stack catalog-info">
         <section class="box">
-          <div class="pair full"><h2>What changes</h2><span class="badge blue">${esc(info.scope)}</span></div>
+          <div class="pair full"><h2>What changes</h2><span class="badge gold">${esc(info.scope)}</span></div>
           ${changes}
           ${releaseData(ctx, manifest)}
         </section>
@@ -746,7 +796,7 @@ function featurePage(ctx, feature) {
         ${renderSignals(ctx, 'feature', feature, true)}
       </div>
       <aside class="box">
-        <span class="badge ${delivery ? 'blue' : 'yellow'}">${icon('globe')} ${delivery ? 'For operators' : 'Operator required'}</span>
+        <span class="badge ${delivery ? 'gold' : 'yellow'}">${icon('globe')} ${delivery ? 'For operators' : 'Operator required'}</span>
         <h2>Galaxy requirements</h2>
         <p>${esc(feature.requirement)}</p>
         <p>${delivery ? 'Before joining an existing galaxy, check which release its operator supports.'
@@ -773,7 +823,7 @@ function galaxies(ctx) {
         : 'These listings explain what a galaxy operator would need to deploy.'}</p>
       ${features.length ? `<div class="list">${features.map(feature => `<div class="rowEntry catalog-proposal">
         ${shipPoster(ctx,feature) || `<img src="${esc(art(feature.art))}" alt="" loading="lazy">`}
-        <div class="info flex"><span class="badge ${feature.delivery ? 'blue' : 'yellow'}">
+        <div class="info flex"><span class="badge ${feature.delivery ? 'gold' : 'yellow'}">
           ${feature.delivery ? 'Players &amp; operators' : 'Source only'}</span>
           <h3><a class="featureTitle" href="#feature/${esc(feature.id)}">${esc(feature.title)} ${icon('next')}</a></h3>
           <span class="small">By ${esc(feature.by)}${feature.delivery ? ` · Client files v${esc(feature.delivery.version)}` : ''}</span>
@@ -837,11 +887,18 @@ function bindDiscover(ctx) {
     setViewQuery({
       category:view.category === 'all' ? null : view.category,
       sort:view.order === 'featured' ? null : view.order,
+      saved:view.saved ? 1 : null,
       pick:view.slide ? view.slide + 1 : null
     });
     ctx.render();
     root.querySelector(selector)?.focus({ preventScroll: true });
   }
+  root.querySelector('[data-catalog-saved]').addEventListener('change', event => {
+    view.saved = event.currentTarget.checked;
+    view.slide = 0;
+    view.limit = batchSize;
+    refresh('[data-catalog-saved]');
+  });
   root.querySelector('[data-catalog-order]').addEventListener('change', event => {
     view.order = event.currentTarget.value;
     view.limit = batchSize;
@@ -862,15 +919,21 @@ function bindDiscover(ctx) {
   for (const button of root.querySelectorAll('[data-catalog-slide]')) {
     button.addEventListener('click', () => {
       const step = Number(button.dataset.catalogSlide);
-      const count = featured(entries(ctx.state.catalog), ctx).length;
+      const count = view.slideCount;
       view.slide = (view.slide + step + count) % count;
       refresh(`[data-catalog-slide="${step}"]`);
     });
   }
+  root.querySelector('[data-catalog-clear]')?.addEventListener('click', () => {
+    const params = new URLSearchParams(location.hash.split('?')[1]);
+    params.delete('q');
+    ctx.go('discover' + (params.size ? '?' + params.toString() : ''));
+  });
   for (const button of root.querySelectorAll('[data-catalog-reset]')) {
     button.addEventListener('click', () => {
       view.category = 'all';
       view.order = 'featured';
+      view.saved = false;
       view.limit = batchSize;
       ctx.go('discover');
     });

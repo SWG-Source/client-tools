@@ -210,12 +210,12 @@ export function createShipView(canvas, info, { models, textures }, signal, onMov
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const rigs = [lightRig(info.lights, false), lightRig(info.lights, true)];
   const outline = keep(new T.MeshBasicMaterial({
-    color:0x86eacd, wireframe:true, transparent:true, opacity:.67, depthWrite:false
+    color:0xffda91, wireframe:true, transparent:true, opacity:.67, depthWrite:false
   }));
   const maps = new WeakMap();
   function makeGroup(mesh, interior) {
     const group = new T.Group();
-    for (const part of mesh.parts) {
+    for (const part of mesh?.parts || []) {
       const key = part.material + '/' + interior;
       if (!surfaces.has(key)) {
         const def = info.materials[part.material];
@@ -240,8 +240,9 @@ export function createShipView(canvas, info, { models, textures }, signal, onMov
   }
   const near = makeGroup(models.near, false), far = makeGroup(models.far, false);
   const interior = makeGroup(models.cabin, true);
-  new T.Box3().setFromObject(near).getCenter(focus);
-  const fit = frameHull(near, focus);
+  const reference = models.near ? near : models.far ? far : interior;
+  new T.Box3().setFromObject(reference).getCenter(focus);
+  const fit = frameHull(reference, focus);
   renderer.setClearColor(0x000000, 0);
   renderer.autoClear = false;
 
@@ -276,7 +277,7 @@ export function createShipView(canvas, info, { models, textures }, signal, onMov
     ray.setFromCamera(new T.Vector2(x * 2 - 1, 1 - y * 2), camera);
     ray.near = camera.near;
     ray.far = camera.far;
-    const parts = [...(low ? far : near).children, ...interior.children].filter(mesh=>maps.has(mesh));
+    const parts = [...(low || !models.near ? far : near).children, ...interior.children].filter(mesh=>maps.has(mesh));
     const hit = ray.intersectObjects(parts, false)[0];
     if (!hit?.uv) return;
     // Repeat in texture space after interpolation, just like the atlas sampler.
@@ -321,8 +322,8 @@ export function createShipView(canvas, info, { models, textures }, signal, onMov
       }
       orient();
       const part = isNear => {
-        near.visible = isNear;
-        far.visible = !isNear;
+        near.visible = isNear && !!models.near;
+        far.visible = !isNear || !models.near;
         renderer.render(scene, camera);
       };
       renderer.clear();

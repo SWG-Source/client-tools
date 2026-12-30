@@ -13,7 +13,7 @@ import { readDDS } from '../../public/outpost/tools/dds.mjs';
 import { parseIff } from '../../public/outpost/tools/iff-format.mjs';
 import { readPreviews } from '../host/preview.mjs';
 
-export const usage = `JAFFM Outpost  •  Local model comparisons
+export const usage = `JAFFM Outpost  •  Local comparisons
 node outpost/studio/preview.mjs pack --recipe FILE.json --out NEW_DIRECTORY
 
 Create a private directory outside your source checkout and recipe folder.
@@ -29,9 +29,13 @@ the recipe folder, without links. Keep the shader/ and texture/ path suffixes.
 }]}]}
 
 Replace all uppercase placeholders. Use lowercase IDs. Choose complete static
-indexed triangle meshes, one HD shader and 1–8 original shaders. Optional
-subject fields are normal (HD normal DDS), poster (WebP), camera (yaw/pitch
-in degrees as [0,0]) and note (up to 260 characters). Optional inventory on
+indexed triangle meshes with 1–8 shaders per model. Optional model fields
+are normal (first HD shader), camera (yaw/pitch in degrees) and zoom (1–4).
+For a pair of in-game captures use kind "scene" with original and hd paths
+to matching JPG files. For extracted maps use kind "surface" and WebP files.
+Both support frame [x,y,width,height] in HD pixels. Scenes can use hdOffsetY
+to align a landmark across small camera height differences. Any subject may supply
+a poster (WebP) and note (up to 260 characters). Optional inventory on
 each preview requires packs, installedBytes, transferBytes, resources, meshes,
 skinned, textures and shaders. Use up to 12 subjects and 192 MiB total media.
 
@@ -41,7 +45,7 @@ Run on this computer only, without a proxy or port forwarding.
 node outpost/host/serve.mjs --catalog SIGNED_JSON --public-key PUBLIC_PEM --local-previews ABSOLUTE_OUTPUT_DIRECTORY`;
 
 const MiB = 1024 * 1024;
-const limits = { json: 2 * MiB, msh: 32 * MiB, sht: 2 * MiB, dds: 24 * MiB, webp: 3 * MiB };
+const limits = { json: 2 * MiB, msh: 32 * MiB, sht: 2 * MiB, dds: 24 * MiB, webp: 3 * MiB, jpg: 4 * MiB };
 const check = (ok, why) => { if (!ok) throw new Error(why); };
 const nameOf = data => data.toString('latin1').split('\0', 1)[0].replaceAll('\\', '/').toLowerCase();
 const matches = (path, key) => typeof path === 'string' && key && ('/' + path.toLowerCase()).endsWith('/' + key);
@@ -155,9 +159,18 @@ function checkMaterial(root, material, normal) {
 }
 
 function subject(root, row, stem, save) {
-  fields(row, ['id', 'title', 'hd', 'original'], ['normal', 'poster', 'note', 'camera']);
-  const { id, title, camera, note } = row;
-  const result = { id: assertId(id), title, camera, note };
+  if (row?.kind === 'scene' || row?.kind === 'surface') {
+    fields(row, ['kind', 'id', 'title', 'hd', 'original'], ['poster', 'note', 'frame', 'hdOffsetY']);
+    const { id, title, kind, note, frame, hdOffsetY } = row;
+    const ext = kind === 'scene' ? 'jpg' : 'webp';
+    const original = save(stem + '-original.' + ext, read(root, row.original, ext));
+    const hd = save(stem + '-hd.' + ext, read(root, row.hd, ext));
+    const poster = row.poster === undefined ? hd : save(stem + '-poster.webp', read(root, row.poster, 'webp'));
+    return { id: assertId(id), title, kind, original, hd, note, frame, hdOffsetY, poster };
+  }
+  fields(row, ['id', 'title', 'hd', 'original'], ['normal', 'poster', 'note', 'camera', 'zoom']);
+  const { id, title, camera, note, zoom } = row;
+  const result = { id: assertId(id), title, camera, note, zoom };
   let vertices = 0, triangles = 0, sections = 0, texels = 0;
   function texture(file, label, normal = false) {
     const bytes = read(root, file, 'dds');
@@ -170,8 +183,8 @@ function subject(root, row, stem, save) {
     const hd = role === 'hd';
     fields(row[role], ['mesh', 'materials']);
     const { mesh, materials } = row[role];
-    check(Array.isArray(materials) && materials.length && materials.length <= (hd ? 1 : 8),
-      'Select one HD shader and one to eight original shaders.');
+    check(Array.isArray(materials) && materials.length && materials.length <= 8,
+      'Select one to eight shaders for each model.');
     const bytes = read(root, mesh, 'msh');
     const names = meshShaders(bytes);
     const slots = new Map();
@@ -199,11 +212,13 @@ function subject(root, row, stem, save) {
     check(geometry.length <= 5 * MiB, 'Choose a smaller mesh. Each converted mesh must fit in 5 MiB.');
     result[hd ? 'parts' : 'referenceParts'] = save(stem + '-' + role + '.json', geometry);
     const images = materials.map((m, i) => {
-      checkMaterial(root, m, hd ? row.normal : undefined);
+      checkMaterial(root, m, hd && i === 0 ? row.normal : undefined);
       return texture(m.diffuse, role + '-' + i);
     });
-    if (hd) result.hd = images[0];
-    else result.originals = images;
+    if (hd) {
+      result.hd = images[0];
+      if (images.length > 1) result.layers = images.slice(1);
+    } else result.originals = images;
   }
   if (row.normal !== undefined) result.normal = texture(row.normal, 'normal', true);
   if (row.poster !== undefined) result.poster = save(stem + '-poster.webp', read(root, row.poster, 'webp'));

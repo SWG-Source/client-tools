@@ -15,11 +15,11 @@ An archive marked for a different galaxy can replace your registry with the wron
 Ask the operator for the galaxy name, version and SHA-256 of `client.json` through a trusted channel. You need the player update even on the computer hosting the galaxy.
 
 1. Download **Client file list**, **Download TRE**, **Setup notes**, **License** and **Credits** from the matching host. If the operator distributes them directly, keep those files together.
-2. Under **Check your files**, select `client.json`. Compare its fingerprint to the operator's value. Select `razor-crest-pob.tre` and choose **Verify downloaded TRE**. A matching fingerprint confirms the file you received. It cannot tell you who published it.
+2. Under **Check your files**, select `client.json` and `razor-crest-pob.tre`. Both are required for **Verify downloaded TRE**. Compare the descriptor fingerprint with the operator's value. A match between two downloaded files only confirms that they belong together. If the page offers another release, confirm which one the galaxy runs before installing.
 3. With the Web Client closed, follow the operator's load order in a dedicated copy of the installation. Keep your original files. The archive is an update to a complete client. The Web Client already includes the pilot-only launch controls in its bundled native sources.
 4. Restart the Web Client. In **Mods**, open this listing, select the same `client.json` and choose **Check selected game folder**. Check all 34 resources against the file list. Resolve missing, different or unreadable files with the operator before joining. A count without the file list only checks presence.
 
-If the archive matches but the selected folder does not, check the folder and load order first. **Missing** means the client search found no provider. **Different** means a file was found but its bytes differ from the operator’s version. **Ambiguous** indicates conflicting records for that path. **Unknown** means the checker could not establish the result. A duplicate entry elsewhere in a TOC does not affect unrelated paths.
+You can check the selected game folder without either download. Add the operator's `client.json` to check installed file digests. If the archive matches but the selected folder does not, check the folder and load order first. **Missing** means the client search found no provider. **Different** means a file was found but its bytes differ from the operator’s version. **Ambiguous** indicates conflicting records for that path. **Unchecked** means the checker could not establish the result. A busy or interrupted scan is inconclusive. Retry after other file work finishes. A duplicate entry elsewhere in a TOC does not affect unrelated paths.
 
 The file check runs locally. JAFFM Outpost never installs files or changes the server. A matching installation still needs an in-game check.
 
@@ -105,7 +105,17 @@ npm run outpost:galaxy -- pack --kit "$KIT" --inputs "$INPUTS" \
   --galaxy home-galaxy --version 1.0.0 --credit "Home galaxy operators"
 ```
 
-Keep the release in durable private storage before closing the workspace. Compare both copies of `client.json` and review `host/receipt.json` against the actual files. Rebuild if the source installations change.
+The packer checks the new ship records against their donor rows, the chassis on both sides and the required string keys. It writes both folders into a hidden sibling named `.outpost-incomplete-…`, then checks their contents and receipt before moving the whole release to `$RELEASE`. After an interruption, discard the incomplete folder and pack again. Keep the finished release in durable private storage and save the printed digest for `host/receipt.json` separately.
+
+### Recheck a release after copying it
+
+Set `RELEASE` to the directory containing both folders and `RECEIPT_SHA256` to the 64 hexadecimal digits saved when packing.
+
+```sh
+npm run outpost:galaxy -- verify --release "$RELEASE" --receipt-sha256 "$RECEIPT_SHA256"
+```
+
+The read-only command lists missing, changed or unexpected files, checks the overlay manifest and compares both copies of `client.json` against the same receipt. Any mismatch returns a nonzero status. Without a saved digest, omit `--receipt-sha256` to check internal consistency only. This check cannot establish who supplied the release, confirm the live deployment or demonstrate gameplay. Rebuild if the source installations change.
 
 | Folder | What to do with it |
 | --- | --- |

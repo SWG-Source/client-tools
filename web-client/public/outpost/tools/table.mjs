@@ -1,6 +1,6 @@
 import {
   TABLE_LIMITS as limits, asIntegerColumn, cellValue, checkTableBounds, compareTables,
-  parseType, readDtii, readTab, validateTable, writeDtii, writeTab
+  editedTableSize, parseType, readDtii, readTab, validateTable, writeDtii, writeTab
 } from './table-format.mjs';
 
 const rowsPerPage = 14, columnsPerPage = 8;
@@ -28,7 +28,8 @@ function replace(table, name) {
   if (dirty() && !window.confirm('Discard the changes in the current data table?')) return false;
   desk = table ? {
     table, original: table, saved: table, name: filename(name), key: null, comparison: null,
-    row: 0, column: 0, query: '', page: 0, undo: [], redo: [], group: '', review: false
+    row: 0, column: 0, query: '', page: 0, undo: [], redo: [], group: '', review: false,
+    size: checkTableBounds(table), changeOffset: 0
   } : null;
   loading++;
   window.removeEventListener('beforeunload', warnOnExit);
@@ -43,18 +44,18 @@ export function offerDtii(bytes, name) {
 }
 
 function snapshot() {
-  const { table, key, row, column } = desk;
-  return { table, key, row, column };
+  const { table, key, row, column, size } = desk;
+  return { table, key, row, column, size };
 }
 
-function edit(table, group = '') {
-  checkTableBounds(table);
+function edit(table, group = '', size = checkTableBounds(table)) {
   if (!group || desk.group !== group) {
     desk.undo.push(snapshot());
     if (desk.undo.length > 12) desk.undo.shift();
   }
   desk.group = group;
   desk.redo = [];
+  desk.size = size;
   desk.table = table;
 }
 
@@ -63,6 +64,20 @@ function history(which) {
   if (!entry) return;
   desk[which === 'undo' ? 'redo' : 'undo'].push(snapshot());
   Object.assign(desk, entry, { group: '', query: '', page: Math.floor(entry.row / rowsPerPage) });
+}
+
+function preservesSource(bytes) {
+  // Compiling flattens default values and canonicalizes numbers and aliases.
+  // Only clear the source guard if the same editable fields can be reopened.
+  if (!desk.original.version || desk.original.version === 'tab') return false;
+  try {
+    const decoded = readDtii(bytes);
+    const { columns, rows } = desk.table;
+    return columns.length === decoded.columns.length && rows.length === decoded.rows.length &&
+      columns.every(({ name, type, raw }, i) => name === decoded.columns[i].name &&
+        type === decoded.columns[i].type && raw === decoded.columns[i].raw) &&
+      rows.every((row, r) => row.every((value, c) => value === decoded.rows[r][c]));
+  } catch { return false; }
 }
 
 function download(kind) {
@@ -76,11 +91,8 @@ function download(kind) {
   document.body.append(anchor);
   try {
     anchor.click();
-    // A compiled copy loses comments, blank/default distinctions and hash sources.
-    if (kind === 'tab' || (desk.original.version !== 'tab' && desk.original.version &&
-        desk.table.columns.every(col => !/^[ch]/i.test(col.type) || col.raw === 'crc'))) {
-      desk.saved = desk.table;
-    }
+    if (kind === 'tab' || preservesSource(bytes)) desk.saved = desk.table;
+    desk.group = '';
   } finally {
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -343,16 +355,28 @@ function location(item, esc) {
 function showChanges(esc) {
   let report;
   try {
-    report = compareTables(desk.comparison?.table ?? desk.original, desk.table, { key: desk.key });
+    const compare = () => compareTables(desk.comparison?.table ?? desk.original, desk.table,
+      { key: desk.key, offset: desk.changeOffset });
+    report = compare();
+    if (desk.changeOffset && !report.changes.length) {
+      desk.changeOffset = Math.floor(Math.max(report.count - 1, 0) / limits.changes) * limits.changes;
+      if (report.count) report = compare();
+    }
   } catch (error) {
     return `<p class="warn">${esc(error.message)}</p>`;
   }
   if (!report.count) return '<p>No differences in the names, types or source fields.</p>';
+  const start = desk.changeOffset;
+  const last = Math.floor((report.count - 1) / limits.changes) * limits.changes;
+  const pager = (to, label) => `<button type="button" class="smallbtn soft" data-changes-to="${to}"${disabled(to < 0 || to > last || to === start)}>${label}</button>`;
   const description = report.count > report.changes.length ?
-    `Showing the first ${report.changes.length} of ${number(report.count)} changes.` :
+    `Showing ${number(start + 1)}–${number(start + report.changes.length)} of ${number(report.count)} changes.` :
     `${report.count} change${report.count === 1 ? '' : 's'}.`;
-  const value = text => text === null ? '—' : text === '' ? '(empty)' : esc(short(String(text), 160));
-  return `<p>${description} Columns match by name. Rows match by ${desk.key === null ? 'position' : 'stored key'}.</p>
+  const value = text => text === null ? '—' : text === '' ? '(empty)' : esc(String(text));
+  return `<p tabindex="-1" data-changes-summary>${description} Columns match by name. Rows match by ${desk.key === null ? 'position' : 'stored key'}.</p>
+    ${last ? `<div class="row dtPager" role="group" aria-label="Change pages">
+      ${pager(0, 'First')}${pager(start - limits.changes, 'Previous')}
+      ${pager(start + limits.changes, 'Next')}${pager(last, 'Last')}</div>` : ''}
     <ol class="dtList">${report.changes.map(change => `<li>
       <span>${change.kind} ${location(change, esc)}</span>
       <div class="dtValues"><code>${value(change.from)}</code><span aria-label="to">→</span><code>${value(change.to)}</code></div>
@@ -449,6 +473,10 @@ export function bindTable(ctx) {
     find('[data-file-actions]').hidden = !desk;
     find('[data-desk]').innerHTML = desk ? editor(esc) : introduction();
     if (!desk) return;
+    refreshGrid();
+  }
+
+  function refreshGrid() {
     const query = desk.query.toLowerCase();
     matching = [];
     desk.table.rows.forEach((row, index) => {
@@ -490,6 +518,7 @@ export function bindTable(ctx) {
     if (!host.isConnected || request !== loading) return;
     const table = /\.iff$/i.test(file.name) ? readDtii(bytes) : readTab(bytes);
     if (destination === 'compare' && desk) {
+      desk.changeOffset = 0;
       desk.comparison = { table, name: filename(file.name) + file.name.slice(-4) };
       desk.review = true;
     } else if (!replace(table, file.name)) return;
@@ -505,16 +534,25 @@ export function bindTable(ctx) {
     try {
       if (input.hasAttribute('data-cell')) {
         const r = +input.dataset.index, c = +input.dataset.cell;
-        const rows = table.rows.slice();
-        previous = rows[r][c];
-        rows[r] = rows[r].slice();
-        rows[r][c] = input.value;
-        edit({ ...table, rows }, 'cell-' + r + '-' + c);
+        previous = table.rows[r][c];
+        const size = editedTableSize(desk.size, previous, input.value, limits.cell);
+        const group = 'cell-' + r + '-' + c;
+        if (desk.group === group) {
+          // This row was detached from the undo snapshot on the first key.
+          table.rows[r][c] = input.value;
+          desk.size = size;
+        } else {
+          const rows = table.rows.slice();
+          rows[r] = rows[r].slice();
+          rows[r][c] = input.value;
+          edit({ ...table, rows }, group, size);
+        }
       } else {
         const columns = table.columns.slice(), key = input.dataset.field;
         previous = columns[column][key];
         columns[column] = { ...columns[column], [key]: input.value };
-        edit({ ...table, columns }, key + '-' + column);
+        const size = editedTableSize(desk.size, previous, input.value, limits[key]);
+        edit({ ...table, columns }, key + '-' + column, size);
         const head = find(`[data-head="${column}"]`);
         head.querySelector('span').textContent = heading(columns[column], column);
         head.querySelector('code').textContent = columns[column].type;
@@ -539,7 +577,30 @@ export function bindTable(ctx) {
       select();
     }
   });
-  host.addEventListener('focusout', () => { if (desk) desk.group = ''; });
+  host.addEventListener('focusout', event => {
+    if (!desk) return;
+    desk.group = '';
+    if (!desk.query || !event.target.matches('[data-cell]')) return;
+    const row = +event.target.dataset.index, query = desk.query.toLowerCase();
+    if (desk.table.rows[row]?.some(value => value.toLowerCase().includes(query))) return;
+    const activeDesk = desk;
+    // Let the browser complete a move to the next cell before refreshing the
+    // filtered rows. Keep focus, caret and horizontal scroll when possible.
+    requestAnimationFrame(() => {
+      if (!host.isConnected || desk !== activeDesk || desk.query.toLowerCase() !== query || !matching.includes(row)) return;
+      const gridBox = find('[data-grid]');
+      const focused = document.activeElement;
+      const inGrid = gridBox.contains(focused);
+      const caret = focused?.selectionStart;
+      const left = gridBox.querySelector('.dtViewport')?.scrollLeft ?? 0;
+      refreshGrid();
+      gridBox.querySelector('.dtViewport').scrollLeft = left;
+      if (!inGrid) return;
+      const next = cell(desk.row, desk.column) || find('[data-find] input');
+      next.focus({ preventScroll: true });
+      if (caret != null && next.hasAttribute('data-cell')) next.setSelectionRange(caret, caret);
+    });
+  });
   host.addEventListener('paste', event => {
     const input = event.target;
     if (!input.matches('[data-field],[data-cell],[data-paste] textarea')) return;
@@ -594,6 +655,7 @@ export function bindTable(ctx) {
       field('name').focus();
     } else if (input.matches('[data-key]')) {
       desk.key = input.value === '' ? null : +input.value;
+      desk.changeOffset = 0;
       audit();
     }
   });
@@ -602,6 +664,12 @@ export function bindTable(ctx) {
     if (!target || target.disabled) return;
     alert('');
     try {
+      if (target.hasAttribute('data-changes-to')) {
+        desk.changeOffset = Number(target.dataset.changesTo);
+        find('[data-changes]').innerHTML = showChanges(esc);
+        find('[data-changes-summary]')?.focus();
+        return;
+      }
       if (target.hasAttribute('data-jump')) return goTo(target);
       if (target.hasAttribute('data-head')) {
         desk.column = +target.dataset.head;
@@ -640,10 +708,11 @@ export function bindTable(ctx) {
           if (!replace(null)) return;
           hidePaste();
           break;
-        case 'original': desk.comparison = null; desk.review = true; break;
+        case 'original': desk.comparison = null; desk.changeOffset = 0; desk.review = true; break;
         case 'undo': case 'redo': history(id); break;
         case 'tab': case 'iff':
           ctx.notify('Download requested for ' + download(id));
+          if (id === 'iff' && dirty()) alert('The compiled file cannot preserve all editable fields. Download the .tab source to keep your edits.');
           audit();
           return;
         case 'issues': find('[data-issues]').scrollIntoView({ block: 'nearest' }); return;

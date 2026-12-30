@@ -94,7 +94,10 @@ export function createActivation(store, mode, readCatalog) {
         return;
       }
       if (launch?.next?.id !== candidate.id || !isCurrent()) return;
-      launch.previous = launch.active;
+      // Reconfirming the same rendered setup must not evict the last different
+      // setup. A fresh binding still needs the normal native acknowledgement.
+      if (launch.active.stock || launch.active.generation !== candidate.generation)
+        launch.previous = launch.active;
       launch.active = launch.next;
       launch.next = null;
       return saved;
@@ -114,6 +117,14 @@ export function createActivation(store, mode, readCatalog) {
       active: stored(launch.active), activeName: label(launch.active),
       pending: stored(launch.next), pendingName: label(launch.next), pendingStock: !!launch.next?.stock,
       previous: stored(launch.previous), previousName: label(launch.previous), previousStock: !!launch.previous?.stock,
+      snapshots: Object.fromEntries(['active', 'next', 'previous'].flatMap(slot => {
+        const saved = launch[slot];
+        if (!saved?.profile) return [];
+        return [[slot, {
+          profile: structuredClone(saved.profile), generation: saved.generation,
+          currentBuild: saved.binding === key,
+        }]];
+      })),
       approved: !!approved, changed: !!launch.next,
       starting: !!launch.next && launch.next.id === candidate?.id && !mismatch,
       needsReview: !!mismatch,

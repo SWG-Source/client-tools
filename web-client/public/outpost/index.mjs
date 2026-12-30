@@ -25,6 +25,7 @@ const link = (path, label, style = 'btn') =>
 let timer, searchTimer, request = 0;
 let renderer;
 const position = new Map();
+let activeEntry, clickedLink;
 history.scrollRestoration = 'manual';
 
 function notify(label) {
@@ -51,39 +52,91 @@ function go(path) {
 }
 
 async function exchange(change) {
-  const response = await fetch('api/' + (change ? 'action' : 'state'), {
-    cache: 'no-store', credentials: 'same-origin', redirect: 'error',
-    ...(change && {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Outpost-Token': ctx.state.token },
-      body: JSON.stringify({ ...change, revision: ctx.state.revision }),
-    }),
-  });
-  const result = await response.json();
+  let response, result;
+  try {
+    response = await fetch('api/' + (change ? 'action' : 'state'), {
+      cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+      signal: AbortSignal.timeout(change ? 45000 : 20000),
+      ...(change && {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Outpost-Token': ctx.state.token },
+        body: JSON.stringify({ ...change, revision: ctx.state.revision }),
+      }),
+    });
+    result = await response.json();
+    if (!result || (response.ok && !result.catalog)) throw new Error();
+  } catch {
+    if (change) throw new UnconfirmedChange();
+    throw new Error('Couldn’t read the catalog. Check your connection and try again.');
+  }
+  if (change && response.status >= 500) throw new UnconfirmedChange(result.error);
   if (!response.ok) throw new Error(result.error || 'The library could not complete that action.');
   return result;
 }
 
+class UnconfirmedChange extends Error {}
 let changes = Promise.resolve();
-function mutate(action, payload = {}) {
-  if (ctx.state.mode !== 'local') return Promise.reject(new Error('Open Mods on your local Web Client first.'));
-  const next = changes.then(async () => {
-    const state = await exchange({ action, payload });
-    ctx.state = state;
-    navigation();
-    return state;
-  });
+let writeGeneration = 0, needsRefresh = false;
+function queue(operation) {
+  const next = changes.then(operation);
   changes = next.catch(() => {});
   return next;
 }
 
+async function readLibrary() {
+  ctx.state = await exchange();
+  needsRefresh = false;
+  navigation();
+  return ctx.state;
+}
+
+function refresh() {
+  return queue(readLibrary);
+}
+
+function mutate(action, payload = {}) {
+  if (ctx.state.mode !== 'local') return Promise.reject(new Error('Open Mods on your local Web Client first.'));
+  if (needsRefresh) return Promise.reject(new Error('Change unconfirmed. Refresh the library before making another change.'));
+  const generation = writeGeneration;
+  const profile = ['profile', 'stage'].includes(action) && payload.profile;
+  const submission = profile ? { ...payload, profile: structuredClone(profile) } : payload;
+  return queue(async () => {
+    if (generation !== writeGeneration) throw new Error('Skipped a queued change. Check your library before trying again.');
+    let detail = '';
+    try {
+      ctx.state = await exchange({ action, payload: submission });
+      // A user can leave review and edit a newer draft before this save returns.
+      if (profile && ctx.draft === profile && JSON.stringify(profile) === JSON.stringify(submission.profile)) ctx.draft = null;
+      navigation();
+      return ctx.state;
+    } catch (error) {
+      if (!(error instanceof UnconfirmedChange)) throw error;
+      if (error.message) detail = error.message + ' ';
+      needsRefresh = true;
+    }
+    // A lost response can follow a successful write. Never replay it or any
+    // changes queued against the old revision, especially bookmark toggles.
+    writeGeneration++;
+    try {
+      await readLibrary();
+    } catch {
+      navigation();
+      throw new Error(detail + 'Change unconfirmed. Reconnect and refresh the library to check what was saved.');
+    }
+    refreshLibrary();
+    throw new Error(detail + 'Change unconfirmed. The library was refreshed. Check what was saved before trying again.');
+  });
+}
+
 function review(profile) {
+  if (ctx.draft && JSON.stringify(ctx.draft) !== JSON.stringify(profile) &&
+      !window.confirm('Replace your unsaved setup draft? Cancel to keep it for review.')) return;
   ctx.draft = structuredClone(profile);
   return go('review');
 }
 
 const ctx = {
-  root, esc, art, icon, link, go, save, notify, mutate, render, review,
+  root, esc, art, icon, link, go, save, notify, mutate, refresh, render, review, redrawListings,
   state: null, query: '', route: '', draft: null, card: (kind, entry) => card(ctx, kind, entry),
 };
 
@@ -121,7 +174,10 @@ function navigation() {
   }
   bar.innerHTML = (mine ?
     `<a class="return" href="/">${icon('back')} Web Client</a><span class="sep"></span>
-      <span class="mode">${boot.mode === 'multi' ? 'Web Multi' : boot.mode === 'solo' ? 'Web Solo' : 'Library'}${pending ? ' · ' : ''}${pending}</span>` :
+      <span class="mode">${boot.mode === 'multi' ? 'Web Multi' : boot.mode === 'solo' ? 'Web Solo' : 'Library'}</span>${pending}
+      ${ctx.draft && first !== 'review' ? `<a class="return" href="#review">Resume draft</a>
+        <button class="smallbtn soft" type="button" data-discard-draft>Discard draft</button>` : ''}
+      ${needsRefresh ? '<button type="button" class="smallbtn" data-reconcile>Refresh library</button>' : ''}` :
     `<span class="eyebrow">${icon('globe')} Catalog</span>`) +
     `<nav class="right" aria-label="Activity">
       ${ctx.state.community || ctx.state.communityURL ? `<a href="#trending">${icon('star')} Trending</a>` : ''}
@@ -132,6 +188,25 @@ function navigation() {
   for (const a of bar.querySelectorAll('a[href^="#"]'))
     if (a.hash === '#' + first) a.setAttribute('aria-current', 'page');
 }
+
+bar.addEventListener('click', async event => {
+  if (event.target.closest('[data-discard-draft]') && window.confirm('Discard this unsaved setup draft?')) {
+    ctx.draft = null;
+    navigation();
+    notify('Draft discarded.');
+  }
+  const button = event.target.closest('[data-reconcile]');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await refresh();
+    refreshLibrary();
+    notify('Library refreshed. Check what was saved before trying again.');
+  } catch (error) {
+    button.disabled = false;
+    notify(error.message);
+  }
+});
 
 const views = new Map();
 function group(paths, draw, bind) {
@@ -163,7 +238,11 @@ async function toolPage(id) {
     sheet.href = 'tools/' + id + '.css';
     styleLoads.set(id, new Promise((resolve, reject) => {
       sheet.onload = resolve;
-      sheet.onerror = () => reject(new Error('Cannot load tool styles.'));
+      sheet.onerror = () => {
+        sheet.remove();
+        styleLoads.delete(id);
+        reject(new Error('Cannot load tool styles.'));
+      };
     }));
     document.head.append(sheet);
   }
@@ -179,20 +258,82 @@ function render() {
   const [draw, bind] = renderer;
   root.innerHTML = draw(ctx);
   releaseView = bind?.(ctx);
-  document.title = (root.querySelector('h1')?.textContent || 'Mods') + ' · JAFFM Outpost';
+  const title = ctx.route === 'discover' && !ctx.query ? 'Discover' : root.querySelector('h1')?.textContent;
+  document.title = (title || 'Mods') + ' · JAFFM Outpost';
 }
 
-function report(error) {
+function report(error, startup = false) {
+  renderer = null;
   root.innerHTML = `<section class="box">
     <h1>Couldn’t open this page</h1><p class="wrap">${esc(error.message)}</p>
-    <div class="actions"><button class="btn primary" id="retry">Reload</button>${link('discover','Browse mods')}</div>
+    <div class="actions"><button class="btn primary" id="retry">Try again</button>${link('discover','Browse mods')}</div>
     </section>`;
-  root.querySelector('#retry').onclick = () => location.reload();
+  root.querySelector('#retry').onclick = () => startup ? location.reload() : navigate();
+  root.querySelector('a').onclick = event => {
+    event.preventDefault();
+    if (!startup) return go('discover');
+    history.replaceState(history.state, '', '#discover');
+    location.reload();
+  };
+  root.focus({ preventScroll: true });
 }
 
-async function navigate() {
+// Remember the activated link even in browsers that do not focus it on click.
+root.addEventListener('click', event => {
+  clickedLink = event.target.closest('a[href^="#"]');
+}, true);
+
+function rememberView(link) {
+  const control = link?.isConnected ? link : document.activeElement;
+  const inside = control && root.contains(control) && control !== root;
+  const card = inside && control.closest('[data-listing]');
+  const listing = card ? card.dataset.listing : '';
+  const attribute = inside && ['id', 'href', 'data-bookmark', 'data-follow', 'data-catalog-category',
+    'data-catalog-slide', 'data-catalog-order', 'data-catalog-saved', 'data-vote'].find(name => control.hasAttribute(name));
+  const focus = attribute ? `[${attribute}="${CSS.escape(control.getAttribute(attribute))}"]` :
+    card && control.matches('.catalog-license summary') ? '.catalog-license summary' : '';
+  const open = [...root.querySelectorAll('[data-listing] .catalog-license[open]')]
+    .map(node => node.closest('[data-listing]').dataset.listing);
+  return { top: window.scrollY, focus, listing, open,
+    limit: root.querySelectorAll('#catalog .cards > [data-listing]').length };
+}
+
+function restoreView(view) {
+  const card = id => root.querySelector(`[data-listing="${CSS.escape(id)}"]`);
+  for (const id of view.open) {
+    const details = card(id)?.querySelector('.catalog-license');
+    if (details) details.open = true;
+  }
+  const scope = view.listing ? card(view.listing) : root;
+  const target = (view.focus && scope?.querySelector(view.focus)) || (view.listing && scope?.querySelector('h3 a'));
+  if (target) target.focus({ preventScroll: true });
+  return target;
+}
+
+// Live counts can move a card beyond the first page. Let Discover include it
+// in the new batch before restoring its disclosure and keyboard focus.
+function redrawListings(draw = render) {
+  const view = rememberView();
+  ctx.restoreView = view;
+  try { draw(); } finally { ctx.restoreView = null; }
+  const target = restoreView(view);
+  if (target && view.listing) target.scrollIntoView({ block: 'nearest' });
+}
+
+async function navigate(event) {
   const epoch = ++request;
   clearTimeout(searchTimer);
+  let entry = history.state?.outpostEntry;
+  if (!entry || (event?.type === 'hashchange' && entry === activeEntry)) {
+    entry = performance.timeOrigin + '-' + epoch;
+    history.replaceState({ ...history.state, outpostEntry: entry }, '');
+  }
+  const previous = entry !== activeEntry && position.get(entry);
+  if (activeEntry && entry !== activeEntry) {
+    position.set(activeEntry, rememberView(clickedLink));
+    if (position.size > 100) position.delete(position.keys().next().value);
+  }
+  clickedLink = null;
   const path = location.hash.slice(1) || 'discover';
   const [routeName, query] = path.split('?');
   let route = routeName || 'discover';
@@ -203,24 +344,27 @@ async function navigate() {
     history.replaceState(history.state, '', '#' + route + (query ? '?' + query : ''));
   }
   const [key, part] = route.split('/');
-  const prev = ctx.route;
-  if (prev) position.set(prev, window.scrollY);
-  if (key !== 'review' && prev === 'review') ctx.draft = null;
-  ctx.route = route;
-  ctx.query = new URLSearchParams(query).get('q')?.slice(0,110) || '';
-  const typing = document.activeElement === search && key === 'discover';
-  if (!typing) search.value = ctx.query;
   try {
     const next = key === 'tools' && part ? await toolPage(part) : views.get(key);
     if (epoch !== request) return;
+    ctx.route = route;
+    ctx.query = new URLSearchParams(query).get('q')?.slice(0,110) || '';
+    const typing = !previous && document.activeElement === search && key === 'discover';
+    if (!typing) search.value = ctx.query;
     renderer = next ?? [() => `<div class="box"><h1>Page unavailable</h1>${link('discover','Browse mods')}</div>`];
     navigation();
-    render();
-    if (!typing) root.focus({ preventScroll: true });
-    const returning = ['discover','collections','collection','library','tools','galaxies','updates','new'].includes(key) &&
-      /^(project|feature|preview|collection|review|tools\/)/.test(prev);
-    window.scrollTo(0, returning ? position.get(route) || 0 : 0);
-  } catch (e) { report(e); }
+    activeEntry = entry;
+    ctx.restoreView = previous;
+    try { render(); } finally { ctx.restoreView = null; }
+    const target = previous && restoreView(previous);
+    if (!typing && !target) root.focus({ preventScroll: true });
+    window.scrollTo(0, previous?.top || 0);
+  } catch (e) {
+    if (epoch !== request) return;
+    activeEntry = entry;
+    ctx.route = route;
+    report(e);
+  }
 }
 
 function find() {
@@ -230,7 +374,7 @@ function find() {
   if (value) params.set('q', value);
   if (ctx.route === 'discover') {
     const current = new URLSearchParams(location.hash.split('?')[1]);
-    for (const key of ['category', 'sort']) if (current.has(key)) params.set(key, current.get(key));
+    for (const key of ['category', 'sort', 'saved']) if (current.has(key)) params.set(key, current.get(key));
   }
   const path = 'discover' + (params.size ? '?' + params.toString() : '');
   if (ctx.route === 'discover') {
@@ -250,7 +394,7 @@ search.oninput = () => {
   if (ctx.route === 'discover') searchTimer = setTimeout(find, 180);
 };
 document.addEventListener('keydown', event => {
-  if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey &&
+  if ((event.key === '/' || event.code === 'Slash') && event.altKey && !event.metaKey && !event.ctrlKey &&
     !event.target.closest('input,textarea,select,[contenteditable],dialog')) {
     event.preventDefault();
     search.focus();
@@ -268,11 +412,10 @@ function refreshLibrary(action) {
   // verification results and editors intact when only a button has changed.
   if (ctx.shelf) navigation();
   const route = ctx.route.split('/')[0];
-  const filtered = root.querySelector('[data-catalog-order]')?.value;
+  const savedOnly = root.querySelector('[data-catalog-saved]')?.checked;
   const rebuild = ['library/saved', 'library/following'].includes(ctx.route) ||
     (ctx.shelf && (route === 'updates' || (route === 'new' && !action))) ||
-    (route === 'discover' && ((filtered === 'saved' && action !== 'follow') ||
-      (filtered === 'following' && action !== 'bookmark')));
+    (route === 'discover' && savedOnly && action !== 'follow');
   if (!rebuild) {
     // A local save can finish after the player has switched to Profiles.
     if (route === 'library') {
@@ -286,22 +429,28 @@ function refreshLibrary(action) {
   }
   const focused = document.activeElement;
   const inside = root.contains(focused);
-  render();
-  if (inside) {
+  if (route === 'discover') redrawListings();
+  else render();
+  if (inside && !focused.closest('.lib-followed')) {
     const field = focused.hasAttribute('data-follow') ? 'follow' : 'bookmark';
     const key = focused.dataset[field];
     const next = key && shelfControls(field, key).find(item =>
       item.classList.contains('tool') === focused.classList.contains('tool'));
-    (next || root.querySelector('.lib-tabs [aria-current], [data-update-check], [data-catalog-order]') || root)
+    (next || root.querySelector('.lib-tabs [aria-current], [data-update-check], [data-catalog-saved], [data-catalog-order]') || root)
       .focus({ preventScroll: true });
   }
 }
 
 function changeBrowserShelf(button) {
   const { shelf } = ctx;
-  const { follow, bookmark, acknowledge } = button.dataset;
+  const { follow, bookmark, acknowledge, transfer } = button.dataset;
+  const row = button.closest('.lib-followed article');
+  const index = row ? [...root.querySelectorAll('.lib-followed article')].indexOf(row) : -1;
   let notice;
-  if (acknowledge) {
+  if (transfer) {
+    shelf.transfer(transfer);
+    notice = 'Following the release in this browser.';
+  } else if (acknowledge) {
     shelf.acknowledge(acknowledge);
     notice = 'Marked as read.';
   } else if (button.hasAttribute('data-browser-seen')) {
@@ -314,12 +463,21 @@ function changeBrowserShelf(button) {
       : on ? 'Saved in this browser.' : 'Removed from saved.';
   }
   refreshLibrary(follow ? 'follow' : bookmark ? 'bookmark' : undefined);
-  notify(shelf.temporary ? 'Browser storage is unavailable. Changes last until reload.' : notice);
+  if (index >= 0) {
+    const unread = root.querySelectorAll('.lib-followed [data-acknowledge]');
+    const next = unread[Math.min(index, unread.length - 1)] ||
+      root.querySelector('.lib-followed a[href="#library/following"]');
+    next?.focus();
+    notice += unread.length ? ` ${unread.length} unread.` : ' No unread updates.';
+  }
+  if (shelf.temporary) notice += ' Browser storage is unavailable. Changes last until reload.';
+  notify(notice);
 }
 
 const pendingShelf = new Set();
 root.addEventListener('click', async e => {
-  const button = e.target.closest('button[data-follow],button[data-bookmark],button[data-acknowledge],button[data-browser-seen]');
+  if (e.target.closest('[data-refresh-shelf]')) return location.reload();
+  const button = e.target.closest('button[data-follow],button[data-bookmark],button[data-acknowledge],button[data-browser-seen],button[data-transfer]');
   if (!button || button.disabled) return;
   if (ctx.shelf) {
     try { changeBrowserShelf(button); } catch (error) { notify(error.message); }
@@ -357,4 +515,4 @@ try {
   window.addEventListener('hashchange', navigate);
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
   await navigate();
-} catch (e) { report(e); }
+} catch (e) { report(e, true); }

@@ -64,6 +64,7 @@ const markup = '<div class="mi-toolbar">' +
       '<svg width="15" height="15" viewBox="0 0 18 18" aria-hidden="true">' +
         '<path d="M2 2h14v14H2ZM2 2l7 9 7-9M2 16l7-5 7 5" fill="none" stroke="currentColor" stroke-width="1.4"/>' +
       '</svg>UVs</button>' +
+    '<button type="button" class="mi-sample" aria-pressed="false" title="Sample a pixel with the arrow keys (S)">Sample</button>' +
   '</div>' +
   '<div class="mi-scale">' +
     '<button type="button" class="mi-fit" title="Fit the map to the viewer">Fit</button>' +
@@ -73,7 +74,7 @@ const markup = '<div class="mi-toolbar">' +
     '<button type="button" class="mi-plus" aria-label="Zoom in" title="Zoom in">+</button>' +
   '</div></div>' +
   '<div class="mi-port" tabindex="0" role="group" ' +
-    'aria-description="Arrow keys pan. Plus and minus zoom. Home fits the view. Press 1 for actual size or U for UVs.">' +
+    'aria-description="Arrow keys pan. S switches to sampling one pixel at a time. Escape ends sampling. Plus and minus zoom. Home fits the view. Press 1 for actual size or U for UVs.">' +
     '<canvas class="mi-image" role="img"></canvas><canvas class="mi-lines" aria-hidden="true" hidden></canvas>' +
   '</div>' +
   '<div class="mi-info"><span class="mi-message" role="status"></span>' +
@@ -125,7 +126,8 @@ export function createMapInspector(host, { signal } = {}) {
   const fit = find('fit'), actual = find('one'), plus = find('plus'), minus = find('minus');
   const lifetime = new AbortController(), points = new Map();
   let paths = new WeakMap();
-  let source, level, camera, bounds, wire, pending = 0, note = '';
+  const sampler = find('sample');
+  let source, level, camera, bounds, wire, cursor, pending = 0, note = '';
   const listen = (el, type, fn) => el.addEventListener(type, fn, { signal: lifetime.signal, passive: false });
   const announce = text => { if (message.textContent !== text) message.textContent = text; };
   const press = (button, on) => button.setAttribute('aria-pressed', String(on));
@@ -151,8 +153,29 @@ export function createMapInspector(host, { signal } = {}) {
       throw Error(error.message === overBudget ? overBudget : 'No readable UV layout for this map');
     }
   }
-  function toggleWire() {
+  async function toggleWire() {
     if (!source || uv.disabled) return;
+    if (!source.parts?.length && source.loadParts) {
+      const selected = source;
+      uv.disabled = true;
+      uv.title = 'Loading UV layout…';
+      announce(uv.title);
+      try {
+        const parts = await selected.loadParts();
+        if (selected !== source || lifetime.signal.aborted) return;
+        if (!parts.length) throw Error('No layout');
+        selected.parts = parts;
+        uv.title = 'Show how the mesh uses this texture';
+      } catch {
+        if (selected === source) {
+          uv.title = 'UV layout unavailable. Press U to retry.';
+          announce(uv.title);
+        }
+        return;
+      } finally {
+        if (selected === source) uv.disabled = false;
+      }
+    }
     if (wire) hideWire();
     else {
       try {
@@ -217,7 +240,7 @@ export function createMapInspector(host, { signal } = {}) {
       ctx.rect(0, 0, 1, 1);
       ctx.clip();
       ctx.lineJoin = 'round';
-      for (const [color, weight] of [['#06111cbc', 1.9], ['#8ef8dace', .85]]) {
+      for (const [color, weight] of [['#0a0907bc', 1.9], ['#ffdc88ce', .85]]) {
         ctx.lineWidth = weight / Math.sqrt(b.width * b.height);
         ctx.strokeStyle = color;
         for (const row of wire) ctx.stroke(row.path);
@@ -247,12 +270,14 @@ export function createMapInspector(host, { signal } = {}) {
     image.style.transform = 'translate(' + left + 'px,' + top + 'px) scale(' + scale + ')';
     image.style.imageRendering = scale >= 1 ? 'pixelated' : 'auto';
     image.hidden = false;
-    pin.hidden = !source.point;
-    if (source.point) {
-      const [u,v] = source.point;
+    const mark = cursor ? [(cursor.x + .5) / level.width, (cursor.y + .5) / level.height] : source.point;
+    pin.hidden = !mark;
+    if (mark) {
+      const [u,v] = mark;
       pin.style.left = (left + u * width) + 'px';
       pin.style.top = (top + v * height) + 'px';
     }
+    if (cursor) readPixel(cursor.x, cursor.y);
     port.dataset.pan = String(width > w || height > h);
     value.textContent = Math.round(scale * 100).toLocaleString('en-US') + '%';
     press(fit, camera.scale === null);
@@ -269,7 +294,7 @@ export function createMapInspector(host, { signal } = {}) {
     }
     const triangles = wire?.reduce((n, row) => n + row.triangles, 0);
     const description = triangles ? triangles.toLocaleString('en-US') + ' triangles' :
-      note || 'Drag to pan · Scroll or pinch to zoom';
+      note || 'Tap to explore · S to sample · U for UVs';
     announce(uv.disabled ? uv.title : source.image.format + ' · ' + description);
   }
   function request() {
@@ -277,19 +302,54 @@ export function createMapInspector(host, { signal } = {}) {
   }
 
   function sample(x, y) {
+    if (cursor) return;
     pixel.textContent = '';
     if (!bounds || !level) return;
     const [u, v] = mapAt(x, y);
     if (u < 0 || u >= 1 || v < 0 || v >= 1) return;
-    const col = Math.floor(u * level.width), row = Math.floor(v * level.height);
+    readPixel(Math.floor(u * level.width), Math.floor(v * level.height));
+  }
+  function readPixel(col, row) {
     const p = 4 * (col + row * level.width);
     const hex = n => n.toString(16).padStart(2, '0');
     const raw = level.pixels;
     const color = '#' + hex(raw[p]) + hex(raw[p + 1]) + hex(raw[p + 2]);
     pixel.style.setProperty('--mi-color', color);
-    pixel.textContent = col + ', ' + row + '   ' + color.toUpperCase() + '   A ' + raw[p + 3];
+    const text = col + ', ' + row + '   ' + color.toUpperCase() + '   A ' + raw[p + 3];
+    if (pixel.textContent !== text) pixel.textContent = text;
+  }
+  function endSample() {
+    cursor = null;
+    press(sampler, false);
+    pixel.setAttribute('aria-live', 'off');
+    pixel.textContent = '';
+  }
+  function stepPixel(dx, dy) {
+    const start = source.point || [camera.u, camera.v];
+    cursor = {
+      x: clamp((cursor?.x ?? Math.floor(start[0] * level.width)) + dx, 0, level.width - 1),
+      y: clamp((cursor?.y ?? Math.floor(start[1] * level.height)) + dy, 0, level.height - 1)
+    };
+    const u = (cursor.x + .5) / level.width, v = (cursor.y + .5) / level.height;
+    const x = bounds.left + u * bounds.width, y = bounds.top + v * bounds.height;
+    if (x < 12 || x > port.clientWidth - 12) camera.u = u;
+    if (y < 12 || y > port.clientHeight - 12) camera.v = v;
+    request();
+  }
+  function toggleSample() {
+    if (!bounds || !level) return;
+    if (cursor) {
+      endSample();
+      request();
+    } else {
+      press(sampler, true);
+      pixel.setAttribute('aria-live', 'polite');
+      stepPixel(0, 0);
+    }
+    port.focus({ preventScroll: true });
   }
   function reset(scale = null) {
+    endSample();
     camera = { scale, u: .5, v: .5 };
     pixel.textContent = '';
     request();
@@ -309,7 +369,7 @@ export function createMapInspector(host, { signal } = {}) {
     request();
   }
   function refresh() {
-    pixel.textContent = '';
+    endSample();
     pin.hidden = image.hidden = lines.hidden = true;
     try {
       const selected = source.image.levels[mip.selectedIndex];
@@ -332,12 +392,28 @@ export function createMapInspector(host, { signal } = {}) {
   listen(mip, 'change', refresh);
   listen(channel, 'change', refresh);
   listen(uv, 'click', toggleWire);
+  listen(sampler, 'click', toggleSample);
+  listen(port, 'click', () => port.focus({ preventScroll: true }));
   listen(plus, 'click', () => move(0, 0, 1.5));
   listen(minus, 'click', () => move(0, 0, 1 / 1.5));
   listen(fit, 'click', () => reset());
   listen(actual, 'click', () => reset(1));
   listen(port, 'keydown', e => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    if (e.key.toLowerCase() === 's' || (cursor && e.key === 'Escape')) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) toggleSample();
+      return;
+    }
+    if (e.key === 'Escape') { port.blur(); return; }
+    if (cursor && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      stepPixel(e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0,
+        e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0);
+      return;
+    }
     const d = e.shiftKey ? 100 : 32;
     switch (e.key) {
       case 'ArrowRight': move(-d, 0); break;
@@ -358,6 +434,7 @@ export function createMapInspector(host, { signal } = {}) {
     return { x: e.clientX - box.left, y: e.clientY - box.top };
   };
   listen(port, 'wheel', e => {
+    if (!port.matches(':focus') && !port.closest('dialog[open]')) return;
     if (!bounds || !e.deltaY || e.ctrlKey || e.metaKey) return;
     const { x, y } = pointer(e);
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? port.clientHeight : 1;
@@ -374,6 +451,8 @@ export function createMapInspector(host, { signal } = {}) {
   });
   listen(port, 'pointerdown', e => {
     if (e.button !== 0 || points.size >= 2) return;
+    if (e.pointerType === 'touch' && !port.matches(':focus') && !port.closest('dialog[open]')) return;
+    if (cursor) { endSample(); request(); }
     port.focus({ preventScroll:true });
     port.setPointerCapture(e.pointerId);
     const point = pointer(e);
@@ -393,7 +472,7 @@ export function createMapInspector(host, { signal } = {}) {
       move((next.x - prev.x) / 2, (next.y - prev.y) / 2, after / before,
         (prev.x + anchor.x) / 2, (prev.y + anchor.y) / 2);
   });
-  listen(port, 'pointerleave', e => { if (e.pointerType !== 'touch') pixel.textContent = ''; });
+  listen(port, 'pointerleave', e => { if (!cursor && e.pointerType !== 'touch') pixel.textContent = ''; });
   for (const event of ['pointerup','pointercancel','lostpointercapture'])
     listen(port, event, e => points.delete(e.pointerId));
 
@@ -401,6 +480,7 @@ export function createMapInspector(host, { signal } = {}) {
   observer.observe(port);
 
   function clear() {
+    endSample();
     cancelAnimationFrame(pending);
     pending = 0;
     for (const id of points.keys()) if (port.hasPointerCapture(id)) port.releasePointerCapture(id);
@@ -415,6 +495,7 @@ export function createMapInspector(host, { signal } = {}) {
   }
   function show(next) {
     if (lifetime.signal.aborted) return;
+    endSample();
     const keepWire = !!wire;
     const same = next.image === source?.image && level;
     // Retain the region of interest when switching to a normal map or a
@@ -425,7 +506,7 @@ export function createMapInspector(host, { signal } = {}) {
     source = next;
     root.hidden = false;
     hideWire();
-    const valid = ['ship', 'preview'].includes(next.kind) && next.parts?.length;
+    const valid = ['ship', 'preview'].includes(next.kind) && (next.parts?.length || next.loadParts);
     uv.disabled = !valid;
     uv.title = valid ? 'Show how the mesh uses this texture' : 'No UV layout for this map';
     if (!same) {

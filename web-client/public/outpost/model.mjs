@@ -18,7 +18,7 @@ const MANIFEST_FIELDS = {
   [ACCENT]: ['scene', 'field', 'color']
 };
 const CORE = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
-const MAX_LISTINGS = 2048;
+export const MAX_LISTINGS = 2048;
 const MAX_HISTORY = 256;
 const MAX_PINS = 64;
 
@@ -407,8 +407,41 @@ export function validateCollectionExportShape(data) {
 
 export function validateCollectionExport(data, catalog) {
   validateCollectionExportShape(data);
-  checkPins(data.collection, projectIndex(catalog?.projects));
+  const index = projectIndex(catalog?.projects);
+  checkPins(data.collection, index);
+  validateSelectedPins(data.collection.revisions.find(r => r.revision === data.revision),
+    data.choices, index);
   return data;
+}
+
+// Alternatives may be offered independently. Only the selected set needs to
+// agree on one version of each dependency. Target winners remain a player choice.
+function validateSelectedPins(revision, choices, index) {
+  const pins = new Map();
+  function requirePin(id, version, source) {
+    const previous = pins.get(id);
+    if (previous && previous.version !== version)
+      fail(`${previous.source} needs ${id} ${previous.version}, but ${source} needs ${id} ${version}. Change the selected extras before sharing.`);
+    pins.set(id, { version, source });
+  }
+  const optional = new Set(choices);
+  for (const { project, version } of [...revision.required, ...revision.optional.filter(row => optional.has(row.project))]) {
+    const release = index.get(project)?.get(version);
+    if (!release) fail(`Missing release ${project} ${version}.`);
+    requirePin(project, version, project);
+    for (const [id, number] of Object.entries(release.requires)) requirePin(id, number, project);
+  }
+}
+
+export function selectionProblem(revision, choices, projects) {
+  const index = new Map();
+  for (const ref of [...revision.required, ...revision.optional]) {
+    const project = projects.get(ref.project);
+    if (project) index.set(ref.project, new Map(project.releases.map(r => [r.manifest.version, r.manifest])));
+  }
+  try { validateSelectedPins(revision, choices, index); }
+  catch (error) { return error.message; }
+  return '';
 }
 
 export function validateProfile(profile) {
@@ -426,6 +459,71 @@ export function validateProfile(profile) {
   fields(profile.winners, 'Profile winners', [], TARGETS);
   for (const id of Object.values(profile.winners)) assertId(id);
   return profile;
+}
+
+// A v2 setup still carries only active release references. Each digest is
+// SHA-256 over one canonical manifest, in the same order as the visible pins.
+export function validateSetup(data) {
+  const modern = data?.schema === 2;
+  fields(data, 'Shared setup', ['kind', 'schema', 'name', 'items', 'winners', ...(modern ? ['manifestSha256'] : [])]);
+  if (data.kind !== 'outpost-setup' || (!modern && data.schema !== 1)) fail('Use a JAFFM Outpost format 1 or 2 setup.');
+  validateProfile({ id: 'shared', name: data.name, items: [], collections: [], winners: data.winners });
+  list(data.items, 'Shared releases', modern ? MAX_LISTINGS : MAX_PINS, 1);
+  unique(data.items, 'shared project', ref => validateRef(ref).project);
+  if (modern) {
+    list(data.manifestSha256, 'Manifest digests', data.items.length, data.items.length);
+    for (const digest of data.manifestSha256)
+      if (typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest)) fail('Use a complete SHA-256 digest for every shared release.');
+  }
+  return portable(data);
+}
+
+export function setupSources(catalog, items) {
+  const projects = new Map(catalog.projects.map(p => [p.id, p]));
+  return items.map(ref => {
+    const manifest = projects.get(ref.project)?.releases.find(row => row.manifest.version === ref.version)?.manifest;
+    return manifest ? stable(manifest) : null;
+  });
+}
+
+// A large setup is split into ordinary 64-pin local collections. The caller
+// previews the complete plan before the user chooses whether to import them.
+export function setupPlan(data, catalog, digests, groupTag) {
+  validateSetup(data);
+  const { items, name, winners } = data;
+  const profile = { id: 'shared', name, items, winners, collections: [] };
+  const groups = [];
+  if (data.schema === 2) {
+    for (const [i, ref] of items.entries()) {
+      if (!digests[i]) fail(`Missing release ${ref.project} v${ref.version}.`);
+      if (digests[i] !== data.manifestSha256[i])
+        fail(`${ref.project} v${ref.version} has different content here. Ask the sender for the exact project file.`);
+    }
+  }
+  if (items.length > MAX_PINS) {
+    if (!/^[a-f0-9]{64}$/.test(groupTag)) fail('The shared setup could not be identified.');
+    profile.items = [];
+    const dates = new Map(catalog.projects.flatMap(p => p.releases.map(r => [p.id + '@' + r.manifest.version, r.publishedAt])));
+    for (let start = 0; start < items.length; start += MAX_PINS) {
+      const required = items.slice(start, start + MAX_PINS);
+      const number = profile.collections.length + 1;
+      const id = `shared-${groupTag.slice(0, 32)}-${number}`;
+      const publishedAt = required.map(ref => dates.get(ref.project + '@' + ref.version)).sort().at(-1);
+      const group = {
+        id, title: `Shared setup ${groupTag.slice(0, 6)} · Part ${number}`, art: 'dusk', by: 'Shared setup',
+        description: 'Local group of exact release pins from a shared setup.',
+        revisions: [{ revision: 1, publishedAt, notes: 'Original shared releases.', required, optional: [] }]
+      };
+      const existing = catalog.collections.find(c => c.id === id);
+      const first = existing?.revisions.find(r => r.revision === 1);
+      if (existing && (!first || first.optional.length || stable(first.required) !== stable(required)))
+        fail('A different collection already uses a shared group ID. Review your local imports.');
+      if (!existing) groups.push(group);
+      profile.collections.push({ id, revision: 1, choices: [] });
+    }
+  }
+  const expanded = groups.length ? validateCatalog({ ...catalog, collections: [...catalog.collections, ...groups] }) : catalog;
+  return { profile: validateProfile(profile), groups, catalog: expanded };
 }
 
 export function validateCatalog(catalog) {
@@ -446,7 +544,8 @@ export function validateCatalog(catalog) {
   });
   list(catalog.features, 'Features', MAX_LISTINGS);
   unique(catalog.features, 'feature', feature => {
-    listing(feature, 'Feature', ['source', 'requirement'], ['delivery']);
+    listing(feature, 'Feature', ['source', 'requirement'], ['delivery', 'publishedAt']);
+    if (Object.hasOwn(feature, 'publishedAt')) publishedAt(feature.publishedAt);
     text(feature.requirement, 'Galaxy requirement', 1024, true);
     if (Object.hasOwn(feature, 'delivery')) checkDelivery(feature);
     return feature.id;
@@ -459,7 +558,8 @@ export function validateCatalog(catalog) {
       for (const item of group) active.add(item.id);
     }
     unique(catalog.previews, 'preview', preview => {
-      listing(preview, 'Preview', ['format', 'approximateGB']);
+      listing(preview, 'Preview', ['format', 'approximateGB'], ['publishedAt']);
+      if (Object.hasOwn(preview, 'publishedAt')) publishedAt(preview.publishedAt);
       if (active.has(preview.id)) fail(`Remove the preview for ${preview.id} when publishing its listing.`);
       if (preview.format !== 'tre') fail('A preview must describe TRE archives.');
       if (!Number.isInteger(preview.approximateGB) || preview.approximateGB < 1 || preview.approximateGB > 100000)

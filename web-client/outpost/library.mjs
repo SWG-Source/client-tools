@@ -6,7 +6,7 @@ import { openStorage, requireState, UserError } from './storage.mjs';
 import { checkUpdates } from '../public/outpost/updates.mjs';
 import { resolveProfile } from '../public/outpost/resolve.mjs';
 import {
-  validateCatalog, validateCollection, validateProfile, validateProject, validateUpgrade, stable,
+  MAX_LISTINGS, compareVersions, validateCatalog, validateCollection, validateProfile, validateProject, validateUpgrade, stable,
 } from '../public/outpost/model.mjs';
 
 function initial() {
@@ -54,13 +54,27 @@ function include(state, catalog, key, item) {
     'A published listing already owns this ID. Use a new ID for your copy.');
   const previous = state[key][index];
   if (previous) {
+    if (key === 'projects') {
+      const known = new Set(previous.releases.map(row => row.manifest.version));
+      const latest = previous.releases.map(row => row.manifest.version).sort(compareVersions).at(-1);
+      const added = item.releases.filter(row => !known.has(row.manifest.version));
+      if (added.length && added.every(row => compareVersions(row.manifest.version, latest) < 0)) {
+        requireState(['by', 'source', 'license'].every(field => previous[field] === item[field]),
+          'An earlier release must keep the project credit, source and license.');
+        item = { ...previous, releases: item.releases };
+      }
+    }
     if (stable(previous) === stable(item)) return;
     // Apply the same immutability rules to personal versions as to public listings.
+    requireState(catalog[key].some(row => row.id === item.id), 'Restore the dependencies for this import before editing it.');
     const before = { ...catalog, sequence: 1 };
     const after = { ...catalog, sequence: 2, [key]: catalog[key].map(old => old.id === item.id ? item : old) };
     validate(() => validateUpgrade(before, after));
     state[key][index] = item;
-  } else state[key].push(item);
+  } else {
+    validate(() => validateCatalog({ ...catalog, [key]: [...catalog[key], item] }));
+    state[key].push(item);
+  }
 }
 
 // Drop a whole local listing only after it is no longer pinned. Old
@@ -80,9 +94,9 @@ function removeImport(state, catalog, { kind, id }) {
     }
   }
   if (kind === 'project') {
-    const use = catalog.projects.find(p => p.releases.some(r => Object.hasOwn(r.manifest.requires, id)));
+    const use = state.projects.find(p => p.releases.some(r => Object.hasOwn(r.manifest.requires, id)));
     if (use) throw new UserError(`The project “${use.title}” still depends on this import.`);
-    const group = catalog.collections.find(c => c.revisions.some(r =>
+    const group = state.collections.find(c => c.revisions.some(r =>
       [...r.required, ...r.optional].some(ref => ref.project === id)));
     if (group) throw new UserError(`The collection “${group.title}” still includes this import.`);
   }
@@ -92,32 +106,101 @@ function removeImport(state, catalog, { kind, id }) {
     state[list] = state[list].filter(item => item !== kind + '/' + id);
 }
 
+// Compare just the previously stored records. Substituting a partial local
+// history into the public catalog breaks unrelated public dependency checks.
+function sameHistory(local, published, group) {
+  if (!published || ['by', 'license', 'source'].some(key => local[key] !== published[key])) return false;
+  const project = group === 'projects';
+  const history = project ? 'releases' : 'revisions';
+  const key = row => project ? row.manifest.version : row.revision;
+  const known = new Map(published[history].map(row => [key(row), row]));
+  return local[history].every(row => known.has(key(row)) && stable(known.get(key(row))) === stable(row));
+}
+
+function mergeCatalog(published, state, strict) {
+  const catalog = { ...published };
+  const deferred = [], unavailable = [];
+  const projects = new Map(state.projects.map(item => [item.id, item]));
+  const collections = new Map(state.collections.map(item => [item.id, item]));
+  const keys = new Set(state.projects.map(p => p.releases[0].manifest.key).filter(Boolean));
+  const blocked = new Set();
+  const defer = (kind, item, reason) => {
+    deferred.push({ kind, id: item.id, title: item.title, reason });
+    if (kind === 'project') blocked.add(item.id);
+    return false;
+  };
+  // A local ID always continues to mean the user's original listing. Hide
+  // public dependents too so no public release is rebound to local content.
+  let visible = published.projects.filter(p => {
+    if (projects.has(p.id)) return defer('project', p, 'A local project uses this ID.');
+    if (keys.has(p.releases[0].manifest.key)) return defer('project', p, 'A local palette uses this key.');
+    return true;
+  });
+  const reliesOnBlocked = p => p.releases.some(r => Object.keys(r.manifest.requires).some(id => blocked.has(id)));
+  visible = visible.filter(p => !reliesOnBlocked(p) || defer('project', p, 'A required public palette is deferred.'));
+  const paletteVersions = new Set([...visible, ...state.projects].flatMap(p =>
+    p.releases.filter(r => r.manifest.capability === 'web.palette/1').map(r => p.id + '@' + r.manifest.version)));
+  const imports = state.projects.filter(item => {
+    for (const release of item.releases) {
+      for (const [id, v] of Object.entries(release.manifest.requires)) {
+        if (paletteVersions.has(id + '@' + v)) continue;
+        unavailable.push({ kind: 'project', item, reason: `Needs palette ${id} v${v}.` });
+        return false;
+      }
+    }
+    return true;
+  });
+  catalog.projects = [...visible, ...imports];
+  const versions = new Set(catalog.projects.flatMap(p => p.releases.map(r => p.id + '@' + r.manifest.version)));
+  const members = c => c.revisions.flatMap(row => [...row.required, ...row.optional]);
+  catalog.collections = published.collections.filter(c => {
+    if (collections.has(c.id)) return defer('collection', c, 'A local collection uses this ID.');
+    return !members(c).some(ref => blocked.has(ref.project)) || defer('collection', c, 'A required public listing is deferred.');
+  });
+  for (const item of state.collections) {
+    const missing = members(item).find(ref => !versions.has(ref.project + '@' + ref.version));
+    if (missing) unavailable.push({ kind: 'collection', item, reason: `Needs ${missing.project} v${missing.version}.` });
+    else catalog.collections.push(item);
+  }
+  if (catalog.previews) catalog.previews = catalog.previews.filter(item =>
+    !(projects.has(item.id) || collections.has(item.id)) || defer('preview', item, 'A local listing uses this ID.'));
+  const extra = Buffer.byteLength(JSON.stringify(catalog)) - 2 * 1024 * 1024;
+  const limits = [];
+  if (extra > 0) limits.push(`${extra.toLocaleString('en-US')} more bytes`);
+  for (const group of ['projects', 'collections']) {
+    const over = catalog[group].length - MAX_LISTINGS;
+    if (over > 0) limits.push(`${over} more slots for ${group}`);
+  }
+  if (limits.length) {
+    const reason = `The combined catalog needs ${limits.join(' and ')}. Back up and remove unused local imports, then check again.`;
+    requireState(!strict, reason);
+    // An upgraded bundle can be larger before the first network check. Leave
+    // backup and removal available, keeping any conflicting public IDs hidden.
+    catalog.projects = visible;
+    catalog.collections = catalog.collections.filter(item => !collections.has(item.id));
+    unavailable.length = 0;
+    for (const item of state.projects) unavailable.push({ kind: 'project', item, reason });
+    for (const item of state.collections) unavailable.push({ kind: 'collection', item, reason });
+  }
+  validate(() => validateCatalog(catalog));
+  const warnings = [];
+  if (unavailable.length) warnings.push(`${unavailable.length === 1 ? 'One local import needs' : unavailable.length + ' local imports need'} attention. ${unavailable[0].reason}`);
+  if (deferred.length) warnings.push(`${deferred.length === 1 ? 'One public listing is' : deferred.length + ' public listings are'} deferred to keep your local choices unchanged.`);
+  return { catalog, unavailable, deferred, catalogWarning: warnings.join(' ') };
+}
+
 export function openLibrary({ mode, appDir, context, folder }) {
   const store = openStorage(appDir);
   const token = randomBytes(32).toString('hex');
   const feed = createFeed();
 
-  function combined(state) {
+  function display(state, strict = false) {
     const catalog = feed.catalog(state.feed);
-    if (!state.projects.length && !state.collections.length) return catalog;
-    catalog.projects.push(...state.projects);
-    catalog.collections.push(...state.collections);
-    return validate(() => validateCatalog(catalog));
+    if (!state.projects.length && !state.collections.length)
+      return { catalog, unavailable: [], deferred: [] };
+    return mergeCatalog(catalog, state, strict);
   }
-
-  // Never reinterpret a local listing as a different public listing when a
-  // configured feed disappears. Hide unresolvable imports without deleting
-  // them and keep stock recovery accessible until the source is restored.
-  function display(state) {
-    try { return { catalog: combined(state) }; }
-    catch (error) {
-      if (!(error instanceof UserError)) throw error;
-      return {
-        catalog: feed.catalog(state.feed),
-        catalogWarning: 'Local imports are hidden. Restore the catalog they use and check for updates. ' + error.message,
-      };
-    }
-  }
+  const combined = state => display(state).catalog;
 
   const activation = createActivation(store, mode, combined);
   const read = () => {
@@ -139,7 +222,90 @@ export function openLibrary({ mode, appDir, context, folder }) {
 
   // Only the operator-configured endpoint is consulted. No identifiers,
   // selections, file locations or other details are supplied by this client.
-  let checking;
+  let checking, transientFailure;
+  const failure = message => ({ checkedAt: new Date().toISOString(), error: message.slice(0, 500) });
+  function feedInfo(state) {
+    const info = feed.describe(state.feed);
+    const issue = transientFailure ?? state.mergeFailure;
+    if (!issue) return info;
+    return { ...info, status: 'offline', checkedAt: issue.checkedAt,
+      error: issue.error + ' The previous catalog is still in use.' };
+  }
+  function refreshed(current, next) {
+    const candidate = { ...current, feed: next };
+    const published = feed.catalog(next);
+    const retain = group => {
+      const lookup = new Map(published[group].map(item => [item.id, item]));
+      return current[group].filter(item => !sameHistory(item, lookup.get(item.id), group));
+    };
+    candidate.projects = retain('projects');
+    candidate.collections = retain('collections');
+    // Keep local dependents local while any matching public dependency is
+    // deferred. This prevents a public promotion from losing a valid pin.
+    const local = new Set(candidate.projects.map(p => p.id));
+    for (const p of current.projects) {
+      if (!local.has(p.id) && p.releases.some(row => Object.keys(row.manifest.requires).some(id => local.has(id)))) {
+        candidate.projects.push(p);
+        local.add(p.id);
+      }
+    }
+    for (const c of current.collections) {
+      if (!candidate.collections.includes(c) && c.revisions.some(row =>
+        [...row.required, ...row.optional].some(pin => local.has(pin.project)))) candidate.collections.push(c);
+    }
+    delete candidate.mergeFailure;
+    return candidate;
+  }
+
+  // Hold one verified replacement in memory until the player approves exactly
+  // this download and this library revision. A failed preview changes nothing.
+  let pendingRepair;
+  async function previewRepair(revision) {
+    const before = read();
+    requireState(before.revision === revision && feed.describe(before.state.feed).repairable,
+      'Refresh the library before repairing this catalog.');
+    const next = await feed.check(before.state.feed, true);
+    requireState(!next.failure, 'The replacement catalog could not be verified. Check the publisher and try again.');
+    const candidate = refreshed(before.state, next);
+    const { catalog, catalogWarning } = display(candidate, true);
+    const concerns = [];
+    function inspect(profile, label) {
+      if (!profile) return;
+      const { issues, conflicts } = resolveProfile(catalog, profile);
+      for (const issue of issues) concerns.push(label + ' · ' + issue);
+      for (const { target } of conflicts) concerns.push(label + ' · Review the choice for ' + target + '.');
+    }
+    for (const profile of candidate.profiles) inspect(profile, profile.name);
+    for (const [mode, launch] of Object.entries(candidate.launches)) {
+      for (const slot of ['active', 'next', 'previous']) {
+        const profile = launch[slot]?.profile;
+        if (profile) inspect(profile, `Web ${mode === 'multi' ? 'Multi' : 'Solo'} · ${slot} · ${profile.name}`);
+      }
+    }
+    const result = await view();
+    requireState(result.revision === revision, 'Your library changed. Refresh before reviewing a replacement.');
+    const id = randomBytes(16).toString('hex');
+    pendingRepair = { revision, id, next };
+    return { ...result, repair: { id, sequence: catalog.sequence, publishedAt: catalog.publishedAt,
+      projects: catalog.projects.length, collections: catalog.collections.length, concerns, catalogWarning } };
+  }
+
+  async function repairFeed(revision, id) {
+    const dir = await folder();
+    const reviewed = pendingRepair;
+    requireState(reviewed && reviewed.revision === revision && reviewed.id === id,
+      'This repair preview has expired. Preview the replacement catalog again.');
+    store.write(dir, (saved, current) => {
+      requireState(current === revision && saved && feed.describe(saved.feed).repairable,
+        'Your library changed. Refresh before reviewing a replacement.');
+      const candidate = refreshed(saved, reviewed.next);
+      display(candidate, true);
+      return candidate;
+    });
+    pendingRepair = transientFailure = null;
+    return view();
+  }
+
   function check() {
     checking ??= (async () => {
       const { state } = read();
@@ -150,24 +316,26 @@ export function openLibrary({ mode, appDir, context, folder }) {
         const current = saved ?? initial();
         requireState(current.schema === 1, 'This library needs a newer Web Client.');
         if (stable(current.feed) !== stable(state.feed)) return;
-        current.feed = next;
-        const publicCatalog = feed.catalog(next);
-        // A locally authored release that subsequently becomes public loses
-        // its local namespace only if ownership and all pinned bytes match.
-        for (const group of ['projects', 'collections']) {
-          current[group] = current[group].filter(local => {
-            const published = publicCatalog[group].find(row => row.id === local.id);
-            if (!published) return true;
-            const before = { ...publicCatalog, sequence: 1, [group]:
-              publicCatalog[group].map(row => row.id === local.id ? local : row) };
-            validate(() => validateUpgrade(before, { ...publicCatalog, sequence: 2 }));
-            return false;
-          });
+        if (next.failure) {
+          current.feed = next;
+          delete current.mergeFailure;
+          return current;
         }
-        combined(current);
-        return current;
+        const candidate = refreshed(current, next);
+        try {
+          display(candidate, true);
+        } catch (error) {
+          if (!(error instanceof UserError)) throw error;
+          current.mergeFailure = failure(error.message);
+          return current;
+        }
+        return candidate;
       });
-    })().finally(() => { checking = null; });
+      transientFailure = null;
+    })().catch(error => {
+      transientFailure = failure(error instanceof UserError ? error.message : 'The gateway could not save the catalog refresh.');
+      throw error;
+    }).finally(() => { checking = null; });
     return checking;
   }
 
@@ -179,7 +347,7 @@ export function openLibrary({ mode, appDir, context, folder }) {
     const { state } = read();
     const update = checkUpdates(updateInput(state));
     const count = update.mods.length + update.collections.length + Number(!!update.client);
-    const info = feed.describe(state.feed);
+    const info = feedInfo(state);
     // On the splash screen we only wait for the local cache. With an explicit
     // subscription, at most one background refresh is attempted every six hours.
     if (info.configured && (!info.checkedAt || Date.now() - Date.parse(info.checkedAt) > 21600000))
@@ -201,18 +369,31 @@ export function openLibrary({ mode, appDir, context, folder }) {
     return {
       ...input, mode: 'local', token, revision, selected: state.selected,
       saved: state.saved, following: state.following, updates: checkUpdates(input),
-      localIds: input.catalogWarning ? [] : state.projects.map(item => item.id),
-      localCollectionIds: input.catalogWarning ? [] : state.collections.map(item => item.id),
+      localIds: state.projects.map(item => item.id),
+      localCollectionIds: state.collections.map(item => item.id),
+      snapshotUses: Object.entries(state.launches).flatMap(([mode, launch]) =>
+        ['active', 'next', 'previous'].flatMap(slot => {
+          const profile = launch[slot]?.profile;
+          if (!profile) return [];
+          const keys = new Set([
+            ...profile.collections.map(pin => 'collection/' + pin.id),
+            ...profile.items.map(pin => 'project/' + pin.project),
+            ...Object.values(profile.winners).map(id => 'project/' + id),
+          ]);
+          return [{ label: `Web ${mode === 'multi' ? 'Multi' : 'Solo'} · ${slot} · ${profile.name}`, keys: [...keys] }];
+        })),
       localBytes: Buffer.byteLength(JSON.stringify([...state.projects, ...state.collections])) - 2,
       catalogBytes: Buffer.byteLength(JSON.stringify(input.catalog)),
       communityURL: feed.communityURL,
-      feed: feed.describe(state.feed), boot: activation.describe(state, ctx),
+      feed: feedInfo(state), boot: activation.describe(state, ctx),
     };
   }
 
   async function act({ action, payload, revision }) {
     requireState(payload && typeof payload === 'object' && !Array.isArray(payload) &&
       Number.isSafeInteger(revision) && typeof action === 'string', 'Choose a JAFFM Outpost action.');
+    if (action === 'previewRepair') return previewRepair(revision);
+    if (action === 'repairFeed') return repairFeed(revision, payload.id);
     if (action === 'check') {
       await check();
       return view();
@@ -247,6 +428,16 @@ export function openLibrary({ mode, appDir, context, folder }) {
         case 'removeImport': removeImport(state, catalog, payload); break;
         case 'importProject': include(state, catalog, 'projects', payload.project); break;
         case 'importCollection': include(state, catalog, 'collections', payload.collection); break;
+        case 'importSetupGroups': {
+          const groups = payload.collections;
+          requireState(Array.isArray(groups) && groups.length > 0 && groups.length <= 32,
+            'Choose an exported setup with up to 32 groups.');
+          const local = new Set(state.collections.map(item => item.id));
+          requireState(!groups.some(item => local.has(item?.id)), 'That shared group is already in your library.');
+          validate(() => validateCatalog({ ...catalog, collections: [...catalog.collections, ...groups] }));
+          state.collections.push(...groups);
+          break;
+        }
         case 'seen':
           for (const group of ['projects', 'collections']) {
             const ids = payload[group] ?? [];
@@ -257,6 +448,7 @@ export function openLibrary({ mode, appDir, context, folder }) {
           break;
         default: throw new UserError('Unknown library action.');
       }
+      if (['importProject', 'importCollection', 'importSetupGroups'].includes(action)) display(state, true);
     });
     return view();
   }

@@ -2,7 +2,7 @@
 
 **Start with a ground HUD project.** Choose one or more built-in features in a `web.hud/1` manifest. Package it in a project with creator credit, permission terms and release notes. Use the [creator tools](Toolbox.md) to prepare a file, then open the project JSON in JAFFM Outpost to inspect it before adding it to a local catalog.
 
-**Share a collection to offer choices.** Share a setup when the recipient wants the exact selection. Both files refer to project releases by ID and version. A painting project embeds your artwork. A setup carries only its release pin. Send any missing local projects separately, with permission.
+**Share a collection to offer choices.** Share a setup when the recipient wants the exact selection. Both files refer to project releases by ID and version. A painting project embeds your artwork. A new setup carries the release pin and a digest of its manifest. Send any missing local projects separately, with permission.
 
 ## Choose the project class
 
@@ -26,7 +26,7 @@ Use [JSON Schema Draft 2020-12 files](../../public/outpost/schemas/) from the sa
 | Catalog collection | [collection.schema.json](../../public/outpost/schemas/collection.schema.json) | A curator's listing with 1–256 revisions. |
 | Shared collection | [collection-file.schema.json](../../public/outpost/schemas/collection-file.schema.json) | `kind` set to `outpost-collection`, `schema` set to `1`, full `collection`, selected `revision` and `choices`. |
 | Local profile | [profile.schema.json](../../public/outpost/schemas/profile.schema.json) | Local identity, independent pins, selected collections and winners. |
-| Shared setup | [setup.schema.json](../../public/outpost/schemas/setup.schema.json) | `kind` set to `outpost-setup`, `schema` set to `1`, public `name`, active `items` and `winners`. |
+| Shared setup | [setup.schema.json](../../public/outpost/schemas/setup.schema.json) | `kind` set to `outpost-setup`, `schema` set to `2`, public `name`, active `items`, `winners` and ordered `manifestSha256` digests. The reader also accepts legacy schema 1. |
 | Unsigned catalog | [catalog.schema.json](../../public/outpost/schemas/catalog.schema.json) | Client announcement and up to 2,048 listings per group. See [Hosting](Hosting.md) for the separate signed feed format. |
 | Galaxy delivery | [delivery.schema.json](../../public/outpost/schemas/delivery.schema.json) | Optional `delivery` on a catalog feature. It identifies the upstream launcher instructions, client update and server kit revision. |
 | Player file list | [client.schema.json](../../public/outpost/schemas/client.schema.json) | An operator's `outpost.client/1` receipt for a particular galaxy, TRE and 34 client resources. |
@@ -134,7 +134,11 @@ export function readNewProject(bytes, catalog) {
 
 Color choices use `winners` to map `palette`, `ground.Highlight` or `space.Highlight` to a project ID. A scene can keep the palette's own color by naming the palette. Choosing `copper-sky` for `ground.Highlight` leaves Ice Alert in the profile but removes it from the active selection.
 
-A setup's `items` are the resolver's `active` pins. Include 1–64 distinct projects, every contributing HUD project, the selected painting if any and every active dependency. Omit local profile IDs, collection history, inactive items, artwork bytes and the computed `hud` list. The [share reader](../../public/outpost/ui/share.mjs) resolves the pins again in the recipient's catalog. A share code is `OUTPOST1.` followed by unpadded base64url of the UTF-8 JSON. Anyone with the code can read its contents.
+A setup's `items` are the resolver's `active` pins. Include 1–2,048 distinct projects, every contributing HUD project, the selected painting if any and every active dependency. Omit local profile IDs, collection history, inactive items, artwork bytes and the computed `hud` list. The [share reader](../../public/outpost/ui/share.mjs) resolves the pins again in the recipient's catalog. A new share code begins with `OUTPOST2.` followed by unpadded base64url of the UTF-8 JSON. Anyone with the code can read its contents.
+
+In schema 2, map each pin in order to the corresponding release manifest. Serialize that manifest with [`stable`](../../public/outpost/model.mjs), encode it in UTF-8 and record the SHA-256 digest as 64 lowercase hexadecimal digits. The `manifestSha256` array must contain exactly one digest per pin. The reader rejects mismatched manifests even when a version number matches. These digests cover the manifests. Keep checking the publisher, license and provenance of external files.
+
+A setup with more than 64 pins is presented as groups of up to 64. Review the full plan before importing the new local collections. A legacy `OUTPOST1.` code carries schema 1, up to 64 pins and no digests. Its comparison can establish only that IDs and versions match.
 
 The [local gateway](../../lib/native-app.js) binds a separate `web.profile/1` launch payload after approval. It contains a numeric HUD mask from 0 to 7, a palette or `null` and an optional compact painting. At least one effect is required. The gateway limits this payload to 4,096 bytes without a painting and 245,760 bytes with one. Keep this client-generated data out of author files and shared setups.
 

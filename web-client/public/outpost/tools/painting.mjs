@@ -1,4 +1,5 @@
-import { validateProject } from '../model.mjs';
+import { compareVersions, validateProject } from '../model.mjs';
+import { nextVersion } from '../ui/studio.mjs';
 import { parseData } from '../parse.mjs';
 import { imageSize } from './texture.mjs';
 import {
@@ -7,7 +8,7 @@ import {
 } from './painting-format.mjs';
 
 const sessions = new WeakMap();
-const initial = () => ({ mode: 'crop', zoom: 100, x: 50, y: 50, matte: '#192333' });
+const initial = () => ({ mode: 'crop', zoom: 100, x: 50, y: 50, matte: '#201e19' });
 const ownership = 'Personal use only. Ask the artist before sharing.';
 const scope = 'Replaces the artwork in every Tatooine style 02 frame using this texture on your client.';
 const controls = [['zoom', 'Zoom', 100, 400], ['x', 'Horizontal', 0, 100], ['y', 'Vertical', 0, 100]];
@@ -41,6 +42,7 @@ export function renderPainting({ icon, link, state }) {
               <span class="small" data-pt="source">Landscape · ${PAINTING_MAP.aspect.toFixed(3)} to 1</span>
             </div>
             <div class="row" data-pt="fileTools" hidden>
+              <label class="pt-check"><input type="checkbox" data-pt="keepDetails" checked><span>Keep project details on replacement</span></label>
               <button type="button" class="smallbtn soft" data-pt="replace">${icon('image')} Replace</button>
               <button type="button" class="tool" data-pt="remove" aria-label="Remove artwork" title="Remove artwork">${icon('trash')}</button>
             </div>
@@ -135,6 +137,10 @@ export function renderPainting({ icon, link, state }) {
         <fieldset class="pt-section" data-pt="project" hidden>
           <h2>Make a mod</h2>
           <p class="small">The project contains the compressed artwork, title and artist credit. Your source file and its name stay out.</p>
+          <div class="row" data-pt="revisions" hidden>
+            <button type="button" class="smallbtn" data-pt="newVersion">New version</button>
+            <button type="button" class="smallbtn soft" data-pt="copyProject">Make a copy</button>
+          </div>
           <label class="field">Painting title
             <input data-pt="title" type="text" required maxlength="128" autocomplete="off">
           </label>
@@ -155,8 +161,11 @@ export function renderPainting({ icon, link, state }) {
               </label>
             </div>
           </details>
+          <label class="field" data-pt="notesLabel" hidden>Release notes
+            <textarea data-pt="notes" rows="2" maxlength="4096" placeholder="What changed in this version?"></textarea>
+          </label>
           <p class="small" data-pt="projectNote" role="status"></p>
-          ${state.mode === 'local' ? `<button type="button" class="btn primary full" data-pt="add">${icon('plus')} Add to my library</button>` : ''}
+          ${state.mode === 'local' ? `<button type="button" class="btn primary full" data-pt="add">${icon('plus')} <span data-pt="addLabel">Add to my library</span></button>` : ''}
           <button type="button" class="btn ${state.mode === 'local' ? 'soft' : 'primary'} full" data-pt="exportProject">${icon('download')} Export project</button>
           <small>${state.mode === 'local'
             ? 'Adding a project saves it locally. Review it in a profile separately.'
@@ -236,6 +245,7 @@ export function bindPainting(ctx) {
   const frameClip = 'polygon(' + PAINTING_MAP.face.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(', ') + ')';
   let artwork, built, expected, task, drag, animation, publishedAt, saved;
   let framing = initial(), view = 'draft', customId = false;
+  let pinnedId = '', updating = false;
   const confirmed = () => artwork && ui.rights.checked && ui.scope.checked;
   const stem = () => 'tatooine-style-02-' + built.recipe.output.sha256.slice(0, 12);
 
@@ -317,32 +327,61 @@ export function bindPainting(ctx) {
     });
   }
 
+  function revision() {
+    if (!pinnedId) return {};
+    const project = ctx.state.catalog.projects.find(row => row.id === pinnedId);
+    if (!project || !ctx.state.localIds.includes(pinnedId) || project.releases[0].manifest.capability !== 'web.painting/1')
+      return { problem: 'This local painting is no longer available. Make a copy to continue.' };
+    if (project.releases.length >= 256)
+      return { problem: 'This painting has reached 256 releases. Make a copy to continue.' };
+    const latest = project.releases.map(row => row.manifest.version).sort(compareVersions).at(-1);
+    const next = nextVersion(latest);
+    if (!next) return { problem: 'This painting has reached its highest version. Make a copy to continue.' };
+    return { project, latest, next };
+  }
+
   function reviewProject() {
     if (!built || !confirmed()) return;
+    const prior = revision();
+    ui.revisions.hidden = !pinnedId;
+    ui.newVersion.disabled = updating || !prior.next;
+    ui.notesLabel.hidden = !updating;
+    ui.id.readOnly = !!pinnedId;
+    ui.by.readOnly = ui.license.readOnly = updating;
     const title = ui.title.value.trim(), by = ui.by.value.trim();
-    if (!customId && !saved) ui.id.value = suggestedId(title, ctx.state.catalog.projects, built.recipe.output.sha256);
+    if (pinnedId) ui.id.value = pinnedId;
+    else if (!customId) ui.id.value = suggestedId(title, ctx.state.catalog.projects, built.recipe.output.sha256);
     const id = ui.id.value.trim(), version = ui.version.value.trim(), license = ui.license.value.trim();
     let project, message, problem = false;
     if (saved) {
       project = saved;
-      message = 'Saved in your local library. You can export the same release.';
+      message = prior.problem || `Saved ${id} · ${version}. Export this release, start a new version or make a separate copy.`;
+    } else if (pinnedId && !updating) {
+      message = prior.problem || `Choose New version to keep ${id}, or Make a copy for a new project ID.`;
     } else if (!title || !by) message = 'Enter the title and artist credit to make a project.';
     else {
       try {
-        if (ctx.state.catalog.projects.some(row => row.id === id))
+        if (updating) {
+          if (prior.problem) throw Error(prior.problem);
+          if (by !== prior.project.by || license !== prior.project.license)
+            throw Error('The credit or license has changed. Make a copy to save these details.');
+          if (compareVersions(version, prior.latest) <= 0)
+            throw Error(`Choose a version newer than ${prior.latest}.`);
+        } else if (ctx.state.catalog.projects.some(row => row.id === id))
           throw Error('This project ID is taken. Choose a new ID for this painting.');
         publishedAt ??= new Date().toISOString();
         project = validateProject({
-          id, title, by, license, description: scope, art: 'amber',
+          description: scope, art: 'amber', ...(updating ? prior.project : {}), id, title, by, license,
           releases: [{
-            publishedAt, notes: 'Personal artwork for Tatooine style 02.',
+            publishedAt, notes: updating ? ui.notes.value.trim() : 'Personal artwork for Tatooine style 02.',
             manifest: {
               id, version, requires: {}, capability: 'web.painting/1',
               targetId: PAINTING_MAP.targetId, baseSha256: PAINTING_MAP.baseSha256, bc1: built.bc1
             }
           }]
         });
-        message = `${id} · ${version} · ${license}`;
+        message = updating ? `${id} · ${version} keeps the saved credit and license. Export includes only this version.`
+          : `${id} · ${version} · ${license}`;
       } catch (error) {
         problem = true;
         ui.advanced.open = true;
@@ -351,7 +390,10 @@ export function bindPainting(ctx) {
     }
     ui.projectNote.classList.toggle('warn', problem);
     ui.projectNote.textContent = message;
-    if (ui.add) ui.add.disabled = !project || !!saved;
+    if (ui.add) {
+      ui.add.disabled = !project || !!saved;
+      ui.addLabel.textContent = updating ? 'Save new version' : 'Add to my library';
+    }
     ui.exportProject.disabled = !project;
     return project;
   }
@@ -413,6 +455,16 @@ export function bindPainting(ctx) {
   }
 
   function changeSource(next) {
+    const keep = artwork && next && ui.keepDetails.checked;
+    if (artwork) {
+      const action = next ? 'Replace this artwork' : 'Remove this artwork';
+      const details = keep ? 'Keep the project details and reset the crop and permissions.'
+        : 'Clear the crop, permissions and unsaved project details.';
+      if (!window.confirm(`${action}? ${details} Saved releases stay in your library.`)) {
+        next?.bitmap.close();
+        return false;
+      }
+    }
     sessions.delete(root);
     cancelAnimationFrame(animation);
     artwork?.bitmap.close();
@@ -420,14 +472,19 @@ export function bindPainting(ctx) {
     drag = null;
     ui.canvas.width = ui.canvas.height = 1;
     ui.rights.checked = ui.scope.checked = false;
-    ui.title.value = ui.by.value = ui.id.value = '';
-    ui.version.value = '1.0.0';
-    ui.license.value = ownership;
+    if (!keep) {
+      ui.title.value = ui.by.value = ui.id.value = ui.notes.value = pinnedId = '';
+      ui.version.value = '1.0.0';
+      ui.license.value = ownership;
+      ui.advanced.open = customId = updating = false;
+    } else if (ui.id.value) {
+      customId = true;
+    }
     ui.projectNote.textContent = '';
-    ui.advanced.open = customId = false;
     framing = initial();
     if (artwork) sessions.set(root, { studio, resume });
     invalidate();
+    return true;
   }
 
   function open(file) {
@@ -435,7 +492,7 @@ export function bindPainting(ctx) {
     return run('Reading artwork…', async signal => {
       const next = await loadArtwork(file, signal);
       if (signal.aborted || !studio.isConnected) { next.bitmap.close(); return; }
-      changeSource(next);
+      if (!changeSource(next)) return;
       return studio.querySelector('[data-pt-mode="crop"]');
     });
   }
@@ -449,6 +506,8 @@ export function bindPainting(ctx) {
       signal.throwIfAborted();
       const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       const recipe = validatePaintingRecipe(parseData(text), artwork.source);
+      if ((built || expected || Object.entries(initial()).some(([key, value]) => framing[key] !== value)) &&
+        !window.confirm('Load this recipe and replace your framing? Project details stay, but you will need to confirm the artwork and rebuild it.')) return;
       framing = { ...recipe.framing };
       ui.rights.checked = ui.scope.checked = false;
       invalidate();
@@ -462,7 +521,7 @@ export function bindPainting(ctx) {
   ui.load.onclick = () => ui.recipeFile.click();
   ui.file.onchange = () => { open(ui.file.files[0]); ui.file.value = ''; };
   ui.recipeFile.onchange = () => { loadRecipe(ui.recipeFile.files[0]); ui.recipeFile.value = ''; };
-  ui.remove.onclick = () => { changeSource(null); ui.choose.focus(); };
+  ui.remove.onclick = () => { if (changeSource(null)) ui.choose.focus(); };
   ui.cancel.onclick = () => task?.abort();
   studio.ondragover = event => {
     event.preventDefault();
@@ -556,6 +615,36 @@ export function bindPainting(ctx) {
   ui.saveRecipe.onclick = () => {
     if (built && confirmed()) ctx.save(stem() + '.painting.json', built.recipe);
   };
+  ui.newVersion.onclick = () => {
+    const { project, next } = revision();
+    if (!next || updating) return;
+    if ((ui.by.value.trim() !== project.by || ui.license.value.trim() !== project.license) &&
+      !window.confirm('Restore the saved artist credit and license for this version? To use different details, cancel and make a copy.')) return;
+    updating = true;
+    saved = publishedAt = null;
+    ui.by.value = project.by;
+    ui.license.value = project.license;
+    ui.version.value = next;
+    ui.notes.value = '';
+    ui.advanced.open = true;
+    reviewProject();
+    ui.version.focus();
+    ui.version.select();
+  };
+  ui.copyProject.onclick = () => {
+    if (!pinnedId) return;
+    const taken = [...ctx.state.catalog.projects, { id: pinnedId }];
+    pinnedId = '';
+    updating = false;
+    customId = true;
+    saved = publishedAt = null;
+    ui.version.value = '1.0.0';
+    ui.id.value = suggestedId(ui.title.value.trim(), taken, built.recipe.output.sha256);
+    ui.advanced.open = true;
+    reviewProject();
+    ui.id.focus();
+    ui.id.select();
+  };
   ui.project.oninput = event => {
     if (event.target === ui.id) customId = true;
     publishedAt = saved = null;
@@ -570,8 +659,15 @@ export function bindPainting(ctx) {
     const project = reviewProject();
     if (!project) return;
     return run('Saving to your local library…', async signal => {
-      await ctx.mutate('importProject', { project });
+      // Preserve every old release locally. The separate export contains
+      // only this release so earlier private artwork never travels with it.
+      const listing = updating ? validateProject({
+        ...project, releases: [...revision().project.releases, ...project.releases]
+      }) : project;
+      await ctx.mutate('importProject', { project: listing });
       saved = project;
+      pinnedId = project.id;
+      updating = false;
       reviewProject();
       if (!signal.aborted && studio.isConnected) ctx.go('project/' + project.id);
     }, { cancellable: false });

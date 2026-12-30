@@ -17,7 +17,7 @@ function allow(directory, files) {
 }
 allow('', 'mark.svg index.html index.mjs style.css client.mjs model.mjs parse.mjs updates.mjs resolve.mjs github.mjs icons.mjs');
 allow('ui/', 'browser-shelf.mjs view-link.mjs captures.mjs captures.css map-inspector.mjs map-inspector.css ship-repaint.mjs ship-repaint.css');
-allow('ui/', 'catalog.mjs catalog.css preview.mjs preview.css mesh-view.mjs ship.mjs ship-render.mjs ship-input.mjs ship.css cabin-floor.mjs collections.mjs collections.css compose.mjs compose.css library.mjs library.css palette.mjs palette.css share.mjs share.css updates.mjs studio.mjs studio.css guides.mjs guides.css community.mjs community.css galaxy.mjs galaxy.css hud.mjs hud.css');
+allow('ui/', 'catalog.mjs catalog.css preview.mjs comparison.mjs preview.css mesh-view.mjs ship.mjs ship-render.mjs ship-input.mjs ship.css cabin-floor.mjs collections.mjs collections.css compose.mjs compose.css library.mjs library.css palette.mjs palette.css share.mjs share.css updates.mjs studio.mjs studio.css guides.mjs guides.css community.mjs community.css galaxy.mjs galaxy.css hud.mjs hud.css');
 allow('tools/', 'painting.mjs painting.css painting-format.mjs dds.mjs texture.mjs texture.css iff-format.mjs iff.mjs iff.css table.mjs table-format.mjs table.css stf.mjs stf-format.mjs stf.css tre.mjs tre-format.mjs tre.css');
 allow('resources/', 'colors.json ice.json kit-index.json');
 for (const id of ['dusk','amber','ice','glacier','orbit','canopy','copper','dock']) allow('art/', id + '.svg');

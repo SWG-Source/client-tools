@@ -179,9 +179,6 @@ function packageFor(d, catalog) {
       throw new Error('The catalog has a different revision under this ID. Make a new copy to keep your changes.');
     }
   }
-  if (new TextEncoder().encode(JSON.stringify(data, null, 2) + '\n').length > 2 * 1024 * 1024) {
-    throw new Error('The revision history exceeds 2 MiB. Make a copy to start a new history.');
-  }
   return data;
 }
 
@@ -219,9 +216,8 @@ function inspect(state, d) {
       continue;
     }
     let base = item;
-    if (item.extra && item.checked) {
-      const slot = isPainting(manifest) ? 'painting'
-        : manifest.capability === 'web.accent/1' ? manifest.scene + ' highlight' : 'palette';
+    if (item.extra && item.checked && !isPainting(manifest)) {
+      const slot = manifest.capability === 'web.accent/1' ? manifest.scene + ' highlight' : 'palette';
       if (suggested.has(slot)) error = `Suggest only one ${slot} at a time. Untick one of the suggested extras.`;
       suggested.add(slot);
     }

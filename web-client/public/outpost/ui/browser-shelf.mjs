@@ -26,7 +26,7 @@ async function details(item, gallery) {
   }
 }
 
-async function release(kind, item, gallery) {
+async function release(kind, item, gallery, player) {
   if (kind === 'project') {
     const latest = item.releases.reduce((a, b) =>
       compareVersions(a.manifest.version, b.manifest.version) > 0 ? a : b);
@@ -35,6 +35,14 @@ async function release(kind, item, gallery) {
   if (kind === 'collection') {
     const latest = item.revisions.reduce((a, b) => a.revision > b.revision ? a : b);
     return { label: 'Revision ' + latest.revision, notes: latest.notes };
+  }
+  if (kind === 'feature' && item.id === player?.id) {
+    // The operator can publish a new player archive independently of the launcher.
+    const launcher = item.delivery ? 'Launcher v' + item.delivery.version : 'Source project';
+    const hosted = player.galaxy + ' player files v' + player.version;
+    const label = hosted + ' · ' + launcher;
+    return { label, marker: label + '/' + player.descriptorSha256,
+      notes: hosted + ' · ' + player.credit + '. ' + item.requirement };
   }
   if (item.delivery) return { label: 'Client files v' + item.delivery.version, notes: item.requirement };
   const label = kind === 'preview' ? 'Preview' : 'Source project';
@@ -46,34 +54,53 @@ function library(raw) {
   const keys = values => Array.isArray(values) && values.every(validKey);
   if (!keys(data.saved) || !keys(data.seen) || !Array.isArray(data.following) ||
       !data.following.every(pair => Array.isArray(pair) && pair.length === 2 &&
-        validKey(pair[0]) && typeof pair[1] === 'string' && pair[1].length <= 100)) {
+        validKey(pair[0]) && typeof pair[1] === 'string' && pair[1].length <= 320)) {
     throw new Error('Unreadable browser library.');
   }
-  return { saved: new Set(data.saved), following: new Map(data.following), seen: new Set(data.seen) };
+  const snapshot = data.snapshot;
+  return { saved: new Set(data.saved), following: new Map(data.following), seen: new Set(data.seen),
+    snapshot: Number.isSafeInteger(snapshot?.sequence) && Number.isFinite(snapshot.loaded)
+      && typeof snapshot.hosted === 'string' ? snapshot : null };
 }
 
 export async function createBrowserShelf(state, onSync) {
+  const snapshot = { sequence: state.catalog.sequence, loaded: performance.timeOrigin,
+    hosted: state.player?.descriptorSha256 ?? '' };
   const listings = new Map();
   for (const [kind, field] of Object.entries(kinds)) {
     const entries = await Promise.all((state.catalog[field] ?? []).map(async item => {
       const gallery = kind === 'preview' ? state.localPreviews?.find(row => row.id === item.id) : null;
-      const current = await release(kind, item, gallery);
+      const current = await release(kind, item, gallery, state.player);
       const key = kind + '/' + item.id;
       return { key, kind, item, marker: current.label, ...current };
     }));
     for (const entry of entries) listings.set(entry.key, entry);
   }
   let store = library(null), temporary = false;
-  const fresh = new Set(), changes = new Map();
+  const fresh = new Set(), changes = new Map(), successors = new Map();
   const marker = key => listings.get(key)?.marker ?? unavailable;
+  // A newer tab can acknowledge a different operator pack at the same catalog
+  // sequence. Compare tab ages only when those packs actually differ.
+  function stale() {
+    const other = store.snapshot;
+    return !!other && (other.sequence > snapshot.sequence || (other.sequence === snapshot.sequence &&
+      other.hosted !== snapshot.hosted && other.loaded > snapshot.loaded));
+  }
   function sync() {
     state.saved = [...store.saved].reverse();
     state.following = [...store.following.keys()].reverse();
     fresh.clear();
     changes.clear();
+    successors.clear();
+    if (stale()) return;
     for (const key of listings.keys()) if (!store.seen.has(key)) fresh.add(key);
     for (const [key, before] of store.following) {
       const next = marker(key);
+      if (next === unavailable && key.startsWith('preview/')) {
+        const id = key.slice('preview/'.length);
+        const matches = [...listings.values()].filter(row => row.kind !== 'preview' && row.item.id === id);
+        if (matches.length === 1) successors.set(key, matches[0]);
+      }
       if (next === before) continue;
       const label = before.split('/')[0];
       const current = next.split('/')[0];
@@ -86,15 +113,22 @@ export async function createBrowserShelf(state, onSync) {
     try { store = library(localStorage.getItem(storageKey)); }
     catch { temporary = true; }
   }
-  function write(change) {
+  function write(change, tracking = true) {
     // Merge with the latest choices if another tab changed the library.
     read();
+    if (stale() && tracking) {
+      sync();
+      onSync();
+      throw new Error('A newer catalog is open in another tab. Reload this tab before changing follows or marking releases read.');
+    }
     change(store);
+    if (!stale() && (!store.snapshot || store.snapshot.sequence !== snapshot.sequence ||
+        store.snapshot.loaded < snapshot.loaded)) store.snapshot = snapshot;
     if (!temporary) {
       const { saved, following, seen } = store;
       try {
         localStorage.setItem(storageKey, JSON.stringify({
-          saved: [...saved], following: [...following], seen: [...seen]
+          saved: [...saved], following: [...following], seen: [...seen], snapshot: store.snapshot
         }));
       } catch { temporary = true; }
     }
@@ -109,14 +143,23 @@ export async function createBrowserShelf(state, onSync) {
     onSync();
   });
   return {
-    listings, fresh, changes,
+    listings, fresh, changes, successors,
     get temporary() { return temporary; },
+    get stale() { return stale(); },
     set(key, follow, on) {
       if (!validKey(key) || (on && !listings.has(key))) throw new Error('This listing is unavailable.');
       write(({ saved, following }) => {
         if (!on) (follow ? following : saved).delete(key);
         else if (!follow) saved.add(key);
         else if (!following.has(key)) following.set(key, marker(key));
+      }, follow);
+    },
+    transfer(key) {
+      write(({ following }) => {
+        const successor = successors.get(key);
+        if (!successor || !following.has(key)) throw new Error('Reload to check the current listing.');
+        following.delete(key);
+        if (!following.has(successor.key)) following.set(successor.key, successor.marker);
       });
     },
     acknowledge(key) {
@@ -130,9 +173,19 @@ export async function createBrowserShelf(state, onSync) {
 }
 
 export function browserNotice(ctx) {
+  if (ctx.shelf?.stale) return `<p class="callout attn full wrap" role="status">
+    Another tab has a newer catalog. <button class="smallbtn" data-refresh-shelf>Reload this tab</button></p>`;
   return ctx.shelf?.temporary
     ? '<p class="callout attn full wrap" role="status">Browser storage is unavailable. Changes last until this tab reloads.</p>'
     : '';
+}
+
+export function successorOffer(ctx, key) {
+  const row = ctx.shelf?.successors.get(key);
+  if (!row) return '';
+  return `<div class="stack"><p>Possible release with the same ID ·
+    <a href="#${ctx.esc(row.key)}">${ctx.esc(row.item.title)}</a></p>
+    <button type="button" class="smallbtn" data-transfer="${ctx.esc(key)}">Transfer follow</button></div>`;
 }
 
 // Sync all copies of a button without rebuilding a 3D view or editor.

@@ -193,6 +193,12 @@ function download(catalog, item, data) {
   } catch { throw new RequestError(400, 'Choose a published revision and its available extras.'); }
 }
 
+export function sendPlayerPart(req, res, attachment) {
+  headers(res, 200, attachment.type, attachment.size, attachment.name);
+  if (req.method === 'HEAD') res.end();
+  else attachment.send(res);
+}
+
 function playerFile(player, data) {
   only(data, 'key', 'version', 'part');
   check(player && data.key === 'feature/' + player.info.id &&
@@ -243,10 +249,8 @@ export function openCommunity({ catalog, path, origin, player }) {
             try { session.count(data.key, true); }
             catch { console.warn('JAFFM Outpost could not record a completed transfer. Check the community database.'); }
           });
-          if (attachment) {
-            headers(res, 200, attachment.type, attachment.size, attachment.name);
-            attachment.send(res);
-          } else reply(req, res, 200, listingFile.file, listingFile.name);
+          if (attachment) sendPlayerPart(req, res, attachment);
+          else reply(req, res, 200, listingFile.file, listingFile.name);
           return true;
         }
         react(store, session, listing, data);

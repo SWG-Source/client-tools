@@ -73,7 +73,7 @@ async function convertPaint(bytes, source, signal, onProgress) {
   return { image: readDDS(dds), dds: new Blob([dds], { type: 'image/vnd-ms.dds' }) };
 }
 
-export function bindShipRepaint({ root, info, textures, scene, signal, onChange }) {
+export function bindShipRepaint({ root, info, textures, scene, signal, onChange, available }) {
   const picker = root.querySelector('[data-repaint-picker]');
   const view = root.querySelector('[data-repaint-view]');
   const current = file => active?.mine && active.file === file ? active.image : textures.get(file);
@@ -103,15 +103,21 @@ export function bindShipRepaint({ root, info, textures, scene, signal, onChange 
 
   function render() {
     const target = names.get(selected);
-    const allowed = targets.has(target);
+    const allowed = targets.has(target) && available(selected);
     picker.hidden = false;
     open.hidden = !allowed;
     open.disabled = !!task;
-    save.hidden = !active?.dds || active.file !== selected || !active.mine || !!task || !!error;
-    if (!save.hidden) save.querySelector('small').textContent = 'BC1 · ' + active.image.levels.length + ' levels';
+    // Export belongs to the conversion shown in the detail panel, even while
+    // inspecting a different map or retrying a failed replacement.
+    save.hidden = !active?.dds;
+    if (!save.hidden) {
+      save.querySelector('small').textContent = names.get(active.file) + ' · BC1 · ' + active.image.levels.length + ' levels';
+      save.setAttribute('aria-label', 'Save DDS for ' + names.get(active.file) + ' from ' + active.name);
+    }
     message.classList.toggle('is-error', !!error);
     message.textContent = task ? 'Reading repaint…' : error || (!allowed
-      ? 'Client furnishings are read-only. Choose a ship map for a repaint.'
+      ? targets.has(target) ? 'Retry the missing model files to repaint this surface.'
+        : 'Client furnishings are read-only. Choose a ship map for a repaint.'
       : active?.file === selected
         ? 'Choose ' + targets.get(target) + ' to see your repaint. It clears when you leave.'
         : 'Match the panel layout of ' + target + '. Your file stays in this tab.');
@@ -155,18 +161,19 @@ export function bindShipRepaint({ root, info, textures, scene, signal, onChange 
 
   open.addEventListener('click', () => input.click(), { signal });
   save.addEventListener('click', () => {
-    if (save.hidden || !active?.dds || active.file !== selected || !active.mine || task) return;
+    if (save.hidden || !active?.dds) return;
     const link = document.createElement('a');
     const url = URL.createObjectURL(active.dds);
     link.download = names.get(active.file).replace(/\.dds$/, '-repaint.dds');
     link.href = url;
     link.click();
+    active.exportRequested = true;
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }, { signal });
   input.addEventListener('change', async () => {
     const file = input.files[0], target = names.get(selected);
     input.value = '';
-    if (!file || !targets.has(target)) return;
+    if (!file || !targets.has(target) || !available(selected)) return;
     cancelPending();
     task = new AbortController();
     const pending = task.signal;
@@ -195,19 +202,27 @@ export function bindShipRepaint({ root, info, textures, scene, signal, onChange 
         : { image: decodeRepaint(bytes, source) };
       if (pending.aborted) return;
       task = null;
+      if (active?.dds && !active.exportRequested &&
+          !window.confirm('Replace the unsaved repaint for ' + names.get(active.file) + ' with ' + file.name +
+            '? Cancel to keep it and save its DDS first.')) {
+        render();
+        return;
+      }
       apply({ file: selected, name: file.name, ...paint, mine: true });
     } catch (e) {
       if (pending.aborted) return;
       task = null;
-      error = e.message;
+      error = e.message + (active ? ' Your repaint for ' + names.get(active.file) + ' is unchanged.' : '');
       render();
     }
   }, { signal });
   for (const button of buttons) {
     button.addEventListener('click', () => {
       if (!active) return;
-      cancelPending();
       const mode = button.dataset.repaintMode;
+      if (mode === 'clear' && active.dds && !active.exportRequested &&
+          !window.confirm('Clear the unsaved repaint for ' + names.get(active.file) + '?')) return;
+      cancelPending();
       apply(mode === 'clear' ? null : { ...active, mine: mode === 'mine' });
       if (view.contains(button)) canvas.focus({ preventScroll: true });
       else if (mode === 'clear' && !open.hidden) open.focus({ preventScroll: true });

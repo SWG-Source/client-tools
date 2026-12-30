@@ -14,6 +14,8 @@ export function bindShipInput(canvas, controls, api, signal) {
   const held = new Map();
   const captures = new Map();
   let frame = 0, last = 0;
+  const engage = () => canvas.classList.add('is-engaged');
+  const engaged = () => canvas.classList.contains('is-engaged') || controls.classList.contains('is-expanded');
 
   // One short step makes a tap useful even when it ends before the next frame.
   function step([right, forward]) {
@@ -68,14 +70,28 @@ export function bindShipInput(canvas, controls, api, signal) {
     element.setPointerCapture(id);
     captures.set(id, element);
   }
-  listen(window, 'blur', release);
-  listen(document, 'visibilitychange', () => { if (document.hidden) release(); });
-  signal.addEventListener('abort', release, { once: true });
+  function disengage() {
+    canvas.classList.remove('is-engaged');
+    release();
+  }
+  listen(window, 'blur', disengage);
+  listen(document, 'visibilitychange', () => { if (document.hidden) disengage(); });
+  signal.addEventListener('abort', disengage, { once: true });
+  listen(canvas, 'click', () => {
+    if (canvas.hidden) return;
+    canvas.focus({ preventScroll: true });
+    engage();
+  });
+  listen(document, 'pointerdown', event => {
+    if (!controls.contains(event.target)) disengage();
+  });
 
   const distance = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
   listen(canvas, 'pointerdown', event => {
     if (event.button !== 0 || points.size >= 2) return;
+    if (!engaged() && event.pointerType === 'touch') return;
     canvas.focus({ preventScroll: true });
+    engage();
     capture(canvas, event.pointerId);
     points.set(event.pointerId, { x: event.clientX, y: event.clientY });
   });
@@ -94,7 +110,7 @@ export function bindShipInput(canvas, controls, api, signal) {
     else api.look(dx, dy);
   });
   listen(canvas, 'wheel', event => {
-    if (event.ctrlKey || event.metaKey || !event.deltaY) return;
+    if (!engaged() || event.ctrlKey || event.metaKey || !event.deltaY) return;
     event.preventDefault();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
     api.zoom(Math.exp(-Math.max(-.5, Math.min(.5, event.deltaY * unit * .0015))));
@@ -102,6 +118,18 @@ export function bindShipInput(canvas, controls, api, signal) {
   listen(canvas, 'keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     const key = event.key.toLowerCase();
+    if (!controls.classList.contains('is-picking')) {
+      if (key === 'escape' && !controls.classList.contains('is-expanded')) {
+        disengage();
+        canvas.blur();
+        return;
+      }
+      if (key === 'enter' || key === ' ') {
+        event.preventDefault();
+        engage();
+        return;
+      }
+    }
     if (api.inside() && keys.has(key)) {
       if (!event.repeat) begin(event.code || key, directions.get(keys.get(key)));
     } else if (turns.has(event.key)) {
@@ -115,6 +143,7 @@ export function bindShipInput(canvas, controls, api, signal) {
   });
   listen(canvas, 'keyup', event => end(event.code || event.key.toLowerCase()));
   listen(canvas, 'blur', () => {
+    canvas.classList.remove('is-engaged');
     for (const id of held.keys()) if (typeof id === 'string') end(id);
   });
 

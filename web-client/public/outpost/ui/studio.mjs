@@ -1,4 +1,60 @@
-import { inspectRepository } from '../github.mjs';
+import { inspectRepository, reviewTarget, savedReference } from '../github.mjs';
+import { parseData } from '../parse.mjs';
+
+// All three editors use the same three numeric version fields as the catalog.
+export function nextVersion(version) {
+  const parts = version.split('.').map(Number);
+  for (let i = 2; i >= 0; i--) {
+    if (++parts[i] <= 999999) return parts.join('.');
+    parts[i] = 0;
+  }
+  return null;
+}
+
+// Route changes replace the editor DOM. Retain just the draft and its undo
+// record in this tab, never the form, file input or an entire catalog.
+const drafts = new Map();
+function warnOnExit(event) {
+  if (!drafts.size) return;
+  event.preventDefault();
+  event.returnValue = true;
+}
+
+export function editorSession(route, form, read, restart) {
+  const discard = form.querySelector('[data-discard-draft]');
+  const dirty = draft => draft?.changedModes?.size > 0;
+  function retain(changed = false) {
+    if (!form.isConnected) return;
+    const state = read();
+    // The copy and new-version forms have separate credits and release notes.
+    // Exporting one must not silently discard edits made in the other.
+    if (changed) (state.draft.changedModes ??= new Set()).add(state.draft.mode);
+    const pending = dirty(state.draft) || dirty(state.previous);
+    discard.hidden = !pending;
+    if (pending) drafts.set(route, state);
+    else drafts.delete(route);
+    if (drafts.size) window.addEventListener('beforeunload', warnOnExit);
+    else window.removeEventListener('beforeunload', warnOnExit);
+  }
+  form.addEventListener('input', event => {
+    if (!event.target.matches('input[type="file"], #hud-project, #palette-base')) retain(true);
+  });
+  discard.addEventListener('click', () => {
+    if (window.confirm('Discard this draft and its undo history? Download your project first to keep it.')) restart();
+  });
+  return {
+    saved: drafts.get(route),
+    retain,
+    canLoad() {
+      return !dirty(read().previous) || window.confirm('Opening another source will discard the unsaved draft in Undo. Continue?');
+    },
+    exported() {
+      const state = read();
+      state.draft.changedModes?.delete(state.draft.mode);
+      retain();
+    }
+  };
+}
 
 const files = [
   ['texture', 'image', 'Textures', 'DDS · PNG', 'Crop a replacement, inspect alpha and rebuild compressed mipmaps.'],
@@ -94,11 +150,18 @@ function intake({ link, icon }) {
             <textarea name="post" rows="5" required maxlength="32768" spellcheck="false" placeholder="Paste a public GitHub link or a post containing one"></textarea>
           </label>
           <label class="field">Commit SHA (optional)
-            <input name="revision" type="text" spellcheck="false" autocomplete="off" maxlength="40" placeholder="Use the latest commit by default">
+            <input name="revision" type="text" spellcheck="false" autocomplete="off" maxlength="40" placeholder="Use the link’s SHA or the latest commit">
           </label>
+          <small data-pin role="status" class="wrap">A full SHA in a commit, tree or file link takes precedence over the latest commit.</small>
           <div class="actions"><button class="btn primary" type="submit">${icon('search')} Check GitHub</button></div>
           <p class="small">No login or installation. JAFFM Outpost reads metadata only.</p>
         </form>
+        <section class="box stack">
+          <h2>Saved reference</h2>
+          <p>Open a previous check in this tab. No connection to GitHub is needed.</p>
+          <button type="button" class="btn" id="os-open-record">Open saved reference</button>
+          <input id="os-record-file" type="file" hidden accept=".json,application/json" aria-label="Saved GitHub reference">
+        </section>
       </div>
       <div class="stack" id="os-response" aria-live="polite">
         <div class="box stack"><div class="eyebrow">${icon('info')} Before sharing</div>
@@ -108,23 +171,32 @@ function intake({ link, icon }) {
     </section>`;
 }
 
-function summary({ esc }, record) {
+function summary({ esc }, record, saved = false) {
   const path = record.url + '/tree/' + record.revision;
   const found = record.kind === 'operator review';
+  function coverage(rows, total, cap) {
+    if (total === undefined && rows.length === cap) return `${cap} shown · total unavailable`;
+    if (total > rows.length) return `${rows.length} of ${total} shown · list truncated`;
+    return `${rows.length} of ${total ?? rows.length} shown`;
+  }
   const items = record.releaseSample.map(release => `<li><strong>${esc(release.tag)}</strong> ${release.preview ? ' · Prerelease' : ''}
-    ${release.assets.length ? `<ul>${release.assets.map(asset => `<li>${esc(asset.name)} · ${esc(Number(asset.bytes).toLocaleString())} bytes</li>`).join('')}</ul>` : ' · No attached files'}</li>`);
+    ${release.assets.length ? `<small> · ${coverage(release.assets, release.assetCount, 50)} ·
+      <a href="${esc(record.url + '/releases/tag/' + encodeURIComponent(release.tag))}" target="_blank" rel="noopener noreferrer">All attachments</a></small>
+      <ul>${release.assets.map(asset => `<li>${esc(asset.name)} · ${esc(Number(asset.bytes).toLocaleString())} bytes</li>`).join('')}</ul>` : ' · No attached files'}</li>`);
   return `<article class="box stack">
-    <div class="eyebrow">${record.archived ? 'Archived source' : 'Public source'}</div>
+    <div class="eyebrow">${saved ? 'Saved reference · Read only' : record.archived ? 'Archived source' : 'Public source'}</div>
     <h2>${esc(record.repository)}</h2><code>${esc(record.revision)}</code>
+    <p class="small">Checked <time datetime="${esc(record.observedAt)}">${esc(new Date(record.observedAt).toLocaleString())}</time>.${saved ? ' This snapshot has not been refreshed.' : ''}</p>
     <div class="callout${found ? ' attn' : ''}">${found ?
       'This project appears to include server or native code. Ask your galaxy operator to review it.' :
       'Check the installation instructions and permissions with the author. A file listing alone cannot establish compatibility.'}</div>
     ${record.signals.length ? `<p>Found <code>${esc(record.signals.join(', '))}</code> at the top level.</p>` : ''}
     ${items.length ? `<h3>Recent releases</h3><ul>${items.join('')}</ul>` : '<p>No public releases were returned.</p>'}
-    <details><summary>Top-level files and folders</summary>
+    <details><summary>Top-level files and folders · ${coverage(record.files, record.fileCount, 200)}</summary>
       <ul>${record.files.map(file => `<li><code>${esc(file)}</code></li>`).join('')}</ul></details>
-    <div class="actions"><a class="btn" href="${esc(path)}" target="_blank" rel="noopener noreferrer">View source</a>
-      <button class="btn primary" id="os-record">Save reference</button></div>
+    <div class="actions"><a class="btn" href="${esc(path)}" target="_blank" rel="noopener noreferrer">View all files</a>
+      <a class="lnk" href="${esc(record.url)}/releases" target="_blank" rel="noopener noreferrer">All releases</a>
+      ${saved ? '' : '<button class="btn primary" id="os-record">Save reference</button>'}</div>
     <p class="small">The reference contains source details for review. It carries no playable content.</p>
   </article>`;
 }
@@ -137,23 +209,75 @@ export function bindStudio(ctx) {
   const form = ctx.root.querySelector('#os-lookup');
   if (!form) return;
   const output = ctx.root.querySelector('#os-response');
+  const guidance = output.firstElementChild;
+  const file = ctx.root.querySelector('#os-record-file');
+  const button = form.querySelector('button');
+  const pin = form.querySelector('[data-pin]');
+  let generation = 0, active;
+  function invalidate() {
+    generation++;
+    active?.abort();
+    active = null;
+    button.disabled = false;
+    output.replaceChildren();
+    return generation;
+  }
+  function problem(error) {
+    output.innerHTML = `<p class="callout error">${ctx.esc(error.message)}</p>`;
+  }
+  form.oninput = () => {
+    invalidate();
+    output.append(guidance);
+    const data = new FormData(form);
+    try {
+      const { revision } = reviewTarget(data.get('post'), data.get('revision'));
+      pin.textContent = revision ? 'Selected commit · ' + revision : 'The latest commit on the default branch will be checked.';
+    } catch (e) {
+      pin.textContent = e.message;
+    }
+  };
+  ctx.root.querySelector('#os-open-record').onclick = () => file.click();
+  file.onchange = async () => {
+    const chosen = file.files[0];
+    file.value = '';
+    if (!chosen) return;
+    const token = invalidate();
+    try {
+      if (chosen.size > 2 * 1024 * 1024) throw Error('Choose a saved reference up to 2 MiB.');
+      const bytes = await chosen.arrayBuffer();
+      if (token !== generation || !output.isConnected) return;
+      const data = parseData(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      output.innerHTML = summary(ctx, savedReference(data), true);
+    } catch (e) {
+      if (token === generation && output.isConnected) problem(e);
+    }
+    if (token === generation && output.isConnected) output.scrollIntoView({ block: 'nearest' });
+  };
   form.onsubmit = async event => {
     event.preventDefault();
-    const button = form.querySelector('button');
     if (button.disabled) return;
+    const token = invalidate();
+    active = new AbortController();
     const data = new FormData(form);
     button.disabled = true;
     output.textContent = 'Checking public metadata…';
     try {
-      const record = await inspectRepository(data.get('post'), data.get('revision').trim().toLowerCase());
-      if (!output.isConnected) return;
+      const record = await inspectRepository(data.get('post'), data.get('revision'), active.signal);
+      if (!output.isConnected || token !== generation) return;
       output.innerHTML = summary(ctx, record);
-      output.querySelector('#os-record').onclick = () => ctx.save('source-' + record.id + '-' + record.revision.slice(0, 10) + '.json', record);
+      output.querySelector('#os-record').onclick = () => {
+        if (token === generation && output.isConnected)
+          ctx.save('source-' + record.id + '-' + record.revision.slice(0, 10) + '.json', record);
+      };
     } catch (e) {
-      output.innerHTML = `<p class="callout error">${ctx.esc(e.message)}</p>`;
+      if (token === generation && output.isConnected) problem(e);
     } finally {
-      button.disabled = false;
-      if (output.isConnected) output.scrollIntoView({ block: 'nearest' });
+      if (token === generation) {
+        active = null;
+        button.disabled = false;
+        if (output.isConnected) output.scrollIntoView({ block: 'nearest' });
+      }
     }
   };
+  return () => { generation++; active?.abort(); };
 }

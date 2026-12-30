@@ -1,16 +1,22 @@
-import { compareVersions, validateCollectionExport, validateProfile, validateProject } from '../model.mjs';
+import { compareVersions, stable, validateCollectionExportShape, validateProfile, validateProject } from '../model.mjs';
+import { emptySelection } from '../updates.mjs';
 import { resolveProfile } from '../resolve.mjs';
-import { browserNotice } from './browser-shelf.mjs';
+import { browserNotice, successorOffer } from './browser-shelf.mjs';
 import { captureCover } from './captures.mjs';
 import { previewCover } from './preview.mjs';
 import { bindShipPosters, shipPoster } from './ship.mjs';
 import {
-  bindPaintingThumbnails, hudInfo, hudLabels, isPainting, paintingLabel, paintingThumbnail, showPaintingPreview
+  bindPaintingThumbnails, hudInfo, hudLabels, isPainting, paintingLabel, paintingThumbnail, showPaintingPreview, targetLabel
 } from './catalog.mjs';
 
 const scenes = { ground: 'Ground', space: 'Space' };
 const fields = ['BaseDark', 'BaseLight', 'AccentDark', 'AccentLight', 'Highlight', 'TextDark', 'TextLight'];
 const lastRemoved = new WeakMap();
+const reviews = new WeakMap();
+const reviewState = (draft, saved) => {
+  if (!reviews.has(draft)) reviews.set(draft, { original: stable(saved ?? null), inactive: new Set() });
+  return reviews.get(draft);
+};
 const selected = state => state.profiles.find(row => row.id === state.selected);
 const blocked = result => result.issues.length || result.conflicts.length;
 const isPalette = row => row?.capability === 'web.palette/1';
@@ -211,6 +217,19 @@ function versionPlan(view, project, version) {
   return { items, collections: kept, changes };
 }
 
+// A deferred revision leaves its earlier pins in the draft. Reconcile those
+// exact requirements with each explicit batch choice before entering review.
+export function reconcileUpdates(ctx, draft, choices) {
+  const changes = [];
+  for (const [id, version] of choices) {
+    const plan = versionPlan(inspect(ctx, draft), id, version);
+    if (!plan.changes.length) continue;
+    changes.push(...plan.changes);
+    draft = { ...draft, items: plan.items, collections: plan.collections };
+  }
+  return { draft, changes };
+}
+
 function problems(view) {
   const { ctx: { esc }, result, title, manifest } = view;
   if (!result.issues.length) return '';
@@ -283,11 +302,15 @@ function sources(view) {
     const name = collection?.title ?? pin.id;
     const row = revision(pin);
     const extras = new Map((row?.optional ?? []).map(ref => [ref.project, ref.version]));
+    const inactive = reviews.get(profile)?.inactive.has(pin.id);
     for (const id of pin.choices) if (!extras.has(id)) extras.set(id, null);
     return `<article class="rowEntry">
       <div class="column flex"><strong>${esc(name)} · Revision ${esc(pin.revision)}</strong>
         ${collection ? `<small>By ${esc(collection.by)}</small>` : ''}
         ${row?.required.length ? `<small>Required · ${esc(row.required.map(ref => title(ref.project)).join(', '))}</small>` : ''}
+        ${emptySelection(row, pin.choices) ? `<div class="callout attn full">No mods selected. Pick an extra, remove this collection or confirm below.
+          <label class="lib-extra"><input type="checkbox" id="keep-empty-${esc(pin.id)}" data-lib-inactive="${esc(pin.id)}"${checked(inactive)}>
+            Keep ${esc(name)} inactive in this profile</label></div>` : ''}
         ${[...extras].map(([id, version]) => `<label class="lib-extra">
           <input type="checkbox" data-lib-extra="${esc(pin.id)}" id="lib-extra-${esc(pin.id)}.${esc(id)}"
             value="${esc(id)}"${checked(pin.choices.includes(id))}>
@@ -318,7 +341,7 @@ function changeSummary(view, before, original, isNew) {
   const { profile, result, title, ctx: { esc }, collections } = view;
   const lines = [];
   function line(label, values) {
-    if (values.length) lines.push(`<div><dt>${label}</dt><dd>${esc(values.join(', '))}</dd></div>`);
+    if (values.length) lines.push(`<div><dt>${esc(label)}</dt><dd>${esc(values.join(', '))}</dd></div>`);
   }
   function selections(rows, old, key, label) {
     const previous = new Map(old.map(pin => [key(pin), pin]));
@@ -336,6 +359,18 @@ function changeSummary(view, before, original, isNew) {
   }
   selections(profile.collections, original?.collections ?? [], pin => pin.id,
     pin => `${collections.get(pin.id)?.title ?? pin.id} r${pin.revision}`);
+  for (const pin of profile.collections) {
+    const prior = original?.collections.find(row => row.id === pin.id);
+    const label = collections.get(pin.id)?.title ?? pin.id;
+    const added = pin.choices.filter(id => !prior?.choices.includes(id));
+    const removed = (prior?.choices ?? []).filter(id => !pin.choices.includes(id));
+    const required = new Set(view.revision(pin)?.required.map(ref => ref.project));
+    const kept = new Set(result.items.map(ref => ref.project));
+    line(`${label} · Extras on`, added.map(title));
+    line(`${label} · Now required`, removed.filter(id => required.has(id)).map(title));
+    line(`${label} · Extras off`, removed.filter(id => !required.has(id)).map(id =>
+      title(id) + (kept.has(id) ? ' (still included by another selection)' : '')));
+  }
   if (!result.issues.length) {
     selections(result.items, before?.items ?? [], ref => ref.project, ref => `${title(ref.project)} ${ref.version}`);
     // A changed personal pin can leave the actual release untouched.
@@ -382,17 +417,24 @@ function review(ctx) {
   const view = inspectDraft(ctx);
   const { result } = view, { boot } = state;
   const saved = state.profiles.find(row => row.id === draft.id);
+  const editing = reviewState(draft, saved);
+  const concurrentEdit = editing.original !== stable(saved ?? null);
+  const noSpace = !saved && state.profiles.length >= 64;
+  const pendingEmpty = draft.collections.find(pin => emptySelection(view.revision(pin), pin.choices) && !editing.inactive.has(pin.id));
   const original = saved ?? selected(state);
   const before = original && resolveProfile(state.catalog, original);
   const compare = before && (blocked(before) || (before.active.length && !sameReleases(before.active, result.active)));
   const paintings = result.items.filter(ref => isPainting(view.manifest(ref)));
   const showFrameNote = (paintings.length || before?.painting) && (result.issues.length || paintings.length < 2);
-  const cannotSave = blocked(result);
-  const reason = stageBlocker(boot, result);
+  const cannotSave = blocked(result) || pendingEmpty || concurrentEdit || noSpace;
+  const reason = concurrentEdit ? 'The saved profile changed elsewhere. Keep your edits in a separate copy.'
+    : noSpace ? 'All 64 profile slots are in use. Free a slot in your library and return to this review.'
+    : pendingEmpty ? 'Decide how to handle the empty collection before saving.' : stageBlocker(boot, result);
   const explanation = saved ? `Saving updates ${esc(saved.name)} in your library.` :
     'Saving creates a separate profile. Your other profiles stay unchanged.';
   return `<header class="lead">
-      <div class="pair full"><h1>Review profile</h1>${ctx.link('library', 'Discard changes', 'smallbtn soft')}</div>
+      <div class="pair full"><h1>Review profile</h1><a class="smallbtn soft" href="#library" data-review-discard>Discard changes</a></div>
+      ${editing.notice ? `<p class="callout attn full" role="status">${esc(editing.notice)}</p>` : ''}
       <p>${explanation} Current game sessions keep their existing setup.</p>
     </header>
     <div class="split lib-review">
@@ -418,12 +460,13 @@ function review(ctx) {
           </label>
           <small id="lib-name-hint">Up to 64 characters</small>
           ${changeSummary(view, before, original, !saved)}
-          ${cannotSave ? `<div class="callout attn full column" role="status">Resolve the highlighted choices before saving.
+          ${blocked(result) || pendingEmpty ? `<div class="callout attn full column" role="status">Resolve the highlighted choices before saving.
             <button class="smallbtn" data-lib-action="resolve">${result.issues.length ? 'Check releases' : 'Review choices'}</button>
           </div>` : ''}
           <button class="btn full${reason ? ' primary' : ''}" data-lib-action="profile"${disabled(cannotSave)}>
             ${icon('save')} Save profile</button>
-          ${saved ? '<button class="smallbtn soft full" data-lib-action="copy">Keep the original and edit a copy</button>' : ''}
+          ${saved || concurrentEdit ? `<button class="smallbtn soft full" data-lib-action="copy"${disabled(state.profiles.length >= 64)}>Keep the original and edit a copy</button>` : ''}
+          ${noSpace || concurrentEdit ? ctx.link('library', 'Open library', 'smallbtn soft') : ''}
           <hr>
           <div class="eyebrow">${icon('monitor')}${webMode(boot)}</div>
           <p>${reason ? esc(reason) : 'After your last game session ends, restart the gateway to load this setup.'}</p>
@@ -437,7 +480,32 @@ function review(ctx) {
     </div>`;
 }
 
-function gateway({ state: { boot, catalogWarning }, esc, icon }) {
+function snapshotDetails(ctx, slot) {
+  const { state, esc } = ctx;
+  const snapshot = state.boot.snapshots?.[slot];
+  if (!snapshot) return '';
+  const { profile, currentBuild } = snapshot;
+  const current = state.profiles.find(row => row.id === profile.id);
+  const view = inspect(ctx, profile);
+  const saved = current ? stable(current) === stable(profile) ? 'Matches the saved profile.' :
+    'Differs from the saved profile.' : 'The original profile is no longer in the library.';
+  const rows = [
+    ...profile.collections.map(pin => `${view.collections.get(pin.id)?.title ?? pin.id} · revision ${pin.revision} · extras ${pin.choices.map(view.title).join(', ') || 'none'}`),
+    ...view.result.items.map(ref => `${view.title(ref.project)} · v${ref.version}`),
+    ...Object.entries(profile.winners).map(([target, id]) => `${targetLabel(target)} · ${view.title(id)}`)
+  ];
+  return `<details class="full wrap">
+    <summary>View saved choices · ${esc(snapshot.generation.slice(0, 8))}</summary>
+    <p>${saved} ${currentBuild ? '' : 'Review a copy for your current build and installation.'}</p>
+    <ul>${rows.map(row => `<li>${esc(row)}</li>`).join('')}</ul>
+    ${view.result.issues.map(issue => `<p class="warm">${esc(issue)}</p>`).join('')}
+    ${state.profiles.length >= 64 ? '<p>Free a profile slot to review a copy.</p>' :
+      `<button class="smallbtn soft" data-lib-action="snapshot" value="${slot}">Review as a new profile</button>`}
+  </details>`;
+}
+
+function gateway(ctx) {
+  const { state: { boot }, esc, icon } = ctx;
   const pending = boot.changed && pendingName(boot);
   const previous = previousName(boot);
   const canDisable = boot.mode !== 'none' && !boot.pendingStock && (boot.active || boot.pending || boot.approved);
@@ -449,6 +517,7 @@ function gateway({ state: { boot, catalogWarning }, esc, icon }) {
     <div class="column">
       <small>Last accepted setup</small>
       <strong>${esc(boot.active ? boot.activeName ?? boot.active : stockName)}</strong>
+      ${snapshotDetails(ctx, 'active')}
     </div>
     ${boot.needsReview ? '<div class="callout attn full">The game folder or build changed. Review the profile again or return to the original settings.</div>' : ''}
     ${boot.restartRequired ? `<div class="callout attn full">Restart required. This gateway still has the earlier
@@ -458,13 +527,15 @@ function gateway({ state: { boot, catalogWarning }, esc, icon }) {
       <div class="column">
         <small>${boot.starting ? 'Waiting for client confirmation' : 'Next gateway restart'}</small>
         <strong>${esc(pending)}</strong>
+        ${snapshotDetails(ctx, 'next')}
         ${boot.starting ? 'The Web Client must confirm the setup before the gateway accepts it.' : restart}
         <button class="smallbtn" data-lib-action="cancel">Cancel pending change</button>
       </div>
     </div>` : boot.restartRequired ? '' : '<p>Editing or switching profiles leaves the gateway setup unchanged.</p>'}
-    ${previous && boot.mode !== 'none' && !catalogWarning ? `<div class="column full">
+    ${previous && boot.mode !== 'none' ? `<div class="column full">
       <small>Previous setup · ${esc(previous)}</small>
-      ${!boot.previousStock && canStage(boot) ? `<button class="smallbtn" data-lib-action="restore">${icon('refresh')} Restore on next restart</button>` : ''}
+      ${snapshotDetails(ctx, 'previous')}
+      ${!boot.previousStock && canStage(boot) && boot.snapshots?.previous?.currentBuild !== false ? `<button class="smallbtn" data-lib-action="restore">${icon('refresh')} Restore on next restart</button>` : ''}
       ${!boot.changed ? '<button class="smallbtn soft" data-lib-action="forgetPrevious">Forget previous</button>'
         : '<small>Finish or cancel the pending change before forgetting this setup.</small>'}
     </div>` : ''}
@@ -480,9 +551,11 @@ function profiles(ctx) {
   const view = current && inspect(ctx, current);
   const others = state.profiles.filter(row => row !== current);
   const removed = lastRemoved.get(ctx.root);
+  const full = state.profiles.length >= 64;
+  const recovery = removed && recoveryProfile(state, removed);
   return `<div class="callout error full" role="alert" data-lib-error hidden></div>
     ${removed ? `<div class="callout pair full tight" role="status"><span>Removed ${esc(removed.name)}.</span>
-      <div class="row"><button class="smallbtn" data-lib-action="undo">Undo</button>
+      <div class="row"><button class="smallbtn" data-lib-action="undo"${disabled(full)}>${recovery.name === removed.name ? 'Undo' : 'Restore as ' + esc(recovery.name)}</button>
         <button class="smallbtn soft" data-lib-action="dismiss">Dismiss</button></div>
     </div>` : ''}
     <div class="split topGap lib-profiles">
@@ -491,7 +564,7 @@ function profiles(ctx) {
           <div class="pair full">
             <div class="column"><span class="eyebrow">${icon('user')} Editing profile</span><h2 tabindex="-1" id="lib-profile-title">${esc(current.name)}</h2></div>
             <div class="actions">
-              <button class="smallbtn" data-lib-action="copy">Make a copy</button>
+              <button class="smallbtn" data-lib-action="copy"${disabled(full)}>Make a copy</button>
               <button class="smallbtn primary" data-lib-action="edit">${icon('pencil')} Edit and review</button>
             </div>
           </div>
@@ -525,7 +598,8 @@ function profiles(ctx) {
         ${gateway(ctx)}
         <section class="box">
           <div class="pair full"><h3>Profiles</h3>
-            <button class="smallbtn" data-lib-action="new">${icon('plus')} New profile</button></div>
+            <button class="smallbtn" data-lib-action="new"${disabled(full)}>${icon('plus')} New profile</button></div>
+          ${full ? '<p class="callout attn">All 64 profile slots are in use. Remove an unused profile to make room.</p>' : ''}
           ${others.length ? `<p>Choose where to add mods and collections.</p>
             <div class="list">${others.map(row => `<div class="rowEntry">
               <strong class="flex">${esc(row.name)}</strong>
@@ -550,18 +624,18 @@ function catalogWarning({ state, esc }) {
   if (!state.catalogWarning || state.mode !== 'local') return '';
   return `<aside class="callout attn lib-warning" role="alert">
     <strong>Catalog needs attention.</strong> ${esc(state.catalogWarning)}
-    Reconfigure the gateway catalog before exporting or removing local imports.
+    Review affected listings under <a href="#library/imports">Local imports</a>. You can still export backups.
     <a href="#updates">Open updates</a>
   </aside>`;
 }
 
 function localEntries(state) {
-  if (state.catalogWarning) return [];
   const projects = new Set(state.localIds);
   const collections = new Set(state.localCollectionIds);
   return [
     ...state.catalog.collections.filter(item => collections.has(item.id)).map(item => ({ kind: 'collection', item })),
-    ...state.catalog.projects.filter(item => projects.has(item.id)).map(item => ({ kind: 'project', item }))
+    ...state.catalog.projects.filter(item => projects.has(item.id)).map(item => ({ kind: 'project', item })),
+    ...(state.unavailable ?? [])
   ];
 }
 
@@ -569,28 +643,48 @@ function localEntries(state) {
 // snapshots in both modes, which may differ from the current editor.
 function usedImports(state) {
   const used = new Map();
-  function remember(key, label) {
-    if (!used.has(key)) used.set(key, label);
+  function remember(key, group, id, reference) {
+    if (!used.has(key)) used.set(key, new Map());
+    const groups = used.get(key);
+    if (!groups.has(group)) groups.set(group, new Map());
+    groups.get(group).set(id, reference);
   }
   for (const profile of state.profiles) {
-    const label = `Used by profile ${profile.name}`;
-    for (const pin of profile.collections) remember('collection/' + pin.id, label);
-    for (const ref of profile.items) remember('project/' + ref.project, label);
-    for (const id of Object.values(profile.winners)) remember('project/' + id, label);
+    const held = key => remember(key, 'Profiles', profile.id, { label: profile.name, profile: profile.id });
+    for (const pin of profile.collections) held('collection/' + pin.id);
+    for (const ref of profile.items) held('project/' + ref.project);
+    for (const id of Object.values(profile.winners)) held('project/' + id);
   }
-  for (const collection of state.catalog.collections) {
-    for (const revision of collection.revisions) {
-      for (const ref of [...revision.required, ...revision.optional])
-        remember('project/' + ref.project, `Listed in ${collection.title} revision ${revision.revision}`);
+  for (const { kind, item, reason } of localEntries(state)) {
+    if (kind === 'collection') {
+      for (const rev of item.revisions) {
+        const path = 'collection/' + item.id + '/' + rev.revision;
+        for (const ref of [...rev.required, ...rev.optional])
+          remember('project/' + ref.project, 'Collections', path, { label: item.title + ' · r' + rev.revision, path: !reason && path });
+      }
+    } else {
+      for (const { manifest } of item.releases) {
+        const path = 'project/' + item.id + '/' + manifest.version;
+        for (const id of Object.keys(manifest.requires))
+          remember('project/' + id, 'Dependent projects', path, { label: item.title + ' · v' + manifest.version, path: !reason && path });
+      }
     }
   }
-  for (const project of state.catalog.projects) {
-    for (const { manifest } of project.releases) {
-      for (const id of Object.keys(manifest.requires))
-        remember('project/' + id, `Required by ${project.title} v${manifest.version}`);
-    }
+  for (const snapshot of state.snapshotUses ?? []) {
+    for (const key of snapshot.keys) remember(key, 'Gateway setups', snapshot.label, { label: snapshot.label });
   }
   return used;
+}
+
+function blockers(ctx, groups) {
+  if (!groups) return '';
+  const count = [...groups.values()].reduce((sum, rows) => sum + rows.size, 0);
+  const link = ref => ref.path ? ctx.link(ref.path, ref.label, 'lnk')
+    : ref.profile ? `<button class="lnk" data-lib-action="inspectProfile" value="${ctx.esc(ref.profile)}">${ctx.esc(ref.label)}</button>`
+    : ctx.esc(ref.label);
+  return `<details class="wrap"><summary>In use · ${count} ${count === 1 ? 'reference' : 'references'}</summary>
+    ${[...groups].map(([label, rows]) => `<h4>${ctx.esc(label)}</h4>
+      <ul>${[...rows.values()].map(ref => `<li>${link(ref)}</li>`).join('')}</ul>`).join('')}</details>`;
 }
 
 function localImports(ctx) {
@@ -602,8 +696,8 @@ function localImports(ctx) {
     ? `<section class="box">
         <h3>Catalog space</h3>
         <meter class="full" min="0" max="${catalogLimit}" value="${catalogBytes}" aria-label="Catalog space used"></meter>
-        <strong>${size(catalogBytes)} of 2 MiB ${state.catalogWarning ? 'visible' : 'used'}</strong>
-        <small>${state.catalogWarning ? 'Hidden imports excluded above.' :
+        <strong>${size(catalogBytes)} of 2 MiB ${state.unavailable?.length ? 'visible' : 'used'}</strong>
+        <small>${state.unavailable?.length ? 'Hidden imports excluded above.' :
           size(Math.max(0, catalogLimit - catalogBytes)) + ' available.'} About ${size(localBytes)} in local imports.</small>
         <p>The limit includes the shared catalog. Removing a profile alone leaves the imported releases here.</p>
       </section>` : '';
@@ -611,10 +705,13 @@ function localImports(ctx) {
     <div class="split topGap">
       <section class="box">
         <h2 tabindex="-1" id="lib-imports">Local imports</h2>
-        ${state.catalogWarning ? '<p>Cleanup is unavailable until the local catalog is restored.</p>'
-          : entries.length ? `<p>Export a backup before removing an import. The gateway protects releases used by profiles,
+        ${state.deferred?.length ? `<details class="callout attn full" open><summary>Deferred public listings · ${state.deferred.length}</summary>
+          <p>Your local releases keep their original IDs. To use a deferred public listing, back up the conflicting import, review its references and remove it when ready.</p>
+          <ul>${state.deferred.map(row => `<li>${esc(row.title)} · ${esc(row.kind)} <code>${esc(row.id)}</code> · ${esc(row.reason)}</li>`).join('')}</ul>
+        </details>` : ''}
+        ${entries.length ? `<p>Export a backup before removing an import. The gateway protects releases used by profiles,
             dependencies and current, pending or previous setups in Solo and Multi.</p>
-          <div class="list">${entries.map(({ kind, item }) => {
+          <div class="list">${entries.map(({ kind, item, reason }) => {
             const project = kind === 'project';
             const painting = project && isPainting(item.releases[0].manifest);
             const count = project ? item.releases.length : item.revisions.length;
@@ -622,9 +719,11 @@ function localImports(ctx) {
             const source = used.get(kind + '/' + item.id);
             const backup = painting ? 'Export with artwork' : 'Export JSON';
             return `<article class="lib-import">
-              <div class="column"><h3><a class="featureTitle" href="#${kind}/${esc(item.id)}">${esc(item.title)}</a></h3>
+              <div class="column"><h3>${reason ? esc(item.title) : `<a class="featureTitle" href="#${kind}/${esc(item.id)}">${esc(item.title)}</a>`}</h3>
+                <small><code>${esc(item.id)}</code></small>
+                ${reason ? `<p class="warm">Unavailable · ${esc(reason)}</p>` : ''}
                 <small>By ${esc(item.by)} · ${count} ${project ? 'release' : 'revision'}${count === 1 ? '' : 's'} · ${size(bytes)}</small>
-                ${source ? `<small class="warm">${esc(source)}</small>` : ''}
+                ${blockers(ctx, source)}
                 <small>${painting ? 'This backup includes the artwork for every release. Keep it private unless you have permission to share it.'
                   : project ? 'The backup includes all releases of this project.'
                   : 'The backup lists all revisions. Export the referenced local projects separately.'}</small>
@@ -643,10 +742,10 @@ function localImports(ctx) {
 }
 
 async function exportImport(ctx, kind, item) {
-  const data = kind === 'project' ? validateProject(item) : validateCollectionExport({
+  const data = kind === 'project' ? validateProject(item) : validateCollectionExportShape({
     kind: 'outpost-collection', schema: 1, collection: item,
     revision: Math.max(...item.revisions.map(pin => pin.revision)), choices: []
-  }, ctx.state.catalog);
+  });
   await ctx.save(`outpost-${kind}-${item.id}.json`, data);
   ctx.notify('Download requested. Check the backup before removing the import.');
 }
@@ -691,7 +790,7 @@ function browserCard(ctx, key, following) {
       ${change ? `<span class="badge yellow">${esc(change)}</span>` : ''}
       ${row ? `<h3><a href="#${esc(key)}">${esc(label)}</a></h3>
         <small>By ${esc(row.item.by)}</small><p>${esc(change ? row.notes : row.item.description)}</p>`
-        : `<h3>${esc(label)}</h3><p>This listing is missing from the current catalog.</p>`}
+        : `<h3>${esc(label)}</h3><p>This listing is missing from the current catalog.</p>${successorOffer(ctx, key)}`}
       <div class="card-bottom">
         ${row ? action(!following, false) : ''}
         ${action(following, true)}
@@ -715,7 +814,7 @@ export function followedUpdates(ctx) {
         <div class="info flex">
           <span class="badge yellow">${esc(shelf.changes.get(key))}</span>
           ${row ? `<h3><a class="featureTitle" href="#${esc(key)}">${esc(row.item.title)}</a></h3>
-            <p>${esc(row.notes)}</p>` : `<h3>${esc(key)}</h3><p>This listing is unavailable.</p>`}
+            <p>${esc(row.notes)}</p>` : `<h3>${esc(key)}</h3><p>This listing is unavailable.</p>${successorOffer(ctx, key)}`}
         </div>
         <button type="button" class="smallbtn soft" data-acknowledge="${esc(key)}"
           aria-label="Mark as read · ${esc(row?.item.title || key)}">${icon('check')}Mark as read</button>
@@ -845,6 +944,11 @@ function newProfile(state, source) {
   }
 }
 
+function recoveryProfile(state, removed) {
+  const taken = state.profiles.some(row => row.name.trim().toLowerCase() === removed.name.trim().toLowerCase());
+  return taken ? { ...removed, name: newProfile(state, removed).name } : removed;
+}
+
 function editDraft(ctx, control) {
   const { draft } = ctx;
   const { dataset, value } = control;
@@ -856,7 +960,12 @@ function editDraft(ctx, control) {
         if (target.endsWith('.Highlight') && !options.includes(draft.winners[target])) delete draft.winners[target];
       }
     }
+  } else if (dataset.libInactive) {
+    const accepted = reviews.get(draft).inactive;
+    if (control.checked) accepted.add(dataset.libInactive);
+    else accepted.delete(dataset.libInactive);
   } else if (dataset.libExtra) {
+    reviews.get(draft).inactive.delete(dataset.libExtra);
     const pin = draft.collections.find(row => row.id === dataset.libExtra);
     if (control.checked) pin.choices.push(value);
     else pin.choices = pin.choices.filter(id => id !== value);
@@ -887,12 +996,13 @@ export function bindLibrary(ctx) {
   displayArtwork(ctx, page);
   const error = page.querySelector('[data-lib-error]');
   const name = page.querySelector('#lib-name');
+  page.querySelector('[data-review-discard]')?.addEventListener('click', () => { ctx.draft = null; });
   name?.addEventListener('input', () => {
     ctx.draft.name = name.value;
     name.setCustomValidity('');
   });
   page.addEventListener('change', event => {
-    if (event.target.matches('[data-lib-winner], [data-lib-extra], [data-lib-pin]')) editDraft(ctx, event.target);
+    if (event.target.matches('[data-lib-winner], [data-lib-extra], [data-lib-pin], [data-lib-inactive]')) editDraft(ctx, event.target);
   });
   page.addEventListener('click', async event => {
     const button = event.target.closest('button');
@@ -907,9 +1017,19 @@ export function bindLibrary(ctx) {
     if (error) error.hidden = true;
     try {
       if (action === 'new') return await ctx.review(newProfile(state));
+      if (action === 'inspectProfile') {
+        await ctx.mutate('select', { id });
+        if (root.contains(page)) ctx.go('library');
+        return;
+      }
+      if (action === 'snapshot') {
+        const snapshot = state.boot.snapshots?.[id];
+        if (!snapshot?.profile) throw new Error('This saved setup is unavailable. Reopen the library.');
+        return await ctx.review(newProfile(state, snapshot.profile));
+      }
       if (action === 'edit') return await ctx.review(structuredClone(current));
       if (action === 'copy') return await ctx.review(newProfile(state, name ? ctx.draft : current));
-      if (action === 'resolve') return page.querySelector('#lib-issues, [data-lib-unsettled] input')?.focus();
+      if (action === 'resolve') return page.querySelector('#lib-issues, [data-lib-unsettled] input, [data-lib-inactive]:not(:checked)')?.focus();
       if (action === 'dismiss') {
         lastRemoved.delete(root);
         return ctx.render();
@@ -923,13 +1043,15 @@ export function bindLibrary(ctx) {
           name.reportValidity();
           return;
         }
+        const baseline = reviews.get(profile);
+        if (baseline?.original !== stable(state.profiles.find(row => row.id === profile.id) ?? null)) return ctx.render();
         payload = { profile };
         if (action === 'stage') payload.binding = state.boot.binding;
       } else if (action === 'undo') {
         const profile = lastRemoved.get(root);
         if (!profile || state.profiles.some(row => row.id === profile.id))
           throw new Error('This profile can no longer be restored.');
-        payload = { profile };
+        payload = { profile: recoveryProfile(state, profile) };
       } else if (action === 'exportImport' || action === 'removeImport') {
         const kind = button.dataset.libKind;
         const match = localEntries(state).find(entry => entry.kind === kind && entry.item.id === id);
@@ -942,7 +1064,7 @@ export function bindLibrary(ctx) {
         payload = { kind, id };
       } else if (action === 'forgetPrevious') {
         const previous = previousName(state.boot);
-        if (!previous || state.boot.changed || state.catalogWarning) throw new Error('This fallback is unavailable.');
+        if (!previous || state.boot.changed) throw new Error('This fallback is unavailable.');
         if (!await confirmRemoval(page, `Forget “${previous}”?`,
           `You will lose the previous ${webMode(state.boot)} setup and cannot undo this action. The current setup, saved profiles and imports stay intact.`,
           'Forget previous')) return;
@@ -977,6 +1099,18 @@ export function bindLibrary(ctx) {
       if (notices[action]) ctx.notify(notices[action]);
     } catch (reason) {
       controls.forEach(control => { control.disabled = false; });
+      if (name && ctx.draft && /library changed in another tab/i.test(reason.message)) {
+        const draft = ctx.draft;
+        try {
+          await ctx.refresh();
+          const editing = reviews.get(draft);
+          if (editing) editing.notice = 'The library changed in another tab. Your edits are still here. Review the refreshed selections before saving.';
+          if (root.contains(page) && ctx.draft === draft) ctx.render();
+          return;
+        } catch (refreshError) {
+          reason = new Error('Your draft is still open. Could not refresh the library. ' + refreshError.message);
+        }
+      }
       if (!error) return ctx.notify(reason.message);
       error.textContent = reason.message;
       error.hidden = false;
