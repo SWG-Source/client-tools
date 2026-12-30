@@ -24,8 +24,8 @@ import {
 import * as flywheelRemotes from '../tools/flywheel-remotes.mjs';
 import { runGateRemotes } from '../tools/flywheel-remotes.mjs';
 
-const VALID_FORK_HTTPS = 'https://github.com/Akilleez-QA/swg-web-client.git';
-const VALID_FORK_SSH = 'git@github.com:Akilleez-QA/swg-web-client.git';
+const VALID_FORK_HTTPS = 'https://git.invalid/Archive-Team/sample-project.git';
+const VALID_FORK_SSH = 'git@git.invalid:Archive-Team/sample-project.git';
 const ALLOWLISTED_MIRROR_REL = 'engine/client/library/clientAudio/src/win32/AudioNextGenFallback.h';
 
 // Deterministic Mulberry32 PRNG (no Math.random anywhere).
@@ -725,7 +725,7 @@ test('W9 fuzz (flywheel-remotes): strict Object.keys export and return-shape che
   }
 });
 
-test('W9 fuzz (flywheel-remotes): randomized port/trailing-dot Cekis rewrites fail closed without leaking URLs', (t) => {
+test('W9 fuzz (flywheel-remotes): randomized port/trailing-dot Central rewrites fail closed without leaking URLs', (t) => {
   const rng = makeRng(0x57390008);
   const schemes = [
     { prefix: 'https://', sep: '/' },
@@ -736,7 +736,7 @@ test('W9 fuzz (flywheel-remotes): randomized port/trailing-dot Cekis rewrites fa
   ];
   const dots = ['', '.'];
   const ports = ['', ':22', ':443', ':8443'];
-  const tails = ['', '/', '/swg-web-client.git'];
+  const tails = ['', '/', '/sample-project.git'];
   const directives = ['insteadOf', 'pushInsteadOf', 'INSTEADOF', 'PUSHINSTEADOF'];
 
   for (let trial = 0; trial < 20; trial += 1) {
@@ -744,23 +744,23 @@ test('W9 fuzz (flywheel-remotes): randomized port/trailing-dot Cekis rewrites fa
     const scheme = rng.pick(schemes);
     const dot = rng.pick(dots);
     const port = scheme.sep === ':' ? '' : rng.pick(ports);
-    const host = rng.chance(0.4) ? 'GITHUB.COM' : 'github.com';
-    const owner = rng.chance(0.5) ? 'CEKIS' : 'Cekis';
+    const host = rng.chance(0.4) ? 'GIT.INVALID' : 'git.invalid';
+    const owner = rng.chance(0.5) ? 'CENTRAL' : 'Central';
     const tail = rng.pick(tails);
-    const cekisUrl = `${scheme.prefix}${host}${dot}${port}${scheme.sep}${owner}${tail}`;
+    const centralUrl = `${scheme.prefix}${host}${dot}${port}${scheme.sep}${owner}${tail}`;
     const mirrorUrl = `https://mirror-${secret}.example/`;
     const directive = rng.pick(directives);
     const putInBase = rng.chance(0.5);
 
     const repo = makeGitRepo(t, { forkUrl: VALID_FORK_HTTPS });
     if (putInBase) {
-      repo.git('config', `url.${cekisUrl}.${directive}`, mirrorUrl);
+      repo.git('config', `url.${centralUrl}.${directive}`, mirrorUrl);
     } else {
-      repo.git('config', `url.${mirrorUrl}.${directive}`, cekisUrl);
+      repo.git('config', `url.${mirrorUrl}.${directive}`, centralUrl);
     }
     const res = repo.check();
     assert.deepEqual(Object.keys(res), ['ok', 'targets', 'head', 'branch']);
-    assert.equal(res.ok, false, `trial ${trial} bypassed with ${cekisUrl} (${directive}, base=${putInBase})`);
+    assert.equal(res.ok, false, `trial ${trial} bypassed with ${centralUrl} (${directive}, base=${putInBase})`);
     assert.ok(res.targets.includes('other'), `trial ${trial} expected 'other', got ${JSON.stringify(res.targets)}`);
     assert.equal(JSON.stringify(res).includes(secret), false, `trial ${trial} leaked secret`);
   }
@@ -815,16 +815,16 @@ test('W9 fuzz (flywheel-remotes): broad-prefix insteadOf and pushInsteadOf acros
   assert.equal(cleanRes.ok, true);
 });
 
-test('W9 BUG repro (flywheel-remotes): PROTECTED_ORIGIN_RE misses double-slash github.com//Cekis URL', (t) => {
+test('W9 BUG repro (flywheel-remotes): PROTECTED_ORIGIN_RE misses double-slash git.invalid//Central URL', (t) => {
   const repo = makeGitRepo(t, { forkUrl: VALID_FORK_HTTPS });
-  repo.git('config', 'url.https://github.com//Cekis/swg-web-client.git.insteadOf', 'https://mirror.example/');
+  repo.git('config', 'url.https://git.invalid//Central/sample-project.git.insteadOf', 'https://mirror.example/');
   const res = repo.check();
   assert.equal(res.ok, false);
 });
 
-test('W9 BUG repro (flywheel-remotes): PROTECTED_ORIGIN_RE misses empty-port github.com:/Cekis URL', (t) => {
+test('W9 BUG repro (flywheel-remotes): PROTECTED_ORIGIN_RE misses empty-port git.invalid:/Central URL', (t) => {
   const repo = makeGitRepo(t, { forkUrl: VALID_FORK_HTTPS });
-  repo.git('config', 'url.https://github.com:/Cekis/swg-web-client.git.insteadOf', 'https://mirror.example/');
+  repo.git('config', 'url.https://git.invalid:/Central/sample-project.git.insteadOf', 'https://mirror.example/');
   const res = repo.check();
   assert.equal(res.ok, false);
 });

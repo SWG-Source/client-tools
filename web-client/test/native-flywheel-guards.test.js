@@ -35,8 +35,8 @@ const doctorScript = join(repoRoot, 'tools', 'flywheel-doctor.mjs');
 const summaryScript = join(repoRoot, 'tools', 'flywheel-summary.mjs');
 const shipScript = join(repoRoot, 'tools', 'flywheel-ship.mjs');
 
-const VALID_ORIGIN = 'https://github.com/Cekis/swg-web-client.git';
-const VALID_FORK = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_ORIGIN = 'https://git.invalid/Central/sample-project.git';
+const VALID_FORK = 'https://git.invalid/Archive-Team/sample-project.git';
 
 const CPU_ENV = {
   ...process.env,
@@ -331,8 +331,8 @@ test('origin != no_push rejects case variance, whitespace, duplicate no_push, an
 
 test('credentialed origin and fork push URLs never leak tokens in doctor, summary, or ship output', t => {
   const token = 'glpat-SUPER_SECRET_GUARD_TOKEN_98765';
-  const badOrigin = `https://oauth2:${token}@github.com/Cekis/swg-web-client.git`;
-  const badFork = `https://user:${token}@github.com/Akilleez-QA/swg-web-client.git`;
+  const badOrigin = `https://oauth2:${token}@git.invalid/Central/sample-project.git`;
+  const badFork = `https://user:${token}@git.invalid/Archive-Team/sample-project.git`;
 
   const fx = createRepo(t, { withShipCopy: true, originPush: badOrigin, forkPush: badFork });
   const hist = join(fx.dir, 'h.jsonl');
@@ -344,7 +344,7 @@ test('credentialed origin and fork push URLs never leak tokens in doctor, summar
   });
   assert.equal(docJson.status, 1);
   assert.doesNotMatch(docJson.stdout + docJson.stderr, new RegExp(token));
-  assert.doesNotMatch(docJson.stdout + docJson.stderr, /github\.com\/Cekis|oauth2:/);
+  assert.doesNotMatch(docJson.stdout + docJson.stderr, /git\.invalid\/Central|oauth2:/);
 
   const docText = spawnSync(process.execPath, [doctorScript, '--root', fx.root], {
     encoding: 'utf8',
@@ -408,7 +408,7 @@ test('missing fork remote with origin=no_push refuses in doctor, summary, and sh
 
   const ship = fx.runShip(['-m', 'should abort before commit']);
   assert.notEqual(ship.status, 0);
-  assert.match(ship.stderr, /ABORT: fork push URL is missing or unexpected, expected Akilleez-QA\/swg-web-client/);
+  assert.match(ship.stderr, /ABORT: fork push URL is missing or unexpected/);
   assert.equal(fx.git('rev-parse', 'HEAD').trim(), fx.initialHead);
   assert.equal(fx.git('diff', '--cached', '--name-only').trim(), 'staged.txt');
   assert.equal(readJsonLines(fx.evalLog).length, 0);
@@ -416,9 +416,9 @@ test('missing fork remote with origin=no_push refuses in doctor, summary, and sh
 
 test('fork push URL spoofing, plaintext HTTP, valid-fetch/bad-push, and duplicate identical URLs are refused', t => {
   const badPushUrls = [
-    'https://github.com/Akilleez-QA/swg-web-client.git.evil.example',
-    'https://github.com.evil.example/Akilleez-QA/swg-web-client.git',
-    'http://github.com/Akilleez-QA/swg-web-client.git',
+    'https://git.invalid/Archive-Team/sample-project.git.evil.example',
+    'https://git.invalid.evil.example/Archive-Team/sample-project.git',
+    'http://git.invalid/Archive-Team/sample-project.git',
     'no_push',
   ];
 
@@ -451,11 +451,11 @@ test('fork push URL spoofing, plaintext HTTP, valid-fetch/bad-push, and duplicat
 
 test('cross-tool fork URL policy: SSH, trailing slash, and case variants pass doctor/summary but abort in ship', t => {
   const variants = [
-    'ssh://git@github.com/Akilleez-QA/swg-web-client.git',
-    'ssh://git@github.com/Akilleez-QA/swg-web-client',
-    'git@github.com:Akilleez-QA/swg-web-client.git',
-    'https://github.com/Akilleez-QA/swg-web-client/',
-    'https://github.com/akilleez-qa/swg-web-client.git',
+    'ssh://git@git.invalid/Archive-Team/sample-project.git',
+    'ssh://git@git.invalid/Archive-Team/sample-project',
+    'git@git.invalid:Archive-Team/sample-project.git',
+    'https://git.invalid/Archive-Team/sample-project/',
+    'https://git.invalid/archive-team/sample-project.git',
   ];
 
   for (const url of variants) {
@@ -669,7 +669,7 @@ test('detached HEAD in flywheel-ship: refuses dirty/bad-origin and ships clean r
   assert.match(bRes.stderr, /ABORT: origin push URL is unexpected, expected no_push/);
   assert.equal(readJsonLines(bad.evalLog).length, 0);
 
-  // Clean detached HEAD behind fork/main rebases, updates local/akilleez-flywheel, and pushes exact SHA.
+  // Clean detached HEAD behind fork/main rebases, updates local/flywheel, and pushes exact SHA.
   const h = createBareForkHarness(t);
   writeRel(h.sibling, 'peer.txt', 'peer advance\n');
   h.runGit(h.sibling, 'add', 'peer.txt');
@@ -686,7 +686,7 @@ test('detached HEAD in flywheel-ship: refuses dirty/bad-origin and ships clean r
   assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
   const shippedHead = h.git('rev-parse', 'HEAD').trim();
   assert.equal(h.git('branch', '--show-current').trim(), '');
-  assert.equal(h.git('rev-parse', 'refs/heads/local/akilleez-flywheel').trim(), shippedHead);
+  assert.equal(h.git('rev-parse', 'refs/heads/local/flywheel').trim(), shippedHead);
   assert.equal(h.runGit(h.bareFork, 'rev-parse', 'refs/heads/main'), shippedHead);
   h.git('merge-base', '--is-ancestor', peerHead, shippedHead);
   assert.match(res.stdout, /rebased=true, attempts=1, origin=no_push/);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fast CPU-only read-only health check for the Akilleez-QA/swg-web-client fork.
+// Read-only Web Client health checks.
 import { execFile, spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -73,7 +73,8 @@ function redactSecrets(text) {
     .replace(/(^|[\s'"`(\[\x7b<=,:;])(?:\/(?!\/)[^\s/'"`<>#,;\])\x7d]+(?:\/[^\s/'"`<>#,;\])\x7d]*)+|[A-Za-z]:[\\/][^\s'"`<>#,;\])\x7d]*|\\\\[^\s\\'"`<>#,;\])\x7d]+\\[^\s'"`<>#,;\])\x7d]*)/g, '$1[PATH]')
     .replace(/[\r\n]+/g, '');
 }
-const FORK_PUSH_RE = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)Akilleez-QA\/swg-web-client(?:\.git)?\/?$/i;
+// Only the standalone tests use this reserved address.
+const FORK_PUSH_RE = /^(?:https:\/\/git\.invalid\/|git@git\.invalid:|ssh:\/\/git@git\.invalid\/)Archive-Team\/sample-project(?:\.git)?\/?$/i;
 
 const CPU_ENV = {
   ...process.env,
@@ -274,7 +275,7 @@ export function checkForkRemote(repoRoot) {
   return {
     ok,
     state: ok ? 'fork' : 'other',
-    detail: ok ? 'Akilleez-QA/swg-web-client' : 'fork push URL does not match Akilleez-QA/swg-web-client',
+    detail: ok ? 'test fixture' : 'fork push URL does not match the test fixture',
   };
 }
 
@@ -802,10 +803,12 @@ export async function checkSyntax(
 
 export async function runDoctor(repoRoot = DEFAULT_REPO_ROOT, options = {}) {
   const t0 = Date.now();
+  // The standalone publishing checks do not apply to a nested package.
+  const prefix = gitRun(repoRoot, ['rev-parse', '--show-prefix']);
+  const nested = prefix.status === 0 && !prefix.error && !prefix.signal && Boolean(prefix.stdout.trim());
   const checks = {
     node: checkNodeVersion(options.nodeVersion),
-    origin: checkOriginRemote(repoRoot),
-    fork: checkForkRemote(repoRoot),
+    ...(!nested && { origin: checkOriginRemote(repoRoot), fork: checkForkRemote(repoRoot) }),
     ownFiles: checkOwnFiles(repoRoot),
     forbiddenTokens: checkForbiddenTokens(repoRoot),
     trackedFiles: checkTrackedSecretsAndTres(repoRoot),

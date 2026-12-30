@@ -207,7 +207,7 @@ test('flywheel scripts strip all GIT_CONFIG_* env vars and set GIT_CONFIG_NOSYST
   const gitEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: emptyCfg };
   spawnSync('git', ['init', '-q', '-b', 'main', repo], { env: gitEnv });
   spawnSync('git', ['-C', repo, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgSign=false', 'commit', '-q', '--allow-empty', '-m', 'init'], { env: gitEnv });
-  spawnSync('git', ['-C', repo, 'remote', 'add', 'fork', 'https://github.com/Akilleez-QA/swg-web-client.git'], { env: gitEnv });
+  spawnSync('git', ['-C', repo, 'remote', 'add', 'fork', 'https://git.invalid/Archive-Team/sample-project.git'], { env: gitEnv });
 
   const prev = {
     GIT_CONFIG_COUNT: process.env.GIT_CONFIG_COUNT,
@@ -215,8 +215,8 @@ test('flywheel scripts strip all GIT_CONFIG_* env vars and set GIT_CONFIG_NOSYST
     GIT_CONFIG_VALUE_0: process.env.GIT_CONFIG_VALUE_0,
   };
   process.env.GIT_CONFIG_COUNT = '1';
-  process.env.GIT_CONFIG_KEY_0 = 'url.https://github.com/Cekis/swg-web-client.git.insteadOf';
-  process.env.GIT_CONFIG_VALUE_0 = 'https://github.com/Akilleez-QA/swg-web-client.git';
+  process.env.GIT_CONFIG_KEY_0 = 'url.https://git.invalid/Central/sample-project.git.insteadOf';
+  process.env.GIT_CONFIG_VALUE_0 = 'https://git.invalid/Archive-Team/sample-project.git';
   try {
     const res = runGateRemotes(repo);
     assert.equal(res.ok, true);

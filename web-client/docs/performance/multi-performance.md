@@ -63,7 +63,7 @@ The [per-view table](data/views-1080p.csv) lists every camera in all 27 qualifyi
 
 ## Test conditions
 
-The 28 December 2026 tests used Web Client [`d6be7a8f`](https://github.com/Cekis/swg-web-client/commit/d6be7a8f583a7ca25adb73befaa824c54ebe223d), Memory64 and shared WebGL 2 on a Ryzen 9 7950X and GeForce RTX 4080. Each view used 1920 × 1080. Headless Chromium 159 requested uncapped rendering with vertical sync off. The game limit was zero. The 30 and 60 Hz figures apply those deadlines to the same uncapped intervals.
+The 28 December 2026 tests used Web Client build `d6be7a8f583a7ca25adb73befaa824c54ebe223d`, Memory64 and shared WebGL 2 on a Ryzen 9 7950X and GeForce RTX 4080. Each view used 1920 × 1080. Headless Chromium 159 requested uncapped rendering with vertical sync off. The game limit was zero. The 30 and 60 Hz figures apply those deadlines to the same uncapped intervals.
 
 <details>
 <summary><strong>Clocks, sampling and exclusions</strong></summary>

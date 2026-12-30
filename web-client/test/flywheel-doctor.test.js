@@ -28,8 +28,8 @@ const CPU_ENV = {
   __GLX_VENDOR_LIBRARY_NAME: 'mesa',
 };
 
-const VALID_ORIGIN = 'https://github.com/Cekis/swg-web-client.git';
-const VALID_FORK = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_ORIGIN = 'https://git.invalid/Central/sample-project.git';
+const VALID_FORK = 'https://git.invalid/Archive-Team/sample-project.git';
 
 function writeRel(root, rel, content) {
   const full = join(root, rel);
@@ -107,7 +107,7 @@ test('healthy synthetic repo passes all checks and CLI exits 0 with human and JS
   assert.equal(cliText.status, 0, cliText.stderr || cliText.stdout);
   assert.match(cliText.stdout, /^flywheel:doctor: PASS \(7\/7 checks,/);
   assert.match(cliText.stdout, /\[PASS\] origin: no_push/);
-  assert.match(cliText.stdout, /\[PASS\] fork: Akilleez-QA\/swg-web-client/);
+  assert.match(cliText.stdout, /\[PASS\] fork: test fixture/);
 
   const cliJson = spawnSync(process.execPath, [doctorScript, '--root', root, '--json'], { encoding: 'utf8', env: CPU_ENV });
   assert.equal(cliJson.status, 0, cliJson.stderr || cliJson.stdout);
@@ -132,7 +132,7 @@ test('origin and fork remote checks catch unlocked, mismatched, missing, and sec
   assert.equal(checkOriginRemote(root).ok, false);
   assert.equal(checkOriginRemote(root).state, 'multiple');
 
-  git('remote', 'set-url', '--push', 'fork', 'git@github.com:Akilleez-QA/swg-web-client.git');
+  git('remote', 'set-url', '--push', 'fork', 'git@git.invalid:Archive-Team/sample-project.git');
   assert.equal(checkForkRemote(root).ok, true);
 
   git('remote', 'set-url', '--push', 'fork', 'https://example.invalid/other/fork.git');

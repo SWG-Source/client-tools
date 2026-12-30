@@ -32,7 +32,7 @@ const CPU_ENV = {
   __GLX_VENDOR_LIBRARY_NAME: 'mesa',
 };
 
-const VALID_FORK_URL = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_FORK_URL = 'https://git.invalid/Archive-Team/sample-project.git';
 
 function makeTemp(t, prefix = 'w6-rt91-') {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -90,7 +90,7 @@ function makeShipRepo(t, { shimExtra = '' } = {}) {
   git(repo, ['commit', '-q', '-m', 'seed']);
   const head = git(repo, ['rev-parse', 'HEAD']);
   git(repo, ['push', '-q', bareFork, `${head}:refs/heads/main`, `${head}:refs/heads/dev-build`]);
-  git(repo, ['remote', 'add', 'origin', 'https://github.com/Cekis/swg-web-client.git']);
+  git(repo, ['remote', 'add', 'origin', 'https://git.invalid/Central/sample-project.git']);
   git(repo, ['remote', 'set-url', '--push', 'origin', 'no_push']);
   git(repo, ['remote', 'add', 'fork', VALID_FORK_URL]);
   git(repo, ['update-ref', 'refs/remotes/fork/main', head]);
@@ -293,15 +293,15 @@ test('RT-91 flywheel-ship strips extra git/loader env vars, fetches --no-tags, u
 
   // Protected origin rewrite edge cases: :443, trailing dot, percent encoding, double encoding, malformed %ZZ, //, ?
   const bypassUrls = [
-    'https://github.com:443/Cekis/swg-web-client.git',
-    'https://github.com./Cekis/swg-web-client.git',
-    'https://github.com.:443/Cekis/swg-web-client.git',
-    'https://github.com/%43ekis/swg-web-client.git',
-    'https://%67ithub.com/%43%65kis/swg-web-client.git',
-    'https://github.com/%2543ekis/swg-web-client.git',
-    'https://github.com/%43ekis/%ZZ',
-    'https://github.com//cekis/swg-web-client.git',
-    'https://github.com/cekis?ref=main',
+    'https://git.invalid:443/Central/sample-project.git',
+    'https://git.invalid./Central/sample-project.git',
+    'https://git.invalid.:443/Central/sample-project.git',
+    'https://git.invalid/%43entral/sample-project.git',
+    'https://%67it.invalid/%43%65ntral/sample-project.git',
+    'https://git.invalid/%2543entral/sample-project.git',
+    'https://git.invalid/%43entral/%ZZ',
+    'https://git.invalid//central/sample-project.git',
+    'https://git.invalid/central?ref=main',
   ];
   for (const url of bypassUrls) {
     const b = makeShipRepo(t);

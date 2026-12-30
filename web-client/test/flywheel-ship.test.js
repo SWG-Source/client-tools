@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const shipSrc = join(repoRoot, 'tools', 'flywheel-ship.mjs');
 
-const VALID_FORK_URL = 'https://github.com/Akilleez-QA/swg-web-client.git';
-const VALID_FORK_URL_NO_EXT = 'https://github.com/Akilleez-QA/swg-web-client';
+const VALID_FORK_URL = 'https://git.invalid/Archive-Team/sample-project.git';
+const VALID_FORK_URL_NO_EXT = 'https://git.invalid/Archive-Team/sample-project';
 
 const CPU_ENV = {
   ...process.env,
@@ -360,7 +360,7 @@ function commitInSibling(harness, file, content, msg) {
 
 test('aborts when origin push URL is not no_push (without running eval or pushing)', () => {
   const badUrls = [
-    'https://github.com/Cekis/swg-web-client.git',
+    'https://git.invalid/Central/sample-project.git',
     'file:///tmp/unlocked-origin.git',
     '',
   ];
@@ -376,20 +376,20 @@ test('aborts when origin push URL is not no_push (without running eval or pushin
   }
 });
 
-test('aborts when fork push URL is not Akilleez-QA/swg-web-client', () => {
+test('aborts when fork push URL is not Archive-Team/sample-project', () => {
   const badUrls = [
-    'https://github.com/Cekis/swg-web-client.git',
-    'https://github.com/Akilleez-QA/other-repo.git',
-    'git@github.com:Akilleez-QA/swg-web-client.git',
-    'https://github.com/Akilleez-QA/swg-web-client.git/extra',
-    'https://evil.example/Akilleez-QA/swg-web-client.git',
+    'https://git.invalid/Central/sample-project.git',
+    'https://git.invalid/Archive-Team/other-repo.git',
+    'git@git.invalid:Archive-Team/sample-project.git',
+    'https://git.invalid/Archive-Team/sample-project.git/extra',
+    'https://evil.example/Archive-Team/sample-project.git',
     'no_push',
   ];
   for (const badUrl of badUrls) {
     const h = createHarness({ forkPushUrl: badUrl });
     const res = h.runShip([], { useShim: false });
     assert.notEqual(res.status, 0, `expected non-zero exit for fork push URL "${badUrl}"`);
-    assert.match(res.stderr, /ABORT: fork push URL is .*, expected Akilleez-QA\/swg-web-client/);
+    assert.match(res.stderr, /ABORT: fork push URL is missing or unexpected/);
     assert.equal(runRealGit(h.repo, ['rev-parse', 'HEAD']), h.initialHead);
     assert.equal(getRef(h.bareOrigin, 'refs/heads/main'), h.initialHead);
     assert.equal(getRef(h.bareFork, 'refs/heads/main'), h.initialHead);
@@ -443,7 +443,7 @@ test('commits staged changes with -m and --message (--message takes precedence),
   assert.notEqual(head1, h1.initialHead);
   assert.equal(runRealGit(h1.repo, ['log', '-1', '--format=%s']), 'feat: short flag commit');
   assert.equal(runRealGit(h1.repo, ['status', '--porcelain']), '');
-  assert.equal(runRealGit(h1.repo, ['rev-parse', 'refs/heads/local/akilleez-flywheel']), head1);
+  assert.equal(runRealGit(h1.repo, ['rev-parse', 'refs/heads/local/flywheel']), head1);
   assert.equal(getRef(h1.bareFork, 'refs/heads/main'), head1);
   assert.equal(getRef(h1.bareOrigin, 'refs/heads/main'), h1.initialHead);
   assert.match(r1.stdout, /stub eval stdout: PASS/);
@@ -537,7 +537,7 @@ test('aborts without pushing when flywheel-eval fails and forwards eval output',
   assert.match(res.stderr, /flywheel-eval failed \(1\); nothing pushed\./);
   assert.equal(getRef(h.bareFork, 'refs/heads/main'), h.initialHead);
   assert.equal(getRef(h.bareOrigin, 'refs/heads/main'), h.initialHead);
-  const localBranchCheck = spawnSync(REAL_GIT, ['rev-parse', '--verify', 'refs/heads/local/akilleez-flywheel'], {
+  const localBranchCheck = spawnSync(REAL_GIT, ['rev-parse', '--verify', 'refs/heads/local/flywheel'], {
     cwd: h.repo,
     encoding: 'utf8',
   });

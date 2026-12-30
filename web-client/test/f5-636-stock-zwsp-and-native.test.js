@@ -56,14 +56,14 @@ test('F5-636 STOCK-1: filterStockConfig, mapStockRestore, and historicalFiles bl
       const filtered = filterStockConfig(file, input);
       assert.doesNotMatch(
         filtered,
-        /NextGen|anisotropyLevel|waterMirror|PostProcessing|enableHdr|sceneGrade|searchTree|akilleez|custom\.cfg/i,
+        /NextGen|anisotropyLevel|waterMirror|PostProcessing|enableHdr|sceneGrade|searchTree|custom_pack_40\.tre|custom\.cfg/i,
         `${file} leaked for ${JSON.stringify(input)}`,
       );
 
       const restored = fromLatin1Bytes(mapStockRestore(file, toLatin1Bytes(input)));
       assert.doesNotMatch(
         restored,
-        /NextGen|anisotropyLevel|waterMirror|PostProcessing|enableHdr|sceneGrade|searchTree|akilleez|custom\.cfg/i,
+        /NextGen|anisotropyLevel|waterMirror|PostProcessing|enableHdr|sceneGrade|searchTree|custom_pack_40\.tre|custom\.cfg/i,
         `mapStockRestore(${file}) leaked for ${JSON.stringify(input)}`,
       );
 
@@ -71,7 +71,7 @@ test('F5-636 STOCK-1: filterStockConfig, mapStockRestore, and historicalFiles bl
       const histFile = hist.get(file).toString('latin1');
       assert.doesNotMatch(
         histFile,
-        /NextGen|anisotropyLevel|waterMirror|PostProcessing|enableHdr|sceneGrade|searchTree|akilleez|custom\.cfg/i,
+        /NextGen|anisotropyLevel|waterMirror|PostProcessing|enableHdr|sceneGrade|searchTree|custom_pack_40\.tre|custom\.cfg/i,
         `historicalFiles(${file}) leaked for ${JSON.stringify(input)}`,
       );
     }

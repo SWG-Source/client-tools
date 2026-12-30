@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const shipSrc = join(repoRoot, 'tools', 'flywheel-ship.mjs');
 
-const VALID_FORK_URL = 'https://github.com/Akilleez-QA/swg-web-client.git';
-const VALID_ORIGIN_URL = 'https://github.com/Cekis/swg-web-client.git';
+const VALID_FORK_URL = 'https://git.invalid/Archive-Team/sample-project.git';
+const VALID_ORIGIN_URL = 'https://git.invalid/Central/sample-project.git';
 
 const CPU_ENV = {
   ...process.env,
@@ -439,7 +439,7 @@ test('real non-fast-forward race against bare fork succeeds on attempt 2 with ze
     new RegExp(`flywheel:ship: PUSHED ${shippedHead.slice(0, 7)} -> fork/main \\(rebased=true, attempts=2, origin=no_push\\)`),
   );
   assert.equal(h.runGit(h.bareFork, ['rev-parse', 'refs/heads/main']), shippedHead);
-  assert.equal(h.runGit(h.repo, ['rev-parse', 'refs/heads/local/akilleez-flywheel']), shippedHead);
+  assert.equal(h.runGit(h.repo, ['rev-parse', 'refs/heads/local/flywheel']), shippedHead);
   // Real rebase incorporated the peer commit as an ancestor of shippedHead.
   h.runGit(h.repo, ['merge-base', '--is-ancestor', peers[0].sha, shippedHead]);
   assert.equal(existsSync(join(h.repo, 'peer-race.txt')), true);
@@ -615,7 +615,7 @@ test('remote-guard refusals (initial and pre-push TOCTOU) never invoke git push'
     },
     {
       label: 'unexpected fork push URL',
-      opts: { forkPushUrl: 'https://github.com/Akilleez-QA/other-repo.git' },
+      opts: { forkPushUrl: 'https://git.invalid/Archive-Team/other-repo.git' },
       args: [],
       errRe: /ABORT: fork push URL is missing or unexpected/,
     },
@@ -648,7 +648,7 @@ test('remote-guard refusals (initial and pre-push TOCTOU) never invoke git push'
     },
     {
       label: 'fork push URL redirected during eval',
-      tamperGitArgs: [['remote', 'set-url', '--push', 'fork', 'https://github.com/Akilleez-QA/other-repo.git']],
+      tamperGitArgs: [['remote', 'set-url', '--push', 'fork', 'https://git.invalid/Archive-Team/other-repo.git']],
       errRe: /ABORT: fork push URL is missing or unexpected/,
     },
   ];

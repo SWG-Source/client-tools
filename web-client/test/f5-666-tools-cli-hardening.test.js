@@ -68,7 +68,7 @@ function makeFakeGitRepo(t) {
   git(['config', 'user.name', 'Tester']);
   git(['remote', 'add', 'origin', 'https://example.invalid/upstream.git']);
   git(['remote', 'set-url', '--push', 'origin', 'no_push']);
-  git(['remote', 'add', 'fork', 'https://github.com/Akilleez-QA/swg-web-client.git']);
+  git(['remote', 'add', 'fork', 'https://git.invalid/Archive-Team/sample-project.git']);
   return { dir, env };
 }
 

@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { checkOriginRemote, runDoctor } from '../tools/flywheel-doctor.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
-const VALID_FORK_URL = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_FORK_URL = 'https://git.invalid/Archive-Team/sample-project.git';
 const VALID_ORIGIN_URL = 'https://example.invalid/upstream.git';
 const CPU_ENV = {
   ...process.env,
@@ -375,12 +375,12 @@ test('flywheel-ship supports --message=<msg>, rejects empty/whitespace messages,
   const scenarios = [
     ['fetch error', `
 if (args[0] === 'fetch') {
-  process.stderr.write("fatal: unable to access 'https://oauth2:SYN_SHIP_PW_111@example.com/Akilleez-QA/swg-web-client.git/?token=SYN_SHIP_QTOK_222': 403\\n");
+  process.stderr.write("fatal: unable to access 'https://oauth2:SYN_SHIP_PW_111@example.com/Archive-Team/sample-project.git/?token=SYN_SHIP_QTOK_222': 403\\n");
   process.exit(128);
 }`],
     ['push main error with @ in password and Authorization header', `
 if (args[0] === 'push' && String(args[2]).endsWith(':refs/heads/main')) {
-  process.stderr.write("fatal: unable to access 'https://user:SYN_SHIP_AT_PASS@secret@example.com/Akilleez-QA/swg-web-client.git/'\\nAuthorization: Bearer SYN_SHIP_BEARER_333\\n");
+  process.stderr.write("fatal: unable to access 'https://user:SYN_SHIP_AT_PASS@secret@example.com/Archive-Team/sample-project.git/'\\nAuthorization: Bearer SYN_SHIP_BEARER_333\\n");
   process.exit(128);
 }`],
  ];

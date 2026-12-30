@@ -29,8 +29,8 @@ import {
 } from '../tools/flywheel-summary.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
-const VALID_FORK_HTTPS = 'https://github.com/Akilleez-QA/swg-web-client.git';
-const VALID_ORIGIN_HTTPS = 'https://github.com/Cekis/swg-web-client.git';
+const VALID_FORK_HTTPS = 'https://git.invalid/Archive-Team/sample-project.git';
+const VALID_ORIGIN_HTTPS = 'https://git.invalid/Central/sample-project.git';
 
 const REAL_GIT = (() => {
   const res = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' });
@@ -172,7 +172,7 @@ if (args.includes('branch') && args.includes('--show-current')) {
   assert.equal(originRes.ok, false);
   assert.match(originRes.detail, /unable to determine current branch/);
 
-  // Symlinked invocation triggers isMain cleanly and preserves 5-key / 7-key schema.
+  // Symlinked invocation triggers isMain cleanly and preserves the report schema.
   const linkDir = makeTmp(t, 'w10-doclink-');
   const docLink = join(linkDir, 'doctor-link.mjs');
   symlinkSync(join(repoRoot, 'tools', 'flywheel-doctor.mjs'), docLink);
@@ -180,20 +180,22 @@ if (args.includes('branch') && args.includes('--show-current')) {
     encoding: 'utf8',
     env: repo.env,
   });
-  // The remote checks describe the maintainers' push setup, which an ordinary clone does not have, and
-  // an archive download has no Git data at all. Every other check must pass on any copy.
+  // Only standalone checkouts have remote checks. Archives also lack Git metadata.
+  const prefix = spawnSync('git', ['-C', repoRoot, 'rev-parse', '--show-prefix'], {
+    env: repo.env, encoding: 'utf8',
+  });
+  const nested = prefix.status === 0 && Boolean(prefix.stdout.trim());
   const cannotPass = [
-    ...(checkOriginRemote(repoRoot).ok ? [] : ['origin']),
-    ...(checkForkRemote(repoRoot).ok ? [] : ['fork']),
-    ...(spawnSync('git', ['-C', repoRoot, 'rev-parse', '--is-inside-work-tree'], {
-      env: repo.env, encoding: 'utf8',
-    }).stdout?.trim() === 'true' ? [] : ['trackedFiles']),
+    ...(nested || checkOriginRemote(repoRoot).ok ? [] : ['origin']),
+    ...(nested || checkForkRemote(repoRoot).ok ? [] : ['fork']),
+    ...(prefix.status === 0 ? [] : ['trackedFiles']),
   ];
   assert.equal(linkRes.status, cannotPass.length ? 1 : 0, linkRes.stderr || linkRes.stdout);
   const report = JSON.parse(linkRes.stdout);
   assert.deepEqual(Object.keys(report), ['ok', 'durationMs', 'passCount', 'totalCount', 'checks']);
-  assert.deepEqual(Object.keys(report.checks), ['node', 'origin', 'fork', 'ownFiles', 'forbiddenTokens', 'trackedFiles', 'syntax']);
-  assert.deepEqual(Object.keys(report.checks.origin), ['ok', 'state', 'detail']);
+  const remotes = nested ? [] : ['origin', 'fork'];
+  assert.deepEqual(Object.keys(report.checks), ['node', ...remotes, 'ownFiles', 'forbiddenTokens', 'trackedFiles', 'syntax']);
+  for (const key of remotes) assert.deepEqual(Object.keys(report.checks[key]), ['ok', 'state', 'detail']);
   assert.deepEqual(Object.keys(report.checks).filter(name => !report.checks[name].ok), cannotPass);
   assert.equal(report.ok, cannotPass.length === 0);
 });
@@ -288,7 +290,7 @@ if (args[0] === 'branch' && args[1] === '--show-current') {
 
   // Percent-encoded fork rewrite rule blocked even if remote.fork.url uses SCP transport.
   const fxEnc = makeShipFixture(t);
-  fxEnc.git('config', 'url.https://evil.example/.insteadOf', 'https://%67ithub.com/Akilleez-QA/');
+  fxEnc.git('config', 'url.https://evil.example/.insteadOf', 'https://%67it.invalid/Archive-Team/');
   const encRes = fxEnc.runShip([]);
   assert.notEqual(encRes.status, 0);
   assert.match(encRes.stderr, /ABORT: git url rewrite targets protected origin URL/);
@@ -298,14 +300,14 @@ if (args[0] === 'branch' && args[1] === '--show-current') {
 // 3. tools/flywheel-remotes.mjs
 // ===========================================================================
 
-test('W10 flywheel-remotes: keeps strict single export, decodes Cekis/fork rewrites, and fails on branch lookup error', t => {
+test('W10 flywheel-remotes: keeps strict single export, decodes Central/fork rewrites, and fails on branch lookup error', t => {
   assert.deepEqual(Object.keys(flywheelRemotes), ['runGateRemotes']);
 
-  // Percent-encoded Cekis rewrite with query/fragment terminator.
+  // Percent-encoded Central rewrite with query/fragment terminator.
   for (const url of [
-    'https://%67ithub.com/Cekis?ref=main',
-    'https://github.com/Cekis#frag',
-    'https://github.com/%43ekis/swg-web-client.git',
+    'https://%67it.invalid/Central?ref=main',
+    'https://git.invalid/Central#frag',
+    'https://git.invalid/%43entral/sample-project.git',
   ]) {
     const repo = initRepo(t);
     repo.git('config', `url.${url}.insteadOf`, 'https://mirror.example/');
@@ -314,9 +316,9 @@ test('W10 flywheel-remotes: keeps strict single export, decodes Cekis/fork rewri
     assert.ok(res.targets.includes('other'), `expected 'other' for ${url}, got ${JSON.stringify(res.targets)}`);
   }
 
-  // Percent-encoded rewrite targeting fork to non-Akilleez host.
+  // Percent-encoded rewrite targeting fork to unrelated host.
   const forkRepo = initRepo(t, { originUrl: null });
-  forkRepo.git('config', 'url.https://evil.example/.pushInsteadOf', 'https://%67ithub.com/Akilleez-QA/');
+  forkRepo.git('config', 'url.https://evil.example/.pushInsteadOf', 'https://%67it.invalid/Archive-Team/');
   const forkRes = runGateRemotes(forkRepo.root);
   assert.equal(forkRes.ok, false);
   assert.ok(forkRes.targets.includes('other'));

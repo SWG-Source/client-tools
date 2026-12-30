@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const FLYWHEEL_SRC = join(REPO_ROOT, 'tools', 'flywheel-eval.mjs');
 const REMOTES_SRC = join(REPO_ROOT, 'tools', 'flywheel-remotes.mjs');
-const VALID_FORK_URL = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_FORK_URL = 'https://git.invalid/Archive-Team/sample-project.git';
 
 const CPU_ENV = {
   ...process.env,
@@ -68,7 +68,7 @@ function makeFakeRepo(t, { setupTestDir } = {}) {
   runGit(repo, ['config', 'user.name', 'Test User']);
   runGit(repo, ['config', 'user.email', 'test@example.invalid']);
   runGit(repo, ['commit', '--allow-empty', '-m', 'init synthetic repo']);
-  runGit(repo, ['remote', 'add', 'origin', 'https://github.com/Cekis/swg-web-client.git']);
+  runGit(repo, ['remote', 'add', 'origin', 'https://git.invalid/Central/sample-project.git']);
   runGit(repo, ['remote', 'set-url', '--push', 'origin', 'no_push']);
   runGit(repo, ['remote', 'add', 'fork', VALID_FORK_URL]);
 

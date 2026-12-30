@@ -19,7 +19,7 @@ const CPU_ENV = {
   __GLX_VENDOR_LIBRARY_NAME: 'mesa',
 };
 
-const VALID_FORK_URL = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_FORK_URL = 'https://git.invalid/Archive-Team/sample-project.git';
 
 function runGit(cwd, args) {
   const res = spawnSync('git', args, { cwd, encoding: 'utf8', env: CPU_ENV });
@@ -101,7 +101,7 @@ before(() => {
   runGit(fakeRepo, ['config', 'user.email', 'test@example.invalid']);
   runGit(fakeRepo, ['add', 'test/smoke.test.js']);
   runGit(fakeRepo, ['commit', '-m', 'init synthetic repo']);
-  runGit(fakeRepo, ['remote', 'add', 'origin', 'https://github.com/Cekis/swg-web-client.git']);
+  runGit(fakeRepo, ['remote', 'add', 'origin', 'https://git.invalid/Central/sample-project.git']);
   runGit(fakeRepo, ['remote', 'set-url', '--push', 'origin', 'no_push']);
   runGit(fakeRepo, ['remote', 'add', 'fork', VALID_FORK_URL]);
   expectedHead = runGit(fakeRepo, ['rev-parse', '--short', 'HEAD']);
@@ -365,7 +365,7 @@ function createIsolatedEvalRepo(testFiles) {
   runGit(repo, ['config', 'user.email', 'test@example.invalid']);
   runGit(repo, ['add', 'test']);
   runGit(repo, ['commit', '-m', 'init isolated repo']);
-  runGit(repo, ['remote', 'add', 'origin', 'https://github.com/Cekis/swg-web-client.git']);
+  runGit(repo, ['remote', 'add', 'origin', 'https://git.invalid/Central/sample-project.git']);
   runGit(repo, ['remote', 'set-url', '--push', 'origin', 'no_push']);
   runGit(repo, ['remote', 'add', 'fork', VALID_FORK_URL]);
   return { repo, script, latestPath: join(outDir, 'latest.json') };

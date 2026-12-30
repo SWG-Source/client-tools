@@ -40,7 +40,7 @@ function makeTempRepo(t, { configureOrigin = 'no_push', configureFork = true } =
     'commit', '-q', '--allow-empty', '-m', 'seed',
   );
   if (configureFork) {
-    git('remote', 'add', 'fork', 'https://github.com/Akilleez-QA/swg-web-client.git');
+    git('remote', 'add', 'fork', 'https://git.invalid/Archive-Team/sample-project.git');
   }
   if (configureOrigin !== null) {
     git('remote', 'add', 'origin', 'https://example.invalid/upstream.git');
@@ -187,14 +187,14 @@ test('checkOriginGuard classifies no_push, exposed, secondary pushurl, and missi
   assert.equal(safeRes.status, 'no_push');
   assert.equal(safeRes.ok, true);
   assert.equal(safeRes.remotesOk, true);
-  assert.doesNotMatch(JSON.stringify(safeRes), /example\.invalid|github/);
+  assert.doesNotMatch(JSON.stringify(safeRes), /example\.invalid|github|git\.invalid/);
 
   const exposed = makeTempRepo(t, { configureOrigin: 'https://example.invalid/leaked.git', configureFork: true });
   const expRes = checkOriginGuard(exposed.root);
   assert.equal(expRes.status, 'exposed');
   assert.equal(expRes.ok, false);
   assert.equal(expRes.multiple, false);
-  assert.doesNotMatch(JSON.stringify(expRes), /leaked|example\.invalid|github/);
+  assert.doesNotMatch(JSON.stringify(expRes), /leaked|example\.invalid|github|git\.invalid/);
 
   const multi = makeTempRepo(t, { configureOrigin: 'no_push', configureFork: true });
   multi.git('remote', 'set-url', '--add', '--push', 'origin', 'https://example.invalid/second-push.git');

@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { runGateRemotes } from '../tools/flywheel-remotes.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
-const VALID_FORK_URL = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_FORK_URL = 'https://git.invalid/Archive-Team/sample-project.git';
 const VALID_ORIGIN_URL = 'https://example.invalid/upstream.git';
 
 function makeTempDir(t, prefix = 'f5-536-') {

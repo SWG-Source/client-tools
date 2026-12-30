@@ -4,15 +4,16 @@
 // Nothing reaches the speakers (--mute-audio); the page taps the destination with an AnalyserNode.
 // Checks: the context is suspended before any input (autoplay policy), one synthetic key resumes it,
 // and the tapped output is the 1 kHz tone (RMS L 0.3536 / R 0.1768 expected).
-import {chromium} from '${SWG_LAB}/evidence/cekis-web/node_modules/playwright-core/index.mjs';
+import {chromium} from 'playwright-core';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {homedir} from 'node:os';
 import {execFileSync} from 'node:child_process';
 const [dir, out, seconds = '20', spec = '2'] = process.argv.slice(2);
 const KEY = process.env.KEY || 'a';
-const health = JSON.parse(execFileSync('${HOME}/.local/bin/system-safety-status', {encoding: 'utf8'}));
+const health = JSON.parse(execFileSync(join(homedir(), '.local', 'bin', 'system-safety-status'), {encoding: 'utf8'}));
 if (!health.healthy || health.fault || !health.ready_for_guarded_browser) { console.log('refused: safety'); process.exit(78); }
 const page = `<!doctype html><meta charset=utf-8><body><script type=module>
 import W from './worklet_test.mjs';
@@ -36,7 +37,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let browser;
 for (let i = 0; !browser; i++) {
   try {
-    browser = await chromium.launch({headless: true, executablePath: '${HOME}/.local/bin/chromium-automation',
+    browser = await chromium.launch({headless: true, executablePath: join(homedir(), '.local', 'bin', 'chromium-automation'),
       env: {...process.env, CHROMIUM_AUTOMATION_GPU: '0'},
       args: ['--mute-audio', '--autoplay-policy=user-gesture-required', '--disable-background-networking', '--disable-extensions', '--no-first-run', '--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1']});
   } catch (e) {

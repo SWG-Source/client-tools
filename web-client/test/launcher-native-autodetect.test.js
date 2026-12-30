@@ -65,5 +65,5 @@ test('THIRD-PARTY-NOTICES.txt covers required components and stays hygiene-clean
   assert.doesNotMatch(notices, /\/home\/|\/mnt\/|\/Users\/|\/tmp\//);
   assert.doesNotMatch(notices, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
   assert.doesNotMatch(notices, /ghp_|github_pat_|sk-|AKIA/);
-  assert.doesNotMatch(notices, /cekis/i);
+  assert.doesNotMatch(notices, /\b(?:git@|github\.com[:/])[^\s]+\.git\b/i);
 });

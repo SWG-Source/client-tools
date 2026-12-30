@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGateRemotes } from '../tools/flywheel-remotes.mjs';
 
-const FORK_HTTPS = 'https://github.com/Akilleez-QA/swg-web-client.git';
-const FORK_SSH = 'git@github.com:Akilleez-QA/swg-web-client.git';
-const UPSTREAM_HTTPS = 'https://github.com/Cekis/swg-web-client.git';
-const UPSTREAM_SSH = 'git@github.com:Cekis/swg-web-client.git';
+const FORK_HTTPS = 'https://git.invalid/Archive-Team/sample-project.git';
+const FORK_SSH = 'git@git.invalid:Archive-Team/sample-project.git';
+const UPSTREAM_HTTPS = 'https://git.invalid/Central/sample-project.git';
+const UPSTREAM_SSH = 'git@git.invalid:Central/sample-project.git';
 
 function createFixture(t, { initGit = true, commit = true, branch = 'main' } = {}) {
   const base = mkdtempSync(join(tmpdir(), 'fork-check-'));
@@ -70,7 +70,7 @@ function assertRedacted(result, extraForbidden = []) {
   const serialized = JSON.stringify(result);
   assert.doesNotMatch(
     serialized,
-    /github|cekis|akilleez|swg-web-client|example\.invalid|second-target|secret-token|evil\.invalid/i,
+    /github|git\.invalid|central|archive-team|sample-project|example\.invalid|second-target|secret-token|evil\.invalid/i,
   );
   for (const token of extraForbidden) {
     assert.equal(serialized.includes(token), false, `result leaked ${token}`);
@@ -96,7 +96,7 @@ test('flywheel accepts a fresh fork clone and the read-only upstream layout', t 
   assertRedacted(result);
 });
 
-test('accepts origin=no_push with valid Akilleez-QA/swg-web-client fork and upstream fetch URL', t => {
+test('accepts origin=no_push with valid Archive-Team/sample-project fork and upstream fetch URL', t => {
   const { git, check } = createFixture(t);
   git('remote', 'add', 'origin', UPSTREAM_HTTPS);
   git('remote', 'set-url', '--push', 'origin', 'no_push');
@@ -112,21 +112,21 @@ test('accepts origin=no_push with valid Akilleez-QA/swg-web-client fork and upst
 
 test('accepts HTTPS, SCP SSH, and ssh:// fork URLs with and without trailing .git and slash', t => {
   const validUrls = [
-    'https://github.com/Akilleez-QA/swg-web-client',
-    'https://github.com/Akilleez-QA/swg-web-client.git',
-    'https://github.com/Akilleez-QA/swg-web-client/',
-    'https://github.com/Akilleez-QA/swg-web-client.git/',
-    'git@github.com:Akilleez-QA/swg-web-client',
-    'git@github.com:Akilleez-QA/swg-web-client.git',
-    'git@github.com:Akilleez-QA/swg-web-client/',
-    'git@github.com:Akilleez-QA/swg-web-client.git/',
-    'ssh://git@github.com/Akilleez-QA/swg-web-client',
-    'ssh://git@github.com/Akilleez-QA/swg-web-client.git',
-    'ssh://git@github.com/Akilleez-QA/swg-web-client/',
-    'ssh://git@github.com/Akilleez-QA/swg-web-client.git/',
-    'HTTPS://GITHUB.COM/akilleez-qa/SWG-WEB-CLIENT.GIT',
-    'GIT@GITHUB.COM:akilleez-qa/swg-web-client',
-    'SSH://GIT@GITHUB.COM/AKILLEEZ-QA/SWG-WEB-CLIENT.git',
+    'https://git.invalid/Archive-Team/sample-project',
+    'https://git.invalid/Archive-Team/sample-project.git',
+    'https://git.invalid/Archive-Team/sample-project/',
+    'https://git.invalid/Archive-Team/sample-project.git/',
+    'git@git.invalid:Archive-Team/sample-project',
+    'git@git.invalid:Archive-Team/sample-project.git',
+    'git@git.invalid:Archive-Team/sample-project/',
+    'git@git.invalid:Archive-Team/sample-project.git/',
+    'ssh://git@git.invalid/Archive-Team/sample-project',
+    'ssh://git@git.invalid/Archive-Team/sample-project.git',
+    'ssh://git@git.invalid/Archive-Team/sample-project/',
+    'ssh://git@git.invalid/Archive-Team/sample-project.git/',
+    'HTTPS://GIT.INVALID/archive-team/SAMPLE-PROJECT.GIT',
+    'GIT@GIT.INVALID:archive-team/sample-project',
+    'SSH://GIT@GIT.INVALID/ARCHIVE-TEAM/SAMPLE-PROJECT.git',
   ];
 
   const { git, check } = createFixture(t);
@@ -144,10 +144,10 @@ test('accepts HTTPS, SCP SSH, and ssh:// fork URLs with and without trailing .gi
   }
 });
 
-test('rejects multiple --pushurl entries when a secondary URL leaks to Cekis or adds extra targets', t => {
+test('rejects multiple --pushurl entries when a secondary URL leaks to Central or adds extra targets', t => {
   const cases = [
     {
-      name: 'fork primary HTTPS + secondary Cekis HTTPS',
+      name: 'fork primary HTTPS + secondary Central HTTPS',
       setup: git => {
         git('remote', 'add', 'origin', UPSTREAM_HTTPS);
         git('remote', 'set-url', '--push', 'origin', 'no_push');
@@ -158,7 +158,7 @@ test('rejects multiple --pushurl entries when a secondary URL leaks to Cekis or 
       expectedTargets: ['invalid', 'disabled'],
     },
     {
-      name: 'fork primary SSH + secondary Cekis SSH',
+      name: 'fork primary SSH + secondary Central SSH',
       setup: git => {
         git('remote', 'add', 'origin', UPSTREAM_HTTPS);
         git('remote', 'set-url', '--push', 'origin', 'no_push');
@@ -169,7 +169,7 @@ test('rejects multiple --pushurl entries when a secondary URL leaks to Cekis or 
       expectedTargets: ['invalid', 'disabled'],
     },
     {
-      name: 'origin primary no_push + secondary Cekis HTTPS',
+      name: 'origin primary no_push + secondary Central HTTPS',
       setup: git => {
         git('remote', 'add', 'origin', UPSTREAM_HTTPS);
         git('remote', 'set-url', '--push', 'origin', 'no_push');
@@ -271,23 +271,23 @@ test('rejects wrong-owner, non-TLS, credentialed, spoofed-host, and suffixed URL
   const invalidUrls = [
     UPSTREAM_HTTPS,
     UPSTREAM_SSH,
-    'ssh://git@github.com/Cekis/swg-web-client.git',
-    'http://github.com/Akilleez-QA/swg-web-client.git',
-    'git://github.com/Akilleez-QA/swg-web-client.git',
-    'ssh://other@github.com/Akilleez-QA/swg-web-client.git',
-    'https://user:secret-token@github.com/Akilleez-QA/swg-web-client.git',
-    'https://github.com/Akilleez-QA/swg-web-client-copy.git',
-    'https://github.com/Akilleez-QA/swg-web-client.git.bak',
-    'https://github.com/Akilleez-QA/swg-web-client/extra',
-    'https://github.com/Akilleez-QA/swg-web-client.git/extra',
-    'https://github.com/Akilleez-QA/swg-web-client?ref=main',
-    'https://github.com/Akilleez-QA/swg-web-client#main',
-    'https://evil.invalid/Akilleez-QA/swg-web-client.git',
-    'https://github.com.evil.invalid/Akilleez-QA/swg-web-client.git',
-    'https://evil.invalid/github.com/Akilleez-QA/swg-web-client.git',
+    'ssh://git@git.invalid/Central/sample-project.git',
+    'http://git.invalid/Archive-Team/sample-project.git',
+    'git://git.invalid/Archive-Team/sample-project.git',
+    'ssh://other@git.invalid/Archive-Team/sample-project.git',
+    'https://user:secret-token@git.invalid/Archive-Team/sample-project.git',
+    'https://git.invalid/Archive-Team/sample-project-copy.git',
+    'https://git.invalid/Archive-Team/sample-project.git.bak',
+    'https://git.invalid/Archive-Team/sample-project/extra',
+    'https://git.invalid/Archive-Team/sample-project.git/extra',
+    'https://git.invalid/Archive-Team/sample-project?ref=main',
+    'https://git.invalid/Archive-Team/sample-project#main',
+    'https://evil.invalid/Archive-Team/sample-project.git',
+    'https://git.invalid.evil.invalid/Archive-Team/sample-project.git',
+    'https://evil.invalid/git.invalid/Archive-Team/sample-project.git',
     'NO_PUSH',
-    '/mnt/fake/local/swg-web-client.git',
-    'file:///mnt/fake/Akilleez-QA/swg-web-client.git',
+    '/mnt/fake/local/sample-project.git',
+    'file:///mnt/fake/Archive-Team/sample-project.git',
   ];
 
   const { git, check } = createFixture(t);
