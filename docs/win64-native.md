@@ -23,6 +23,20 @@ python tools\configure-client-x64\generate.py --base ba8a0ed3b --check
 python tools\configure-client-x64\check.py --base ba8a0ed3b
 ```
 
+## Build with the Web Client
+
+The native source, WebAssembly source and local Node gateway live in this checkout. The default native command above still builds just Win64. For both clients, install Windows Node.js 24 or newer with npm and prepare the [Web Client tools in WSL2](../web-client/native/README.md#local-build-from-a-windows-checkout). Run one command from the repository root in the VS2026 x64 prompt.
+
+```bat
+python tools\build-vs2026\build.py --x64 --native-scene --with-web
+```
+
+Add `--web-multi` to compile both browser modes. The driver checks web prerequisites first, then builds and audits Win64 before compiling the browser client in WSL2. A failed web compile returns a nonzero status. Retry the web portion alone with `python web-client\tools\build_web.py` or add `--multi` to build both modes. The browser helper uses the committed source and the local SDK.
+
+Use the [native launch steps](#local-launch) for the game executable. To play in the browser, run **Start Win64 Web Client.cmd** or **Start Win64 Web Multi.cmd** inside `web-client`. Select your patched game folder if prompted. The modes use the same local gateway port, 8787 by default. Run **Stop Web Client.cmd** to switch modes or end a session. Closing the native game has no effect on the gateway.
+
+The gateway serves game files from the selected folder and forwards browser traffic to the normal UDP service. Test experimental native login or datagram drivers separately. Keep generated executables, symbols, loaders, Wasm, dependencies, local configuration and all game data out of commits.
+
 ## Optional login driver development build
 
 SWG_DATAGRAM_DRIVER enables an experimental injection point in the real game UDP manager. Define it consistently in a separate clean x64 build across the game, sharedNetwork and udplibrary targets. This changes internal native layouts. Never mix objects from builds with different settings. The ordinary Win32 and Win64 builds leave the define off.

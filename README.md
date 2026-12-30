@@ -3,7 +3,7 @@ This repository contains the source for the SWG Client as well as the tools that
 
 ## Win64 and Web Client source
 
-Use the [Win64 guide](docs/win64-native.md) to build the native client. The [Web Client](web-client/) builds in Linux or WSL2 from this checkout. Follow the [web build guide](web-client/native/README.md) from the web-client folder. Both clients can read the same patched game data.
+Build the [native Win64 client](docs/win64-native.md) as usual. To include the local browser client, add `--with-web` in the VS2026 x64 prompt. See [one checkout for both clients](docs/win64-native.md#build-with-the-web-client) for setup and Multi.
 
 ## VS2026 Release Win32 client
 
