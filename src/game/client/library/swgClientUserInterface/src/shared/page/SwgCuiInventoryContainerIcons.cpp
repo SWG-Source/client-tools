@@ -481,9 +481,11 @@ void SwgCuiInventoryContainerIcons::updateIcons()
 	for (SwgCuiInventoryContainer::ViewerMap::iterator itOrphanedViewer = currentViewerObjectMap.begin(); itOrphanedViewer != currentViewerObjectMap.end(); ++itOrphanedViewer)
 	{
 		CuiWidget3dObjectListViewer * const viewer = itOrphanedViewer->second;
-		if (viewer && (viewer->GetParent() == m_volume))
+		// m_volume was emptied at the top, so an orphan's icon has no parent any more. It used to stay registered until the bag closed.
+		if (viewer && (!viewer->GetParent() || viewer->GetParent() == m_volume))
 		{
-			m_volume->RemoveChild(viewer);
+			if (viewer->GetParent())
+				m_volume->RemoveChild(viewer);
 			m_containerMediator->removeViewer(itOrphanedViewer->first, viewer);
 			volumeRequiresPacking = true;
 		}

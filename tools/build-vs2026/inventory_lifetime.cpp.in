@@ -1,0 +1,109 @@
+// Minimal owners around the real icon registry and inventory accessors.
+// The fixture retains viewer storage so every attachment can be counted.
+#include <cassert>
+#include <map>
+#include <string>
+#include <vector>
+
+#define IGNORE_RETURN(x) (void)(x)
+#define WARNING(x, y) assert(!(x))
+#define NOT_NULL(v) assert((v) != nullptr)
+
+using CachedNetworkId = int;
+struct NetworkId { static constexpr int cms_invalid = -1; };
+struct Object
+{
+    int id;
+    int getNetworkId() const { return id; }
+};
+using ClientObject = Object;
+
+struct CuiIconManagerCallback {};
+struct ObjectInfo
+{
+    ObjectInfo(CuiIconManagerCallback *, bool) {}
+    ObjectInfo(CuiIconManagerCallback *, Object &, bool) {}
+};
+struct ObjectAttributeManager { static void requestUpdate(int) {} };
+
+struct CuiWidget3dObjectListViewer
+{
+    Object *object;
+    int references = 0;
+    Object *getLastObject() { return object; }
+    void setAlterObjects(bool) {}
+    void setDrawName(bool) {}
+    void Attach(int) { ++references; }
+    void Detach(int)
+    {
+        assert(references > 0);
+        --references;
+    }
+};
+
+using ViewerMap = std::map<CuiWidget3dObjectListViewer *, ObjectInfo>;
+static ViewerMap icons;
+ViewerMap &GetActiveViewMap() { return icons; }
+
+static std::vector<CuiWidget3dObjectListViewer> pool;
+struct CuiIconManager
+{
+    static void registerObjectIcon(CuiWidget3dObjectListViewer &, CuiIconManagerCallback *, bool = false);
+    static void unregisterObjectIcon(CuiWidget3dObjectListViewer &);
+    static CuiWidget3dObjectListViewer *createObjectIcon(ClientObject &obj, char const *)
+    {
+        pool.push_back({&obj});
+        return &pool.back();
+    }
+};
+
+struct SwgCuiInventoryContainer
+{
+    using ViewerMap = std::map<CachedNetworkId, CuiWidget3dObjectListViewer *>;
+    ViewerMap viewers;
+    ViewerMap *m_viewers = &viewers;
+    std::string m_objectDragType;
+    bool m_ownedByUI = false;
+    struct Filter { CuiIconManagerCallback *iconCallback; };
+    Filter *m_filter = nullptr;
+    enum { VT_icon, VT_list };
+    int m_viewType = VT_icon;
+    CuiWidget3dObjectListViewer *getViewerForObject(ClientObject &, bool);
+    void removeViewer(CachedNetworkId const &, CuiWidget3dObjectListViewer *const);
+};
+
+@METHODS@
+
+int main()
+{
+    pool.reserve(2);
+    for (int flags = 0; flags != 16; ++flags)
+    {
+        SwgCuiInventoryContainer bag;
+        if (flags & 1) bag.m_objectDragType = "item";
+        if (flags & 2) bag.m_ownedByUI = true;
+        if (flags & 4) bag.m_viewType = SwgCuiInventoryContainer::VT_list;
+
+        ClientObject oldItem{flags}, newItem{flags};
+        auto *oldView = bag.getViewerForObject(oldItem, true);
+        assert(oldView && oldView->references == 2 && icons.size() == 1);
+        assert(bag.getViewerForObject(oldItem, false) == oldView);
+        assert(bag.getViewerForObject(oldItem, true) == oldView);
+
+        // The watched object disappeared. The next item has the same network ID.
+        oldView->object = nullptr;
+        bool const create = (flags & 8) != 0;
+        auto *newView = bag.getViewerForObject(newItem, create);
+        if (!create)
+        {
+            assert(!newView && bag.viewers.empty() && icons.empty());
+            newView = bag.getViewerForObject(newItem, true);
+        }
+        assert(oldView->references == 0);
+        assert(newView && newView != oldView && newView->getLastObject() == &newItem);
+        assert(newView->references == 2 && bag.viewers.size() == 1 && icons.size() == 1);
+        bag.removeViewer(newItem.id, newView);
+        assert(newView->references == 0 && bag.viewers.empty() && icons.empty());
+        pool.clear();
+    }
+}

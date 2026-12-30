@@ -1,4 +1,4 @@
-"""Check optional toolbar labels and toolbar positions on settings restore."""
+"""Check toolbar restore, optional cooldown labels and detached inventory icons."""
 from pathlib import Path
 import unittest
 
@@ -36,3 +36,12 @@ class ToolbarInventoryTests(unittest.TestCase):
         self.assertIn("parent->GetSize () - bar.GetSize ()", helper)
         for axis in ("x", "y"):
             self.assertIn(f"std::max (0, std::min ({axis}, static_cast<int>(room.{axis})))", helper)
+
+    def test_releasing_a_viewer_after_clear(self):
+        update = method(UI / "SwgCuiInventoryContainerIcons.cpp",
+                        "void SwgCuiInventoryContainerIcons::updateIcons()")
+        self.assertLess(update.index("m_volume->Clear()"), update.index("currentViewerObjectMap.erase"))
+        orphans = update.split("itOrphanedViewer->second;", 1)[1]
+        self.assertIn("!viewer->GetParent() || viewer->GetParent() == m_volume", orphans)
+        self.assertRegex(orphans, r"if \(viewer->GetParent\(\)\)\s+m_volume->RemoveChild\(viewer\);"
+                                 r"\s+m_containerMediator->removeViewer\(")
