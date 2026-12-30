@@ -4,6 +4,29 @@
 
 On **Linux or WSL2**, build the C++ client and start the local gateway. You can check both before you choose an SWG installation. Already have `SwgClient.mjs` and `SwgClient.wasm`? [Start the gateway](#launch-verification).
 
+## Local build from a Windows checkout
+
+Use a Git clone. Keep the checkout separate from your game directory. Install Windows Node.js 24 or newer with npm and Python 3.10 or newer. In the default WSL2 distribution, install the [Linux tools](#toolchain) and activate Emscripten 7.0.5 at `~/emsdk`. If the SDK lives elsewhere, set `SWG_WEB_EMSDK` to its Linux path. Windows users can keep the checkout on NTFS.
+
+From the repository root in Windows, check the tools and compile Solo.
+
+```bat
+python web-client\tools\build_web.py --check
+python web-client\tools\build_web.py
+```
+
+To build both Solo and Multi in one run, use `python web-client\tools\build_web.py --multi` for the second command. On Linux, use `python3 web-client/tools/build_web.py` with the same switches. The helper uses eight jobs by default. Set `JOBS` to a smaller positive integer on machines with limited memory.
+
+The helper compiles the committed web sources in a fresh, case-sensitive Linux directory. It checks the tracked files before building and again before installation. Git preserves the shell script permissions. Changes in untracked files are excluded. For active development with uncommitted edits, use the direct [npm build](#first-build) in Linux instead. Downloading an archive of the repository omits the Git information used by the helper.
+
+The first run needs access to the locked npm dependency and the four source libraries verified by the build. Stop the local gateway before replacing an active build. The helper stages the checked browser files and npm dependencies before replacing the previous local files. The results live in `web-client/native-app/`, optionally `web-client/native-app-multi/`, and `web-client/node_modules/`. Keep these generated directories local.
+
+### Launch your local build on Windows
+
+From `web-client`, start **Start Win64 Web Client.cmd** for Solo or **Start Win64 Web Multi.cmd** for Multi. These shortcuts use Node from PATH on a clean checkout. Neither launches the native Windows executable. The browser and native game use the same patched game files. Keep the gateway on this computer.
+
+A saved game folder takes priority over `SWG_CLIENT`. Otherwise the launcher can detect a single valid `SWG Native Win64` installation in the default location. A custom install or multiple matches can be selected on the start page. Run **Stop Web Client.cmd** before changing modes, changing `SWG_WEB_PORT`, or rebuilding. Stop acts only on the gateway started by this copy.
+
 ## Toolchain
 
 Use Bash on a case-sensitive Linux filesystem that supports symbolic links. Keep whitespace out of the paths to the checkout and SDK.

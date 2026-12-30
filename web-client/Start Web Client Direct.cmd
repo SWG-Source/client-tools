@@ -3,8 +3,8 @@ setlocal DisableDelayedExpansion
 set "NoDefaultCurrentDirectoryInExePath=1"
 if not defined SystemRoot exit /b 1
 if not exist "%~dp0server.js" (
-    echo Please unpack the ZIP first: right-click it and choose Extract All.
-    echo Then run this file again from the new folder.
+    echo Run this shortcut from the complete web-client folder.
+    echo Restore missing files from your source checkout and try again.
     pause
     exit /b 1
 )
@@ -24,10 +24,11 @@ if defined NODE_ATTR (
     set "NODE_EXE=%~dp0runtime\node.exe"
 ) else (
     for /f "delims=" %%I in ('^""%SystemRoot%\System32\where.exe" "$PATH:node.exe"^" 2^>nul') do if not defined NODE_EXE set "NODE_EXE=%%I"
+    if not defined NODE_EXE for %%I in (node.exe) do set "NODE_EXE=%%~$PATH:I"
 )
 if not defined NODE_EXE (
     echo Could not find node.exe in runtime\ or on PATH.
-    echo Install Node.js 24 or newer from https://nodejs.org/ or use the Windows package, which includes it.
+    echo Install Node.js 24 or newer for Windows from https://nodejs.org/ and add it to PATH.
     popd
     pause
     exit /b 1

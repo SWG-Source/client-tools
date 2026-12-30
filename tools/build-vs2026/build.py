@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 
@@ -52,7 +53,13 @@ def main():
     parser.add_argument("--native-scene", action="store_true", help="Build experimental native visibility without dPVS")
     parser.add_argument("--x64", action="store_true", help="Target x64 from the VS2026 x64 prompt")
     parser.add_argument("--client-only", action="store_true", help="Use already built libraries")
+    parser.add_argument("--with-web", action="store_true", help="Also build the local browser client with WSL2")
+    parser.add_argument("--web-multi", action="store_true", help="Include the shared GPU browser client with --with-web")
     options = parser.parse_args()
+    if options.web_multi and not options.with_web:
+        parser.error("--web-multi requires --with-web.")
+    if options.with_web and (not options.x64 or not options.native_scene or options.streams_only):
+        parser.error("--with-web requires --x64 --native-scene and cannot use --streams-only.")
     if options.x64 and not (options.streams_only or options.native_scene):
         parser.error("Use --native-scene for the x64 client.")
     arch = "x64" if options.x64 else "x86"
@@ -61,9 +68,33 @@ def main():
             or os.getenv("VisualStudioVersion") != "18.0"):
         parser.error(f"Run from the VS2026 {arch} developer prompt.")
 
+    if options.client_only and (options.streams_only or options.check_crash_summary):
+        parser.error("--client-only cannot run dependency checks")
+    if options.with_web:
+        # Check WSL and the web toolchain before spending time on the native build.
+        run_web(parser, options.web_multi, check=True)
+    build_native(options, arch, out)
+    if options.with_web:
+        run_web(parser, options.web_multi)
+
+
+def run_web(parser, multi, check=False):
+    command = [sys.executable, ROOT / "web-client/tools/build_web.py"]
+    if multi:
+        command.append("--multi")
+    if check:
+        command.append("--check")
+    phase = "web preflight" if check else "web build"
+    try:
+        run(*command, cwd=ROOT)
+    except subprocess.CalledProcessError as error:
+        parser.exit(error.returncode, f"{parser.prog}: {phase} failed (exit {error.returncode}).\n")
+    except OSError as error:
+        parser.exit(1, f"{parser.prog}: could not start {phase}: {error}\n")
+
+
+def build_native(options, arch, out):
     if options.client_only:
-        if options.streams_only or options.check_crash_summary:
-            parser.error("--client-only cannot run dependency checks")
         return build_client(options.native_scene, options.x64)
     out.mkdir(parents=True, exist_ok=True)
     flags = ["/nologo", "/O2", "/MT", "/EHsc", "/Zc:wchar_t-", "/DNDEBUG",
