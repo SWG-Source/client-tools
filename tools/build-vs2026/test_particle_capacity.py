@@ -124,6 +124,57 @@ int main() {
 }
 """
 
+CAPACITY = r"""
+int main() {
+    for (Kind kind : {quad, priorityQuad, mesh}) {
+        const int cap = kind == mesh ? 10 : (kind == priorityQuad ? 8 : 4);
+
+        // A nonzero distance at zero generation rate produces infinity.
+        // The emitter has local space but the pool cannot accept even one.
+        pool.count = cap;
+        ParticleEmitter blocked(kind);
+        blocked.m_particleEmitterDescription.m_generationType = ParticleEmitterDescription::G_distance;
+        blocked.m_accumulatedDistance = 1;
+        blocked.createNewParticles(1);
+        assert(blocked.particles.empty() && blocked.attempts == 1 && Random::calls == 1);
+        assert(blocked.m_newParticles == 0 && blocked.m_accumulatedDistance == 0);
+
+        // Two successful draws, one failed allocation, no further attempts.
+        // On the next frame the pool has room and fractional credit survives.
+        pool.count = cap - 2;
+        ParticleEmitter partial(kind);
+        partial.m_newParticles = 999999.75f;
+        partial.createNewParticles(1);
+        assert(partial.attempts == 3 && Random::calls == 3 && partial.m_newParticles == 0.75f);
+        assert((partial.particles == std::vector<float>{0.125f, 0.25f}));
+        pool.count = 2;
+        partial.m_particleEmitterDescription.m_particleGenerationRate.value = 0.25f;
+        partial.createNewParticles(1);
+        assert(partial.m_newParticles == 0 && partial.particles.size() == 3);
+        assert(partial.particles.back() == 0.5f && Random::calls == 4);
+
+        // The emitter limit can stop creation before a second allocation.
+        pool.count = 0;
+        ParticleEmitter local(kind);
+        local.m_particleEmitterDescription.m_emitterMaxParticles = 1;
+        local.m_newParticles = 30.25f;
+        local.createNewParticles(1);
+        assert(local.attempts == 1 && Random::calls == 1 && local.m_newParticles == 0.25f);
+
+        // One-shot emissions use the same start time and draw no jitter.
+        // A blocked first frame leaves the emitter empty and able to retry.
+        pool.count = cap;
+        ParticleEmitter once(kind);
+        once.m_particleEmitterDescription.m_emitterOneShot = true;
+        once.createNewParticles(0.5f);
+        assert(once.attempts == 1 && once.particles.empty() && once.m_newParticles == 0);
+        pool.count = 0;
+        once.createNewParticles(0.5f);
+        assert((once.particles == std::vector<float>{0.5f, 0.5f}) && Random::calls == 0);
+    }
+}
+"""
+
 
 def exercise(scenario):
     compiler = shutil.which("cl.exe") or shutil.which("c++")
@@ -149,3 +200,6 @@ def exercise(scenario):
 class ParticleCapacityTests(unittest.TestCase):
     def test_particle_countdown_progress(self):
         exercise(COUNTDOWN)
+
+    def test_emitter_and_pool_capacity(self):
+        exercise(CAPACITY)

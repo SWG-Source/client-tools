@@ -2744,7 +2744,8 @@ void ParticleEmitter::createNewParticles(float const deltaTime)
 	{
 		// Throw out new particles if there is no room for them in this emitter
 
-		if (m_particles->size() < m_particleEmitterDescription.m_emitterMaxParticles)
+		size_t const countBefore = m_particles->size();
+		if (countBefore < m_particleEmitterDescription.m_emitterMaxParticles)
 		{
 			if (m_particleEmitterDescription.m_emitterOneShot || (m_particleEmitterDescription.m_firstParticleImmediately && m_frameFirst))
 			{
@@ -2756,6 +2757,14 @@ void ParticleEmitter::createNewParticles(float const deltaTime)
 			{
 				createSingleParticle(deltaTime * Random::randomReal(0.0f, 1.0f));
 			}
+		}
+
+		// A full emitter or shared particle pool cannot accept more particles
+		// this frame. Discard whole attempts and preserve the fractional carry.
+		if (m_particles->size() == countBefore)
+		{
+			m_newParticles -= static_cast<float>(static_cast<int>(m_newParticles));
+			break;
 		}
 
 		m_newParticles -= 1.0f;
