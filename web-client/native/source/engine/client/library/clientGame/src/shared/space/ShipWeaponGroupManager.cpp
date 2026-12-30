@@ -390,6 +390,13 @@ void ShipWeaponGroupManager::resetDefaultsForShip(NetworkId const & shipId, bool
 bool ShipWeaponGroupManager::fireCurrentWeaponGroupForShip(GroupType const groupType)
 {
 	VALIDATE_RANGE_INCLUSIVE_EXCLUSIVE(static_cast<GroupType>(0), groupType, GT_Types);
+	// A ground mount can finish before the initial group selection is available.
+	// Retry only an absent selection. Never cycle a valid group on cooldown.
+	if (!Game::isSpace() && groupType == GT_Projectile &&
+		s_currentGroupByGroupType[groupType] == cs_resetGroup && Game::getPlayerPilotedShip())
+	{
+		findCurrentGroup(groupType, false);
+	}
 	return fireWeaponGroupForCurrentShip(s_currentGroupByGroupType[groupType]);
 }
 

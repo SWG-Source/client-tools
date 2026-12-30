@@ -21,6 +21,7 @@ class ParticleEmitterShapeX;
 class ParticleEmitterShape
 {
 public:
+	virtual ~ParticleEmitterShape() {}
 
 	// If you add any additional derived particle emitter shapes, you should add
 	// the appropriate enum to allow easier file I/O!

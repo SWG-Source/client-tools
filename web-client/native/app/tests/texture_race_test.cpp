@@ -104,6 +104,15 @@ public:
 };
 
 TextureGraphicsData *Graphics::createTextureData(Texture const &t, TextureFormat const *, int) { return new Gl08TextureData(t); }
+// Texture::~Texture notifies the renderer before it drops its graphics data.
+void Graphics::textureGone(Texture const &t) { if (!isLive(&t)) bump(g_staleFetches); }
+// This renderer has no global textures. A one-mip fixture must never defer its upload.
+void Graphics::releaseAllGlobalTextures() {}
+extern "C" void *swg_texture_source_new(char const *, int, int, unsigned char *)
+{
+	std::fprintf(stderr, "FAIL: unexpected deferred texture upload\n");
+	std::abort();
+}
 bool Graphics::supportsMipmappedCubeMaps() { return true; }
 AbstractFile *TreeFile::open(char const *, AbstractFile::PriorityType, bool) { return new MemoryDds; }
 bool TreeFile::isLoggingFiles() { return false; }
@@ -163,11 +172,19 @@ int main(int argc, char **argv)
 		workers[t].args = &args;
 		workers[t].index = t;
 		workers[t].loader = t == gameThreads;   // last thread is the AsynchronousLoader stand-in
-		pthread_create(&threads[t], 0, &run, &workers[t]);
+		if (pthread_create(&threads[t], 0, &run, &workers[t]) != 0)
+		{
+			std::fprintf(stderr, "FAIL: could not start worker %d\n", t);
+			return 1;
+		}
 	}
 	__atomic_store_n(&args.go, 1, __ATOMIC_SEQ_CST);
 	for (int t = 0; t < count; ++t)
-		pthread_join(threads[t], 0);
+		if (pthread_join(threads[t], 0) != 0)
+		{
+			std::fprintf(stderr, "FAIL: could not join worker %d\n", t);
+			return 1;
+		}
 
 	int const pinnedCount = pinned->getReferenceCount();
 	bool const pinnedCached = ms_namedTextures->count(&pinned->getCrcString()) == 1 &&

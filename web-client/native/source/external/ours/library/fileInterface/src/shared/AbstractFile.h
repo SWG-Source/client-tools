@@ -147,6 +147,7 @@ protected:
 class AbstractFileFactory
 {
 public:
+	virtual ~AbstractFileFactory() {}
 	virtual AbstractFile* createFile(const char *filename, const char *openType) = 0;
 };
 
