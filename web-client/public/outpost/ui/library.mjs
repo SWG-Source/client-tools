@@ -1,0 +1,986 @@
+import { compareVersions, validateCollectionExport, validateProfile, validateProject } from '../model.mjs';
+import { resolveProfile } from '../resolve.mjs';
+import { browserNotice } from './browser-shelf.mjs';
+import { captureCover } from './captures.mjs';
+import { previewCover } from './preview.mjs';
+import { bindShipPosters, shipPoster } from './ship.mjs';
+import {
+  bindPaintingThumbnails, hudInfo, hudLabels, isPainting, paintingLabel, paintingThumbnail, showPaintingPreview
+} from './catalog.mjs';
+
+const scenes = { ground: 'Ground', space: 'Space' };
+const fields = ['BaseDark', 'BaseLight', 'AccentDark', 'AccentLight', 'Highlight', 'TextDark', 'TextLight'];
+const lastRemoved = new WeakMap();
+const selected = state => state.profiles.find(row => row.id === state.selected);
+const blocked = result => result.issues.length || result.conflicts.length;
+const isPalette = row => row?.capability === 'web.palette/1';
+const disabled = value => value ? ' disabled' : '';
+const checked = value => value ? ' checked' : '';
+const sameReleases = (left, right) => left.length === right.length && left.every((ref, index) =>
+  ref.project === right[index].project && ref.version === right[index].version);
+
+function inspect(ctx, profile) {
+  const { catalog } = ctx.state;
+  const projects = new Map(catalog.projects.map(item => [item.id, item]));
+  const collections = new Map(catalog.collections.map(item => [item.id, item]));
+  const title = id => projects.get(id)?.title ?? id;
+  const manifest = ref => projects.get(ref.project)?.releases.find(row => row.manifest.version === ref.version)?.manifest;
+  const revision = pin => collections.get(pin.id)?.revisions.find(row => row.revision === pin.revision);
+  return { ctx, profile, projects, collections, title, manifest, revision, result: resolveProfile(catalog, profile) };
+}
+
+// Resolve again after removing obsolete choices. A release may still be
+// provided by another collection, an independent pin or an accent.
+function inspectDraft(ctx) {
+  const draft = ctx.draft;
+  const { catalog } = ctx.state;
+  // A partially typed name must not invalidate the setup preview.
+  let preview = draft;
+  try { validateProfile(draft); }
+  catch { preview = { ...draft, name: selected(ctx.state)?.name ?? draft.name }; }
+  const view = inspect(ctx, preview);
+  view.profile = draft;
+  const included = new Map(view.result.items.map(ref => [ref.project, view.manifest(ref)]));
+  let changed = false;
+  for (const [target, winner] of Object.entries(draft.winners)) {
+    const row = included.get(winner);
+    if (included.has(winner) && !row) continue; // Keep the choice until a missing pin is resolved.
+    if (target === 'painting' && isPainting(row)) continue;
+    if (target !== 'painting' && isPalette(row)) continue;
+    if (target.endsWith('.Highlight') && row?.capability === 'web.accent/1') continue;
+    delete draft.winners[target];
+    changed = true;
+  }
+  if (changed) view.result = resolveProfile(catalog, preview);
+  return view;
+}
+
+function swatch(hex) {
+  if (!/^[0-9A-F]{6}$/.test(hex)) return '';
+  return `<svg class="lib-swatch" viewBox="0 0 24 24" preserveAspectRatio="none" focusable="false" aria-hidden="true">
+    <rect width="24" height="24" fill="#${hex}"/></svg>`;
+}
+
+function paletteSample({ esc }, palette) {
+  return `<span class="lib-scenes">${Object.entries(scenes).map(([key, name]) => {
+    const colors = palette[key];
+    return `<span class="lib-scene"><span>${name}</span>
+      <span class="lib-strip">${fields.map(field => swatch(colors[field])).join('')}</span>
+      <code><span class="lib-highlight">${swatch(colors.Highlight)}</span>#${esc(colors.Highlight)}</code></span>`;
+  }).join('')}</span>`;
+}
+
+function artwork(view, row) {
+  const { ctx: { esc }, projects } = view;
+  const project = projects.get(row.id);
+  return `<span class="lib-artwork">
+    <span class="small" data-lib-art="${esc(row.id)}" data-lib-release="${esc(row.version)}">Opening artwork…</span>
+    <strong>${esc(project.title)} · v${esc(row.version)}</strong>
+    <small>By ${esc(project.by)}</small>
+  </span>`;
+}
+
+// Decode only a reviewed release in the current catalog. No image bytes
+// enter the markup, the route or a network request.
+function displayArtwork(ctx, page) {
+  for (const slot of page.querySelectorAll('[data-lib-art]')) {
+    const project = ctx.state.catalog.projects.find(item => item.id === slot.dataset.libArt);
+    const release = project?.releases.find(item => item.manifest.version === slot.dataset.libRelease);
+    if (isPainting(release?.manifest))
+      void showPaintingPreview(slot, release.manifest, `${project.title} by ${project.by}`, 1);
+    else slot.textContent = 'Artwork preview unavailable.';
+  }
+}
+
+function paintingScope({ esc }) {
+  return `<p>${esc(paintingLabel)} is the only reviewed frame type. With the matching game texture, your choice appears
+    in every frame using it on your client, including starport interiors. Other players keep their own view.
+    <a href="#tools/painting" target="_blank" rel="noopener">Open Painting Studio in a new tab</a></p>`;
+}
+
+function sample(view, result, label) {
+  const { ctx, manifest } = view;
+  const { esc, icon } = ctx;
+  const painting = result.painting && result.active.map(manifest).find(isPainting);
+  return `<div class="lib-sample">
+    <small>${esc(label)}</small>
+    ${!result.active.length ? `<strong>${blocked(result) ? 'Needs review' : 'No mods selected'}</strong>` : ''}
+    ${result.hud.length ? `<strong>Ground HUD</strong>
+      <ul class="lib-benefits">${result.hud.map(id => `<li>
+        ${icon(hudInfo[id].icon)}<span class="column"><strong>${esc(hudLabels[id])}</strong>
+        <small>${esc(hudInfo[id].detail)}</small></span></li>`).join('')}</ul>` : ''}
+    ${painting ? `<strong>${esc(paintingLabel)}</strong>${artwork(view, painting)}` : ''}
+    ${result.palette ? `<strong>${esc(result.palette.label)}</strong>${paletteSample(ctx, result.palette)}` : ''}
+  </div>`;
+}
+
+function choices(view) {
+  const { ctx, profile, result, manifest, title } = view;
+  if (result.issues.length) return '';
+  const rows = result.items.map(manifest);
+  const palettes = rows.filter(isPalette);
+  const palette = profile.winners.palette ? palettes.find(row => row.id === profile.winners.palette)
+    : palettes.length === 1 ? palettes[0] : null;
+
+  function group(target, label, options, defaultId, scene) {
+    const conflict = result.conflicts.find(row => row.target === target);
+    if (!conflict && options.length < 2) return '';
+    const winner = conflict ? null : profile.winners[target] ?? defaultId;
+    return `<fieldset class="lib-group"${conflict ? ' data-lib-unsettled' : ''}>
+      <legend>${label} ${conflict ? '<span class="badge yellow">Choose one</span>' : ''}</legend>
+      <div class="lib-options">${options.map(row => {
+        const original = scene && isPalette(row);
+        const color = original ? row[scene].Highlight : row.color;
+        const key = `lib-${target}-${row.id}`;
+        return `<label class="choice lib-choice">
+          <input type="radio" data-lib-winner name="${ctx.esc(target)}" value="${ctx.esc(row.id)}"
+            id="${ctx.esc(key)}"${checked(row.id === winner)}>
+          ${scene ? swatch(color) : ''}
+          <span class="column flex">
+            <strong>${ctx.esc(title(row.id))}${original ? ' · Original' : ''}</strong>
+            <small>v${ctx.esc(row.version)}${scene ? ` · <code>#${ctx.esc(color)}</code>` : ''}</small>
+            ${scene ? '' : paletteSample(ctx, row)}
+          </span>
+        </label>`;
+      }).join('')}</div></fieldset>`;
+  }
+
+  let groups = group('palette', 'Palette', palettes, palette?.id);
+  if (palette) {
+    for (const [scene, name] of Object.entries(scenes)) {
+      const accents = rows.filter(row => row.scene === scene && row.requires[palette.id] === palette.version);
+      const defaultId = accents.length === 1 ? accents[0].id : palette.id;
+      groups += group(`${scene}.Highlight`, `${name} highlight`, [palette, ...accents], defaultId, scene);
+    }
+  }
+  const colors = groups ? `<section class="box">
+    <h2>Choose your colors</h2>
+    <p>Only the selected colors appear. The other releases stay in this profile.</p>
+    ${groups}
+  </section>` : '';
+  const paintings = rows.filter(isPainting);
+  const winner = paintings.find(row => row.id === profile.winners.painting);
+  if (paintings.length < 2 && !result.conflicts.some(row => row.target === 'painting')) return colors;
+  return `<section class="box">
+    <h2>Choose a painting</h2>
+    ${paintingScope(ctx)}
+    <fieldset class="lib-group"${winner ? '' : ' data-lib-unsettled'}>
+      <legend>${ctx.esc(paintingLabel)} ${winner ? '' : '<span class="badge yellow">Choose one</span>'}</legend>
+      <div class="lib-options">${paintings.map(row => `<label class="choice">
+        <input type="radio" data-lib-winner name="painting" value="${ctx.esc(row.id)}"
+          id="lib-painting-${ctx.esc(row.id)}"${checked(winner === row)}>
+        ${artwork(view, row)}
+      </label>`).join('')}</div>
+    </fieldset>
+  </section>${colors}`;
+}
+
+// A version choice must reconcile every source of an exact pin. Never
+// rewrite a collection revision or override the dependency of an accent.
+function versionPlan(view, project, version) {
+  const { profile, manifest, title, revision, collections } = view;
+  const changes = [];
+  function incompatible(ref) {
+    const pin = ref.project === project ? ref.version : manifest(ref)?.requires[project];
+    return pin && pin !== version;
+  }
+  const items = [];
+  for (const ref of profile.items) {
+    if (!incompatible(ref)) items.push(ref);
+    else if (ref.project === project) {
+      items.push({ project, version });
+      changes.push(`Change your pin from ${ref.version} to ${version}`);
+    } else changes.push(`Remove the personal pin for ${title(ref.project)} ${ref.version}`);
+  }
+  const kept = [];
+  for (const pin of profile.collections) {
+    const row = revision(pin);
+    const name = collections.get(pin.id)?.title ?? pin.id;
+    if (row?.required.some(incompatible)) {
+      changes.push(`Remove ${name} revision ${pin.revision}`);
+      continue;
+    }
+    const choices = pin.choices.filter(id => {
+      const ref = row?.optional.find(r => r.project === id);
+      if (!ref || !incompatible(ref)) return true;
+      changes.push(`Turn off ${title(id)} in ${name}`);
+      return false;
+    });
+    kept.push({ ...pin, choices });
+  }
+  return { items, collections: kept, changes };
+}
+
+function problems(view) {
+  const { ctx: { esc }, result, title, manifest } = view;
+  if (!result.issues.length) return '';
+  const versions = new Map();
+  for (const ref of result.items) {
+    if (!versions.has(ref.project)) versions.set(ref.project, []);
+    versions.get(ref.project).push(ref);
+  }
+  let fixes = '';
+  for (const [id, refs] of versions) {
+    if (refs.length < 2) continue;
+    fixes += `<div class="info full"><h3>${esc(title(id))}</h3>${refs.filter(manifest).map(ref => {
+      const { changes } = versionPlan(view, id, ref.version);
+      if (!changes.length) return '';
+      const row = manifest(ref);
+      return `<div class="rowEntry">
+        ${isPainting(row) ? artwork(view, row) : ''}
+        <ul class="flex">${changes.map(change => `<li>${esc(change)}</li>`).join('')}</ul>
+        <button class="smallbtn" data-lib-version="${esc(id)}" value="${esc(ref.version)}">Use v${esc(ref.version)}</button>
+      </div>`;
+    }).join('')}</div>`;
+  }
+  return `<section class="box"><h2 id="lib-issues" tabindex="-1">Check the releases</h2>
+    <div class="callout attn full"><ul>${result.issues.map(error => `<li>${esc(error)}</li>`).join('')}</ul></div>
+    ${fixes}<p>Adjust the selections below. Save after every release has a single available version.</p>
+  </section>`;
+}
+
+function inventory(view) {
+  const { ctx: { esc, art, route }, result, projects, title } = view;
+  if (!result.items.length) return '';
+  const active = new Set(result.active.map(ref => ref.project));
+  const byProject = new Map();
+  for (const ref of result.items) {
+    if (!byProject.has(ref.project)) byProject.set(ref.project, []);
+    byProject.get(ref.project).push(ref.version);
+  }
+  return `<section class="box"><div class="pair full">
+    <h2>Included mods</h2>
+    ${blocked(result) ? '' : `<span class="small">${active.size} selected · ${byProject.size - active.size} inactive</span>`}
+    </div><div class="list">${[...byProject].map(([id, versions]) => {
+      const project = projects.get(id);
+      const badge = blocked(result) ? '<span class="badge yellow">Under review</span>'
+        : active.has(id) ? '<span class="badge green">Selected</span>' : '<span class="badge">Inactive</span>';
+      const links = versions.map(version => project?.releases.some(row => row.manifest.version === version)
+        ? route === 'review' ? `v${esc(version)}` : `<a href="#project/${esc(id)}/${esc(version)}">v${esc(version)}</a>`
+        : `v${esc(version)} unavailable`);
+      const cover = project && !isPainting(project.releases[0].manifest)
+        ? `<img src="${esc(art(project.art))}" loading="lazy" alt="">` : '';
+      const picture = route === 'library' && versions.length === 1 && view.manifest({ project: id, version: versions[0] });
+      return `<article class="rowEntry lib-release">
+        ${isPainting(picture) ? paintingThumbnail(view.ctx, picture) : cover}
+        <div class="flex column"><div class="row">
+          <h4>${esc(title(id))}</h4>${badge}</div>
+          <small>${links.join(' · ')}${project ? ' · ' + esc(project.by) : ''}</small>
+          <div class="lib-paths">${result.providers[id].map(text => `<p>${esc(text)}</p>`).join('')}</div>
+        </div></article>`;
+    }).join('')}</div></section>`;
+}
+
+function sources(view) {
+  const { profile, projects, collections, revision, title, ctx: { esc } } = view;
+  if (!profile.collections.length && !profile.items.length) return '';
+  function remove(group, id, name) {
+    return `<button class="smallbtn soft" data-lib-drop="${group}" value="${esc(id)}"
+      aria-label="Remove ${esc(name)} from this profile">Remove</button>`;
+  }
+  const sets = profile.collections.map(pin => {
+    const collection = collections.get(pin.id);
+    const name = collection?.title ?? pin.id;
+    const row = revision(pin);
+    const extras = new Map((row?.optional ?? []).map(ref => [ref.project, ref.version]));
+    for (const id of pin.choices) if (!extras.has(id)) extras.set(id, null);
+    return `<article class="rowEntry">
+      <div class="column flex"><strong>${esc(name)} · Revision ${esc(pin.revision)}</strong>
+        ${collection ? `<small>By ${esc(collection.by)}</small>` : ''}
+        ${row?.required.length ? `<small>Required · ${esc(row.required.map(ref => title(ref.project)).join(', '))}</small>` : ''}
+        ${[...extras].map(([id, version]) => `<label class="lib-extra">
+          <input type="checkbox" data-lib-extra="${esc(pin.id)}" id="lib-extra-${esc(pin.id)}.${esc(id)}"
+            value="${esc(id)}"${checked(pin.choices.includes(id))}>
+          <span>${esc(title(id))} <small>${version ? '· Optional · v' + esc(version) : '· Unavailable'}</small></span></label>`).join('')}
+      </div>${remove('collections', pin.id, name)}
+    </article>`;
+  });
+  const pins = profile.items.map(ref => {
+    const releases = projects.get(ref.project)?.releases.map(row => row.manifest.version) ?? [];
+    const name = title(ref.project);
+    const versions = releases.includes(ref.version) ? releases : [ref.version, ...releases];
+    return `<article class="rowEntry">
+      <div class="column flex"><strong>${esc(name)}</strong>
+        <small>Personal pin${versions.length > 1 ? '' : ' · v' + esc(ref.version)}</small>
+      </div>
+      ${versions.length > 1 ? `<select class="selector" data-lib-pin="${esc(ref.project)}" id="lib-pin-${esc(ref.project)}"
+        aria-label="Version of ${esc(name)}">${versions.sort((a, b) => compareVersions(b, a)).map(version =>
+          `<option value="${esc(version)}"${version === ref.version ? ' selected' : ''}>v${esc(version)}${releases.includes(version) ? '' : ' unavailable'}</option>`).join('')}</select>` : ''}
+      ${remove('items', ref.project, name)}
+    </article>`;
+  });
+  return `<section class="box"><h2 tabindex="-1" id="lib-sources">Your selections</h2>
+    <p>Removing a pin keeps any copy required by another selection.</p>
+    <div class="list">${sets.join('')}${pins.join('')}</div></section>`;
+}
+
+function changeSummary(view, before, original, isNew) {
+  const { profile, result, title, ctx: { esc }, collections } = view;
+  const lines = [];
+  function line(label, values) {
+    if (values.length) lines.push(`<div><dt>${label}</dt><dd>${esc(values.join(', '))}</dd></div>`);
+  }
+  function selections(rows, old, key, label) {
+    const previous = new Map(old.map(pin => [key(pin), pin]));
+    const added = [], updated = [];
+    for (const pin of rows) {
+      const id = key(pin), prior = previous.get(id);
+      if (!prior) added.push(label(pin));
+      else if (pin.revision !== prior.revision || pin.version !== prior.version)
+        updated.push(`${label(prior)} → ${pin.revision ? 'r' + pin.revision : pin.version}`);
+      previous.delete(id);
+    }
+    line('Added', added);
+    line('Changed', updated);
+    line(isNew ? 'Left out' : 'Removed', [...previous.values()].map(label));
+  }
+  selections(profile.collections, original?.collections ?? [], pin => pin.id,
+    pin => `${collections.get(pin.id)?.title ?? pin.id} r${pin.revision}`);
+  if (!result.issues.length) {
+    selections(result.items, before?.items ?? [], ref => ref.project, ref => `${title(ref.project)} ${ref.version}`);
+    // A changed personal pin can leave the actual release untouched.
+    const pins = new Set(profile.items.map(ref => ref.project));
+    const priorPins = new Set(original?.items.map(ref => ref.project));
+    const priorItems = new Set(before?.items.map(ref => ref.project));
+    const items = new Set(result.items.map(ref => ref.project));
+    line('Pinned', [...pins].filter(id => !priorPins.has(id) && priorItems.has(id)).map(title));
+    line('Unpinned', [...priorPins].filter(id => !pins.has(id) && items.has(id)).map(title));
+  }
+  if (!blocked(result)) {
+    const used = new Set(result.active.map(ref => ref.project));
+    const prior = new Set(before?.active.map(ref => ref.project));
+    line('Now used', result.active.filter(ref => !prior.has(ref.project) &&
+      before?.items.some(item => item.project === ref.project)).map(ref => title(ref.project)));
+    line('Inactive', result.items.filter(ref => !used.has(ref.project)).map(ref => title(ref.project)));
+  }
+  if (lines.length) return `<dl class="lib-changes">${lines.join('')}</dl>`;
+  return blocked(result) ? '' : '<p>Same releases and settings.</p>';
+}
+
+const stockName = 'Original settings';
+const pendingName = boot => boot.pendingStock ? stockName : boot.pendingName ?? boot.pending;
+const previousName = boot => boot.previousStock ? stockName : boot.previousName ?? boot.previous;
+const canStage = boot => boot.mode !== 'none' && boot.available && !!boot.binding;
+const webMode = boot => boot.mode === 'solo' ? 'Web Solo' : boot.mode === 'multi' ? 'Web Multi' : 'Web Client';
+
+function stageBlocker(boot, result) {
+  if (blocked(result)) return 'Resolve the choices to apply this setup.';
+  if (!result.active.length) return 'Save this profile, then add a mod. You can restore the original settings from your library.';
+  if (!canStage(boot)) return boot.reason || 'Open a supported Web Client build through your local gateway to apply mods.';
+  const missing = [];
+  if (result.hud.length && !boot.supportsHud) missing.push('HUD mods');
+  if (result.painting && !boot.supportsPainting) missing.push('paintings');
+  if (result.palette && !boot.supportsPalette) missing.push('palettes');
+  if (missing.length) return `This build doesn’t support ${missing.join(' or ')}. You can still save the profile.`;
+  return '';
+}
+
+function review(ctx) {
+  const { state, draft, esc, icon } = ctx;
+  if (!draft) return `<section class="box"><h1>Nothing to review</h1>
+    <p>Choose a profile or add a mod to begin.</p>${ctx.link('library', 'Open my library')}</section>`;
+  const view = inspectDraft(ctx);
+  const { result } = view, { boot } = state;
+  const saved = state.profiles.find(row => row.id === draft.id);
+  const original = saved ?? selected(state);
+  const before = original && resolveProfile(state.catalog, original);
+  const compare = before && (blocked(before) || (before.active.length && !sameReleases(before.active, result.active)));
+  const paintings = result.items.filter(ref => isPainting(view.manifest(ref)));
+  const showFrameNote = (paintings.length || before?.painting) && (result.issues.length || paintings.length < 2);
+  const cannotSave = blocked(result);
+  const reason = stageBlocker(boot, result);
+  const explanation = saved ? `Saving updates ${esc(saved.name)} in your library.` :
+    'Saving creates a separate profile. Your other profiles stay unchanged.';
+  return `<header class="lead">
+      <div class="pair full"><h1>Review profile</h1>${ctx.link('library', 'Discard changes', 'smallbtn soft')}</div>
+      <p>${explanation} Current game sessions keep their existing setup.</p>
+    </header>
+    <div class="split lib-review">
+      <div class="stack">
+        ${problems(view)}
+        ${choices(view)}
+        <section class="box">
+          <h2>Setup preview</h2>
+          <div class="lib-comparison full">
+            ${compare ? sample(view, before, original.name + ' · Saved') : ''}
+            ${sample(view, result, compare ? 'Proposed' : 'This profile')}
+          </div>
+          ${showFrameNote ? paintingScope(ctx) : ''}
+          ${result.palette || before?.palette ? '<small>Each palette row shows the seven interface colors and the highlight value.</small>' : ''}
+        </section>
+        ${sources(view)}
+      </div>
+      <aside class="stack lib-review-side">
+        <section class="box lib-plan">
+          <div class="eyebrow">${icon('user')}${saved ? 'Edit profile' : 'New profile'}</div>
+          <label class="field">Profile name
+            <input type="text" id="lib-name" value="${esc(draft.name)}" required maxlength="128" autocomplete="off" aria-describedby="lib-name-hint">
+          </label>
+          <small id="lib-name-hint">Up to 64 characters</small>
+          ${changeSummary(view, before, original, !saved)}
+          ${cannotSave ? `<div class="callout attn full column" role="status">Resolve the highlighted choices before saving.
+            <button class="smallbtn" data-lib-action="resolve">${result.issues.length ? 'Check releases' : 'Review choices'}</button>
+          </div>` : ''}
+          <button class="btn full${reason ? ' primary' : ''}" data-lib-action="profile"${disabled(cannotSave)}>
+            ${icon('save')} Save profile</button>
+          ${saved ? '<button class="smallbtn soft full" data-lib-action="copy">Keep the original and edit a copy</button>' : ''}
+          <hr>
+          <div class="eyebrow">${icon('monitor')}${webMode(boot)}</div>
+          <p>${reason ? esc(reason) : 'After your last game session ends, restart the gateway to load this setup.'}</p>
+          ${boot.changed ? `<div class="callout attn full">Saving alone keeps ${esc(pendingName(boot))} pending.
+            Applying replaces that request.</div>` : ''}
+          <button class="btn primary full" data-lib-action="stage"${disabled(reason)}>Save and apply on next gateway restart</button>
+          <div class="callout error full" role="alert" data-lib-error hidden></div>
+        </section>
+      </aside>
+      ${inventory(view)}
+    </div>`;
+}
+
+function gateway({ state: { boot, catalogWarning }, esc, icon }) {
+  const pending = boot.changed && pendingName(boot);
+  const previous = previousName(boot);
+  const canDisable = boot.mode !== 'none' && !boot.pendingStock && (boot.active || boot.pending || boot.approved);
+  const restart = boot.mode === 'multi' ? 'Close every game view before restarting the gateway.' :
+    'Finish your session before restarting the gateway.';
+  return `<section class="box">
+    <div class="eyebrow">${icon('monitor')}${webMode(boot)}</div>
+    <h2>Gateway setup</h2>
+    <div class="column">
+      <small>Last accepted setup</small>
+      <strong>${esc(boot.active ? boot.activeName ?? boot.active : stockName)}</strong>
+    </div>
+    ${boot.needsReview ? '<div class="callout attn full">The game folder or build changed. Review the profile again or return to the original settings.</div>' : ''}
+    ${boot.restartRequired ? `<div class="callout attn full">Restart required. This gateway still has the earlier
+      request for ${esc(boot.runningName ?? boot.running)}. ${restart}</div>` : ''}
+    ${!canStage(boot) && boot.reason ? `<p>${esc(boot.reason)}</p>` : ''}
+    ${pending ? `<div class="callout full">
+      <div class="column">
+        <small>${boot.starting ? 'Waiting for client confirmation' : 'Next gateway restart'}</small>
+        <strong>${esc(pending)}</strong>
+        ${boot.starting ? 'The Web Client must confirm the setup before the gateway accepts it.' : restart}
+        <button class="smallbtn" data-lib-action="cancel">Cancel pending change</button>
+      </div>
+    </div>` : boot.restartRequired ? '' : '<p>Editing or switching profiles leaves the gateway setup unchanged.</p>'}
+    ${previous && boot.mode !== 'none' && !catalogWarning ? `<div class="column full">
+      <small>Previous setup · ${esc(previous)}</small>
+      ${!boot.previousStock && canStage(boot) ? `<button class="smallbtn" data-lib-action="restore">${icon('refresh')} Restore on next restart</button>` : ''}
+      ${!boot.changed ? '<button class="smallbtn soft" data-lib-action="forgetPrevious">Forget previous</button>'
+        : '<small>Finish or cancel the pending change before forgetting this setup.</small>'}
+    </div>` : ''}
+    ${canDisable ? `<button class="smallbtn soft" data-lib-action="disable">
+      Restore original settings on next restart</button>` : ''}
+    ${pending && (previous || canDisable) ? '<small>Choosing a different setup replaces the pending request.</small>' : ''}
+  </section>`;
+}
+
+function profiles(ctx) {
+  const { state, esc, icon, link } = ctx;
+  const current = selected(state);
+  const view = current && inspect(ctx, current);
+  const others = state.profiles.filter(row => row !== current);
+  const removed = lastRemoved.get(ctx.root);
+  return `<div class="callout error full" role="alert" data-lib-error hidden></div>
+    ${removed ? `<div class="callout pair full tight" role="status"><span>Removed ${esc(removed.name)}.</span>
+      <div class="row"><button class="smallbtn" data-lib-action="undo">Undo</button>
+        <button class="smallbtn soft" data-lib-action="dismiss">Dismiss</button></div>
+    </div>` : ''}
+    <div class="split topGap lib-profiles">
+      <div class="stack">
+        ${current ? `<section class="box lib-profile">
+          <div class="pair full">
+            <div class="column"><span class="eyebrow">${icon('user')} Editing profile</span><h2 tabindex="-1" id="lib-profile-title">${esc(current.name)}</h2></div>
+            <div class="actions">
+              <button class="smallbtn" data-lib-action="copy">Make a copy</button>
+              <button class="smallbtn primary" data-lib-action="edit">${icon('pencil')} Edit and review</button>
+            </div>
+          </div>
+          ${view.result.active.length ? `<div class="lib-look full">
+            ${sample(view, view.result, 'Saved setup')}
+            <div class="column">
+              <a href="#share/${esc(current.id)}" class="btn">${icon('link')} Share this setup</a>
+              ${link('compose/from/' + current.id, 'Create a collection', 'smallbtn soft')}
+            </div></div>`
+            : blocked(view.result) ? '<div class="callout attn full">Review this profile to resolve missing releases or competing choices.</div>'
+            : '<p>Add a HUD mod or try a collection to get started.</p>'}
+          ${view.result.painting ? paintingScope(ctx) : ''}
+          ${current.collections.length ? `<div class="list">${current.collections.map(pin => {
+            const item = view.collections.get(pin.id);
+            return `<div class="rowEntry"><div class="column flex">
+              <strong>${esc(item?.title ?? pin.id)}</strong>
+              <small>Revision ${esc(pin.revision)}${item ? ' · ' + esc(item.by) : ''}</small></div>
+              ${view.revision(pin) ? link(`collection/${pin.id}/${pin.revision}`, 'View collection', 'smallbtn') : ''}
+            </div>`;
+          }).join('')}</div>` : ''}
+          <div class="actions">${link('discover', 'Browse mods', view.result.items.length ? 'smallbtn' : 'btn primary')}
+            ${link('collections', 'Browse collections', 'smallbtn soft')}
+            ${view.result.painting ? '' : link('tools/painting', 'Painting Studio', 'smallbtn soft')}</div>
+          ${current.id !== 'main' ? `<details><summary>Remove profile</summary>
+            <p>Remove ${esc(current.name)} from the library? The editor returns to your main profile. Gateway snapshots stay intact.</p>
+            <button class="smallbtn" data-lib-action="remove" value="${esc(current.id)}">Remove this profile</button>
+          </details>` : ''}
+        </section>` : '<section class="box"><h2>Choose a profile to edit</h2></section>'}
+      </div>
+      <aside class="stack">
+        ${gateway(ctx)}
+        <section class="box">
+          <div class="pair full"><h3>Profiles</h3>
+            <button class="smallbtn" data-lib-action="new">${icon('plus')} New profile</button></div>
+          ${others.length ? `<p>Choose where to add mods and collections.</p>
+            <div class="list">${others.map(row => `<div class="rowEntry">
+              <strong class="flex">${esc(row.name)}</strong>
+              <button class="smallbtn" data-lib-action="select" value="${esc(row.id)}"
+                aria-label="Switch editor to ${esc(row.name)}">Switch editor</button></div>`).join('')}</div>`
+            : '<p>Try a different setup in a separate profile.</p>'}
+        </section>
+      </aside>
+      ${view ? inventory(view) : ''}
+    </div>`;
+}
+
+const catalogLimit = 2 * 1024 * 1024;
+
+function size(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
+function catalogWarning({ state, esc }) {
+  if (!state.catalogWarning || state.mode !== 'local') return '';
+  return `<aside class="callout attn lib-warning" role="alert">
+    <strong>Catalog needs attention.</strong> ${esc(state.catalogWarning)}
+    Reconfigure the gateway catalog before exporting or removing local imports.
+    <a href="#updates">Open updates</a>
+  </aside>`;
+}
+
+function localEntries(state) {
+  if (state.catalogWarning) return [];
+  const projects = new Set(state.localIds);
+  const collections = new Set(state.localCollectionIds);
+  return [
+    ...state.catalog.collections.filter(item => collections.has(item.id)).map(item => ({ kind: 'collection', item })),
+    ...state.catalog.projects.filter(item => projects.has(item.id)).map(item => ({ kind: 'project', item }))
+  ];
+}
+
+// Explain visible dependencies in advance. The gateway also checks private
+// snapshots in both modes, which may differ from the current editor.
+function usedImports(state) {
+  const used = new Map();
+  function remember(key, label) {
+    if (!used.has(key)) used.set(key, label);
+  }
+  for (const profile of state.profiles) {
+    const label = `Used by profile ${profile.name}`;
+    for (const pin of profile.collections) remember('collection/' + pin.id, label);
+    for (const ref of profile.items) remember('project/' + ref.project, label);
+    for (const id of Object.values(profile.winners)) remember('project/' + id, label);
+  }
+  for (const collection of state.catalog.collections) {
+    for (const revision of collection.revisions) {
+      for (const ref of [...revision.required, ...revision.optional])
+        remember('project/' + ref.project, `Listed in ${collection.title} revision ${revision.revision}`);
+    }
+  }
+  for (const project of state.catalog.projects) {
+    for (const { manifest } of project.releases) {
+      for (const id of Object.keys(manifest.requires))
+        remember('project/' + id, `Required by ${project.title} v${manifest.version}`);
+    }
+  }
+  return used;
+}
+
+function localImports(ctx) {
+  const { state, esc, icon } = ctx;
+  const entries = localEntries(state);
+  const used = entries.length ? usedImports(state) : null;
+  const { catalogBytes, localBytes } = state;
+  const storage = Number.isSafeInteger(catalogBytes) && Number.isSafeInteger(localBytes)
+    ? `<section class="box">
+        <h3>Catalog space</h3>
+        <meter class="full" min="0" max="${catalogLimit}" value="${catalogBytes}" aria-label="Catalog space used"></meter>
+        <strong>${size(catalogBytes)} of 2 MiB ${state.catalogWarning ? 'visible' : 'used'}</strong>
+        <small>${state.catalogWarning ? 'Hidden imports excluded above.' :
+          size(Math.max(0, catalogLimit - catalogBytes)) + ' available.'} About ${size(localBytes)} in local imports.</small>
+        <p>The limit includes the shared catalog. Removing a profile alone leaves the imported releases here.</p>
+      </section>` : '';
+  return `<div class="callout error full" role="alert" data-lib-error hidden></div>
+    <div class="split topGap">
+      <section class="box">
+        <h2 tabindex="-1" id="lib-imports">Local imports</h2>
+        ${state.catalogWarning ? '<p>Cleanup is unavailable until the local catalog is restored.</p>'
+          : entries.length ? `<p>Export a backup before removing an import. The gateway protects releases used by profiles,
+            dependencies and current, pending or previous setups in Solo and Multi.</p>
+          <div class="list">${entries.map(({ kind, item }) => {
+            const project = kind === 'project';
+            const painting = project && isPainting(item.releases[0].manifest);
+            const count = project ? item.releases.length : item.revisions.length;
+            const bytes = new Blob([JSON.stringify(item)]).size;
+            const source = used.get(kind + '/' + item.id);
+            const backup = painting ? 'Export with artwork' : 'Export JSON';
+            return `<article class="lib-import">
+              <div class="column"><h3><a class="featureTitle" href="#${kind}/${esc(item.id)}">${esc(item.title)}</a></h3>
+                <small>By ${esc(item.by)} · ${count} ${project ? 'release' : 'revision'}${count === 1 ? '' : 's'} · ${size(bytes)}</small>
+                ${source ? `<small class="warm">${esc(source)}</small>` : ''}
+                <small>${painting ? 'This backup includes the artwork for every release. Keep it private unless you have permission to share it.'
+                  : project ? 'The backup includes all releases of this project.'
+                  : 'The backup lists all revisions. Export the referenced local projects separately.'}</small>
+              </div>
+              <div class="actions">
+                <button class="smallbtn" data-lib-action="exportImport" data-lib-kind="${kind}" value="${esc(item.id)}"
+                  aria-label="${backup} · ${esc(item.title)}">${icon('download')} ${backup}</button>
+                <button class="smallbtn soft" data-lib-action="removeImport" data-lib-kind="${kind}" value="${esc(item.id)}"
+                  aria-label="Remove local ${kind} · ${esc(item.title)}"${disabled(source)}>Remove</button>
+              </div>
+            </article>`;
+          }).join('')}</div>` : '<p>No imported projects or collections on this gateway.</p>'}
+      </section>
+      <aside class="stack">${storage}${gateway(ctx)}</aside>
+    </div>`;
+}
+
+async function exportImport(ctx, kind, item) {
+  const data = kind === 'project' ? validateProject(item) : validateCollectionExport({
+    kind: 'outpost-collection', schema: 1, collection: item,
+    revision: Math.max(...item.revisions.map(pin => pin.revision)), choices: []
+  }, ctx.state.catalog);
+  await ctx.save(`outpost-${kind}-${item.id}.json`, data);
+  ctx.notify('Download requested. Check the backup before removing the import.');
+}
+
+function confirmRemoval(page, label, message, action) {
+  const dialog = page.querySelector('#lib-confirm');
+  dialog.querySelector('h2').textContent = label;
+  dialog.querySelector('p').textContent = message;
+  dialog.querySelector('[value="confirm"]').textContent = action;
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener('close',
+    () => resolve(dialog.returnValue === 'confirm'), { once: true }));
+}
+
+function browserCover(ctx, row) {
+  const { kind, item, manifest } = row;
+  if (kind === 'preview') return previewCover(ctx, item);
+  if (isPainting(manifest)) return paintingThumbnail(ctx, manifest);
+  const picture = kind === 'feature' ? shipPoster(ctx, item) : captureCover(ctx, kind, item, false);
+  return picture || `<img loading="lazy" src="${ctx.esc(ctx.art(item.art))}" alt="">`;
+}
+
+function browserCard(ctx, key, following) {
+  const { shelf, state, esc, icon } = ctx;
+  const row = shelf.listings.get(key);
+  const label = row?.item.title || key;
+  const change = shelf.changes.get(key);
+  const action = (follow, remove) => {
+    const on = state[follow ? 'following' : 'saved'].includes(key);
+    const verb = follow ? on ? 'Unfollow' : 'Follow' : on ? 'Remove from saved' : 'Save';
+    const caption = remove || !on ? verb : follow ? 'Following' : 'Saved';
+    return `<button type="button" class="smallbtn lib-shelf-action ${follow && on && !remove ? 'following' : 'soft'}"
+      data-${follow ? 'follow' : 'bookmark'}="${esc(key)}"${remove ? ' data-remove' : ''}
+      aria-label="${verb} · ${esc(label)}" aria-pressed="${on}">
+      ${icon(remove ? 'close' : follow ? on ? 'check' : 'plus' : 'save')}${caption}</button>`;
+  };
+  return `<article class="tile catalog-tile wrap lib-browser-card">
+    ${row ? `<div class="photo">${browserCover(ctx, row)}
+      <span class="tag">${esc(row.label)}</span></div>` : ''}
+    <div class="detail">
+      ${change ? `<span class="badge yellow">${esc(change)}</span>` : ''}
+      ${row ? `<h3><a href="#${esc(key)}">${esc(label)}</a></h3>
+        <small>By ${esc(row.item.by)}</small><p>${esc(change ? row.notes : row.item.description)}</p>`
+        : `<h3>${esc(label)}</h3><p>This listing is missing from the current catalog.</p>`}
+      <div class="card-bottom">
+        ${row ? action(!following, false) : ''}
+        ${action(following, true)}
+      </div>
+    </div>
+  </article>`;
+}
+
+export function followedUpdates(ctx) {
+  const { esc, shelf, link, state, icon } = ctx;
+  const changed = state.following.filter(key => shelf.changes.has(key));
+  return `<section class="box lib-followed">
+    <div class="pair full">
+      <h2>Following${changed.length ? ' · ' + changed.length + ' changed' : ''}</h2>
+      ${link('library/following', 'View all · ' + state.following.length, 'smallbtn soft')}
+    </div>
+    ${changed.length ? `<div class="list">${changed.map(key => {
+      const row = shelf.listings.get(key);
+      return `<article class="rowEntry wrap">
+        ${row ? `<div class="photo">${browserCover(ctx, row)}</div>` : ''}
+        <div class="info flex">
+          <span class="badge yellow">${esc(shelf.changes.get(key))}</span>
+          ${row ? `<h3><a class="featureTitle" href="#${esc(key)}">${esc(row.item.title)}</a></h3>
+            <p>${esc(row.notes)}</p>` : `<h3>${esc(key)}</h3><p>This listing is unavailable.</p>`}
+        </div>
+        <button type="button" class="smallbtn soft" data-acknowledge="${esc(key)}"
+          aria-label="Mark as read · ${esc(row?.item.title || key)}">${icon('check')}Mark as read</button>
+      </article>`;
+    }).join('')}</div>` : state.following.length ? '<p>No changes to the listings you follow in this catalog.</p>'
+      : `<p>Follow a listing to see new versions, collection revisions and preview changes here.</p>
+        ${link('discover', 'Find mods', 'btn primary')}`}
+  </section>`;
+}
+
+function browserLibrary(ctx) {
+  const { state, route, icon, link, shelf } = ctx;
+  const following = route === 'library/following';
+  const keys = following ? state.following : state.saved;
+  const tab = (path, active, label) =>
+    `<a class="chip${active ? ' on' : ''}" href="#library/${path}"${active ? ' aria-current="page"' : ''}>${label}</a>`;
+  return `<div class="lib-page wrap">
+    <header class="lead">
+      <div class="pair full">
+        <h1>My library</h1>
+        <div class="actions">
+          <a class="btn soft" href="#open">${icon('download')} Open a setup</a>
+          <a class="btn${shelf.changes.size ? ' primary' : ''}" href="#updates">${icon('refresh')}
+            ${shelf.changes.size ? 'Changes · ' + shelf.changes.size : 'Updates'}</a>
+        </div>
+      </div>
+      <p>Saved and followed listings stay in this browser. Open Mods in your Web Client to manage profiles and play.</p>
+      ${browserNotice(ctx)}
+      <nav class="filters lib-tabs" aria-label="My library">
+        ${tab('saved', !following, 'Saved · ' + state.saved.length)}
+        ${tab('following', following, 'Following · ' + state.following.length)}
+      </nav>
+    </header>
+    ${keys.length ? `<div class="cards lib-browser-grid">${keys.map(key => browserCard(ctx, key, following)).join('')}</div>`
+      : `<section class="box topGap">
+        <h2>${following ? 'Follow your favorite mods' : 'Save a mod for later'}</h2>
+        <p>${following ? 'Select Follow on a listing to track new releases and changes in Updates.'
+          : 'Choose Save on a mod, preview or collection to keep it here.'}</p>
+        <div class="actions">${link('discover', 'Browse mods', 'btn primary')}${link('collections', 'Explore collections')}</div>
+      </section>`}
+  </div>`;
+}
+
+function shelf(ctx, tab) {
+  const { state, esc, art } = ctx;
+  const following = tab === 'following';
+  const entries = state[tab];
+  const groups = { project: state.catalog.projects, collection: state.catalog.collections, feature: state.catalog.features };
+  const label = following ? 'Unfollow' : 'Remove from saved';
+  return `<div class="callout error full" role="alert" data-lib-error hidden></div>
+    <p class="tight">${following ? 'Revisit projects you follow and check their latest releases.' :
+      'Saved listings are bookmarks. Adding one to a profile keeps its bookmark here.'}</p>
+    ${entries.length ? `<div class="cards">${entries.map(key => {
+      const [kind, id] = key.split('/');
+      const entry = Object.hasOwn(groups, kind) ? groups[kind].find(item => item.id === id) : null;
+      const latest = entry?.releases?.reduce((a, b) =>
+        compareVersions(a.manifest.version, b.manifest.version) > 0 ? a : b).manifest;
+      const version = latest ? 'v' + latest.version : entry?.revisions
+        ? 'Revision ' + Math.max(...entry.revisions.map(pin => pin.revision)) : entry?.delivery ? 'Client files and server kit' : 'Source project';
+      return `<article class="tile catalog-tile">
+        ${entry ? `<div class="photo">${isPainting(latest) ? paintingThumbnail(ctx, latest)
+          : `<img loading="lazy" src="${esc(art(entry.art))}" alt="">`}</div>` : ''}
+        <div class="detail">
+          ${entry ? `<h3><a href="#${esc(key)}">${esc(entry.title)}</a></h3>
+            <small>By ${esc(entry.by)} · ${esc(version)}</small><p>${esc(entry.description)}</p>`
+            : `<h3>${esc(key)}</h3><p>This listing is unavailable.</p>`}
+          ${state.mode === 'local' ? `<div class="card-bottom"><button type="button" class="smallbtn soft lib-shelf-action"
+            data-${following ? 'follow' : 'bookmark'}="${esc(key)}" data-remove aria-pressed="true"
+            aria-label="${label} · ${esc(entry?.title ?? key)}">${label}</button></div>` : ''}
+        </div>
+      </article>`;
+    }).join('')}</div>` : `<section class="box topGap"><h2>${following ? 'No follows yet' : 'No saved listings yet'}</h2>
+      ${ctx.link('discover', 'Browse mods', 'btn primary')}</section>`}`;
+}
+
+export function renderLibrary(ctx) {
+  if (ctx.shelf) return browserLibrary(ctx);
+  const { state, icon, route, link } = ctx;
+  const local = state.mode === 'local';
+  const tab = route.split('/')[1];
+  const tabs = [['library', 'Profiles'], ['library/saved', `Saved · ${state.saved.length}`],
+    ['library/following', `Following · ${state.following.length}`]];
+  if (local) tabs.push(['library/imports', 'Local imports']);
+  const intro = `<section class="box topGap"><h2>Profiles live in your Web Client</h2>
+    <p>Build or open a collection here. Save its file, then open it in Mods on your local gateway to review and apply it.</p>
+    <div class="actions">${link('collections', 'Browse collections', 'btn primary')}${link('compose', 'New collection')}</div>
+  </section>`;
+  if (local && route === 'review') return `<div class="lib-page wrap">${catalogWarning(ctx)}${review(ctx)}</div>`;
+  const content = tab === 'saved' || tab === 'following' ? shelf(ctx, tab)
+    : !local ? intro : tab === 'imports' ? localImports(ctx) : profiles(ctx);
+  return `<div class="lib-page wrap">
+    <header class="lead">
+      <div class="pair full"><h1>My library</h1><div class="actions">
+        <a class="btn" href="#open">${icon('download')} Open a setup</a>
+        ${link('updates', 'Updates', 'btn soft')}
+      </div></div>
+      <nav class="filters lib-tabs" aria-label="My library">${tabs.map(([path, label]) =>
+        `<a class="chip${path === route ? ' on' : ''}" href="#${path}"${path === route ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+    </header>
+    ${catalogWarning(ctx)}
+    ${content}
+    ${local ? `<dialog id="lib-confirm" aria-labelledby="lib-confirm-title" aria-describedby="lib-confirm-message">
+      <form method="dialog" class="stack">
+        <h2 id="lib-confirm-title"></h2>
+        <p id="lib-confirm-message"></p>
+        <div class="actions">
+          <button type="submit" class="btn" value="cancel" autofocus>Cancel</button>
+          <button type="submit" class="btn lib-destructive" value="confirm"></button>
+        </div>
+      </form>
+    </dialog>` : ''}
+  </div>`;
+}
+
+function newProfile(state, source) {
+  const draft = source ? structuredClone(source) : { items: [], collections: [], winners: {} };
+  do {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    draft.id = 'p-' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  } while (state.profiles.some(row => row.id === draft.id));
+  const stem = source?.name.trim() || 'New profile';
+  const used = new Set(state.profiles.map(row => row.name.trim().toLowerCase()));
+  for (let n = 1; ; n++) {
+    const suffix = (source ? ' copy' : '') + (n > 1 ? ' ' + n : '');
+    draft.name = [...stem].slice(0, 64 - suffix.length).join('').trimEnd() + suffix;
+    if (!used.has(draft.name.toLowerCase())) return draft;
+  }
+}
+
+function editDraft(ctx, control) {
+  const { draft } = ctx;
+  const { dataset, value } = control;
+  if (Object.hasOwn(dataset, 'libWinner')) {
+    draft.winners[control.name] = value;
+    if (control.name === 'palette') {
+      // Preserve any choice still compatible with this exact palette.
+      for (const { target, options } of inspectDraft(ctx).result.conflicts) {
+        if (target.endsWith('.Highlight') && !options.includes(draft.winners[target])) delete draft.winners[target];
+      }
+    }
+  } else if (dataset.libExtra) {
+    const pin = draft.collections.find(row => row.id === dataset.libExtra);
+    if (control.checked) pin.choices.push(value);
+    else pin.choices = pin.choices.filter(id => id !== value);
+  } else if (dataset.libPin) {
+    draft.items.find(ref => ref.project === dataset.libPin).version = value;
+  } else if (dataset.libDrop === 'items') {
+    draft.items = draft.items.filter(ref => ref.project !== value);
+  } else if (dataset.libDrop === 'collections') {
+    draft.collections = draft.collections.filter(pin => pin.id !== value);
+  } else if (dataset.libVersion) {
+    const plan = versionPlan(inspectDraft(ctx), dataset.libVersion, value);
+    draft.items = plan.items;
+    draft.collections = plan.collections;
+  }
+  ctx.render();
+  // Preserve keyboard position when a color choice changes which slots exist.
+  const next = (control.id && document.getElementById(control.id)) ||
+    ctx.root.querySelector('#lib-sources') || ctx.root.querySelector('#lib-name');
+  next?.focus({ preventScroll: true });
+}
+
+export function bindLibrary(ctx) {
+  bindPaintingThumbnails(ctx);
+  if (ctx.shelf) bindShipPosters(ctx);
+  if (ctx.state.mode !== 'local') return;
+  const { root } = ctx;
+  const page = root.querySelector('.lib-page');
+  displayArtwork(ctx, page);
+  const error = page.querySelector('[data-lib-error]');
+  const name = page.querySelector('#lib-name');
+  name?.addEventListener('input', () => {
+    ctx.draft.name = name.value;
+    name.setCustomValidity('');
+  });
+  page.addEventListener('change', event => {
+    if (event.target.matches('[data-lib-winner], [data-lib-extra], [data-lib-pin]')) editDraft(ctx, event.target);
+  });
+  page.addEventListener('click', async event => {
+    const button = event.target.closest('button');
+    if (!button || button.disabled) return;
+    if (button.matches('[data-lib-drop], [data-lib-version]')) return editDraft(ctx, button);
+    const action = button.dataset.libAction;
+    if (!action) return;
+    const { state } = ctx;
+    const current = selected(state);
+    const controls = page.querySelectorAll('button:enabled, input:enabled, select:enabled');
+    const id = button.value;
+    if (error) error.hidden = true;
+    try {
+      if (action === 'new') return await ctx.review(newProfile(state));
+      if (action === 'edit') return await ctx.review(structuredClone(current));
+      if (action === 'copy') return await ctx.review(newProfile(state, name ? ctx.draft : current));
+      if (action === 'resolve') return page.querySelector('#lib-issues, [data-lib-unsettled] input')?.focus();
+      if (action === 'dismiss') {
+        lastRemoved.delete(root);
+        return ctx.render();
+      }
+      let payload = {};
+      if (action === 'profile' || action === 'stage') {
+        const profile = ctx.draft;
+        profile.name = name.value.trim();
+        try { validateProfile(profile); } catch (reason) {
+          name.setCustomValidity(reason.message);
+          name.reportValidity();
+          return;
+        }
+        payload = { profile };
+        if (action === 'stage') payload.binding = state.boot.binding;
+      } else if (action === 'undo') {
+        const profile = lastRemoved.get(root);
+        if (!profile || state.profiles.some(row => row.id === profile.id))
+          throw new Error('This profile can no longer be restored.');
+        payload = { profile };
+      } else if (action === 'exportImport' || action === 'removeImport') {
+        const kind = button.dataset.libKind;
+        const match = localEntries(state).find(entry => entry.kind === kind && entry.item.id === id);
+        if (!match) throw new Error('This local import is unavailable. Reload your library.');
+        if (action === 'exportImport') return await exportImport(ctx, kind, match.item);
+        const scope = kind === 'collection' ? 'all revisions of this collection' : 'all releases of this project';
+        if (!await confirmRemoval(page, `Remove “${match.item.title}”?`,
+          `This permanently removes ${scope} from your local catalog, including its bookmark and follow. Cancel to export a backup first.`,
+          'Remove permanently')) return;
+        payload = { kind, id };
+      } else if (action === 'forgetPrevious') {
+        const previous = previousName(state.boot);
+        if (!previous || state.boot.changed || state.catalogWarning) throw new Error('This fallback is unavailable.');
+        if (!await confirmRemoval(page, `Forget “${previous}”?`,
+          `You will lose the previous ${webMode(state.boot)} setup and cannot undo this action. The current setup, saved profiles and imports stay intact.`,
+          'Forget previous')) return;
+      } else if (action === 'select' || action === 'remove') payload = { id };
+      else if (action === 'restore') payload = { binding: state.boot.binding };
+      else if (action !== 'disable' && action !== 'cancel') return;
+
+      if (!root.contains(page)) return;
+      if (ctx.state !== state) throw new Error('The library changed. Review the latest version before continuing.');
+      controls.forEach(control => { control.disabled = true; });
+      await ctx.mutate(action === 'undo' ? 'profile' : action, payload);
+      if (action === 'remove') lastRemoved.set(root, current);
+      if (action === 'undo') lastRemoved.delete(root);
+      if (!root.contains(page)) return;
+      if (action === 'profile' || action === 'stage') ctx.go('library');
+      else ctx.render();
+      if (action === 'select' || action === 'undo') root.querySelector('#lib-profile-title')?.focus();
+      if (action === 'remove') root.querySelector('[data-lib-action="undo"]')?.focus();
+      if (action === 'removeImport') root.querySelector('#lib-imports')?.focus();
+      const notices = {
+        stage: 'Profile saved for the next gateway restart.',
+        profile: 'Profile saved. The gateway setup is unchanged.',
+        select: 'Editor switched. The gateway setup is unchanged.',
+        undo: 'Profile restored to your library.',
+        disable: 'Original settings requested for the next gateway restart.',
+        restore: 'Previous setup requested for the next gateway restart.',
+        removeImport: 'Removed the local import.',
+        forgetPrevious: `Forgot the previous ${webMode(state.boot)} setup.`,
+        cancel: ctx.state.boot.restartRequired
+          ? 'Pending change canceled. Restart the gateway after all sessions end.' : 'Pending change canceled.'
+      };
+      if (notices[action]) ctx.notify(notices[action]);
+    } catch (reason) {
+      controls.forEach(control => { control.disabled = false; });
+      if (!error) return ctx.notify(reason.message);
+      error.textContent = reason.message;
+      error.hidden = false;
+      error.scrollIntoView({ block: 'nearest' });
+    }
+  });
+}

@@ -37,6 +37,11 @@ namespace DDS
 extern "C" void *swg_texture_source_new(char const *name, int start, int length, unsigned char *file);
 extern "C" int   swg_texture_demand_on(int width, int height) __attribute__((weak));
 extern "C" void  swg_texture_demand_next(void *source, void const *bytes, int format) __attribute__((weak));
+namespace WasmPainting
+{
+	void install();
+	bool apply(char const *name, AbstractFile *&file);
+}
 #endif
 
 namespace TextureNamespace
@@ -70,6 +75,10 @@ void Texture::install(void)
 	ExitChain::add(remove, "Texture::remove()");
 
 	ms_memoryBlockManager = new MemoryBlockManager("Texture::ms_memoryBlockManager", true, sizeof(Texture), 0, 0, 0);
+
+#ifdef __EMSCRIPTEN__
+	WasmPainting::install();
+#endif
 
 	addConversion(TF_ARGB_8888, TF_ARGB_8888);
 	addConversion(TF_ARGB_8888, TF_ARGB_4444);
@@ -565,6 +574,9 @@ void Texture::load(const char * fileName)
 	JobTrace::Scope const trace("picture loads", fileName, true);
 #endif
 	AbstractFile *fileInterface = TreeFile::open(fileName, AbstractFile::PriorityData, true);
+#ifdef __EMSCRIPTEN__
+	bool const managedPainting = WasmPainting::apply(fileName, fileInterface);
+#endif
 	if (!fileInterface)
 	{
 		DEBUG_FATAL(fileName == TextureList::getDefaultTextureName(), ("Could not open default texture"));
@@ -575,7 +587,7 @@ void Texture::load(const char * fileName)
 
 #ifdef __EMSCRIPTEN__
 	// also a small file: 256 x 64 in DXT1 is 11 KB, and mayComeLater() takes it
-	if (&swg_texture_demand_on && swg_texture_demand_on(4096, 4096))
+	if (!managedPainting && &swg_texture_demand_on && swg_texture_demand_on(4096, 4096))
 	{
 		AbstractFile * const inMemory = new MemoryFile(fileInterface);
 		delete fileInterface;
@@ -766,7 +778,9 @@ void Texture::load(const char * fileName)
 	{
 		int const start  = fileInterface->tell();
 		int const length = fileInterface->length() - start;
-		if (mayComeLater(fileName, sourceFormat, m_width, m_height, m_mipmapLevelCount, length))
+		// Deferred levels may reopen the stock file after eviction. Upload
+		// this one managed picture from its verified memory stream instead.
+		if (!managedPainting && mayComeLater(fileName, sourceFormat, m_width, m_height, m_mipmapLevelCount, length))
 		{
 			// a MemoryFile by now, which hands its memory over: no copy
 			byte * const bytes = fileInterface->readEntireFileAndClose();

@@ -20,6 +20,7 @@
 #include "clientUserInterface/CuiManager.h"
 #include "clientUserInterface/IMEManager.h"
 #include "clientUserInterface/CuiVoiceChatManager.h"
+#include "clientUserInterface/WasmPalette.h"
 #include "sharedFoundation/Production.h"
 #include "sharedGame/CombatDataTable.h"
 #include "sharedUtility/Callback.h"
@@ -1847,7 +1848,7 @@ void CuiPreferences::setObjectNameFontSizeFactor (float f)
 
 const std::string & CuiPreferences::getPaletteName ()
 {
-	return ms_paletteName;
+	return WasmPalette::isActive() ? WasmPalette::name() : ms_paletteName;
 }
 
 //----------------------------------------------------------------------
@@ -1858,6 +1859,16 @@ bool CuiPreferences::setPaletteName (const std::string & paletteName, bool testF
 		return false;
 
 	bool const isSpaceHud = Game::isHudSceneTypeSpace();
+	if (WasmPalette::isActive())
+	{
+		// The gateway pins this choice for the run. Keep the registered
+		// per-character option intact even during HUD changes and saves.
+		if (_stricmp(paletteName.c_str(), WasmPalette::name().c_str()) || !WasmPalette::apply(isSpaceHud))
+			return false;
+		if (setName)
+			ms_paletteChangedCallback->performCallback();
+		return true;
+	}
 	const std::string & palettePath = isSpaceHud ? ms_stylePathSpace : ms_stylePathGround;
 
 	UINamespace const * paletteFolder = UI_ASOBJECT(UINamespace, UIManager::gUIManager().GetObjectFromPath(palettePath.c_str()));
@@ -1923,6 +1934,11 @@ const CuiPreferences::StringVector & CuiPreferences::getPaletteNames (bool testF
 {
 	static StringVector sv;
 	sv.clear ();
+	if (WasmPalette::isActive())
+	{
+		sv.push_back(WasmPalette::name());
+		return sv;
+	}
 
 	//-- Set the space styles, but default to ground if it fails.
 	bool const isSpaceHud = Game::isHudSceneTypeSpace();
@@ -2112,7 +2128,7 @@ void CuiPreferences::refreshValues ()
 	setMouseModeDefault (getMouseModeDefault());
 	setCameraInertia    (ms_cameraInertia);
 	setVariableTargetingReticlePercentage(ms_variableTargetingReticlePercentage);
-	IGNORE_RETURN(setPaletteName(ms_paletteName, false));
+	IGNORE_RETURN(setPaletteName(getPaletteName(), false));
 
 	//-- if there is no joystick we must be able to fly the ship from the mouse
 	if (DirectInput::getNumberOfJoysticksAvailable() <= 0)

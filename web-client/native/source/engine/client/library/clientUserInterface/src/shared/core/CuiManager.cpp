@@ -60,6 +60,7 @@
 #include "clientUserInterface/CuiStringIdsServer.h"
 #include "clientUserInterface/CuiTextManager.h"
 #include "clientUserInterface/IMEManager.h"
+#include "clientUserInterface/WasmPalette.h"
 #include "libEverQuestTCG/libEverQuestTCG.h"
 #include "sharedDebug/DebugFlags.h"
 #include "sharedDebug/InstallTimer.h"
@@ -485,6 +486,7 @@ void CuiManager::install ()
 	}
 
 	uiManager->SetRootPage (rootPage);
+	WasmPalette::install(*rootPage);
 
 	//-- initialize warning display
 	bool const displayWarnings = ConfigFile::getKeyBool("ClientUserInterface", "displayWarnings", false);
@@ -620,6 +622,7 @@ void CuiManager::remove ()
 
 	SetWarningCallback(NULL);
 
+	WasmPalette::remove();
 	UIManager::ExplicitDestroy ();
 	uiManager = 0;
 

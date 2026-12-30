@@ -37,6 +37,7 @@
 #include "clientUserInterface/CuiVoiceChatManager.h"
 #include "clientUserInterface/CuiWorkspace.h"
 #include "clientUserInterface/CuiWorkspaceIcon.h"
+#include "clientUserInterface/WasmHud.h"
 #include "sharedFoundation/CalendarTime.h"
 #include "sharedFoundation/Clock.h"
 #include "sharedFoundation/ConstCharCrcString.h"
@@ -677,6 +678,10 @@ m_buffIconSettingsChangedCallback(0)
 
 	getCodeDataObject(TUIPage, m_hamBarParent, "hamParent", true);
 	IGNORE_RETURN(pageSetVisible(m_hamBarParent, true));
+	if (m_statusType == ST_player && WasmHud::enabled(WasmHud::Vitals))
+		WasmHud::bindStatus(page, WasmHud::Vitals, m_bars[0] && m_bars[1]);
+	if ((m_statusType == ST_intendedTarget || m_statusType == ST_lookAtTarget) && WasmHud::enabled(WasmHud::PrecisionTarget))
+		WasmHud::bindStatus(page, WasmHud::PrecisionTarget, m_textDistance && (m_bars[0] || m_bars[4]));
 
 	//------------------------------------------------------------------------
 	//------------------------------------------------------------------------
@@ -1282,6 +1287,26 @@ void SwgCuiStatusGround::update(float deltaTimeSecs)
 			hideHamBars();
 			hideLevelInfo();
 			hideEliteStatus();
+		}
+
+		// Read the values already passed to the visible status bars. Never
+		// request additional object attributes or label the neutral grey bar.
+		auto showMeter = [&](WasmHud::Meter meter, SwgCuiMfdStatusBar * bar, SwgCuiMfdStatusBar * sibling)
+		{
+			bool const visible = hamUpdated && m_displayStats && !m_outOfRange && bar && bar->isActive();
+			WasmHud::showMeter(getPage(), meter, visible ? &bar->getPage() : 0,
+				visible ? bar->getValueText() : 0, visible ? bar->getCurrentValue() : 0,
+				visible ? bar->getCurrentMaximum() : 0, sibling ? &sibling->getPage() : 0);
+		};
+		if (m_statusType == ST_player && WasmHud::enabled(WasmHud::Vitals))
+		{
+			showMeter(WasmHud::Health, m_isThePlayer ? m_bars[0] : 0, m_bars[1]);
+			showMeter(WasmHud::Action, m_isThePlayer ? m_bars[1] : 0, m_bars[0]);
+		}
+		else if ((m_statusType == ST_intendedTarget || m_statusType == ST_lookAtTarget) && WasmHud::enabled(WasmHud::PrecisionTarget))
+		{
+			SwgCuiMfdStatusBar * const health = m_bars[0] && m_bars[0]->isActive() ? m_bars[0] : m_bars[4];
+			showMeter(WasmHud::TargetHealth, health, 0);
 		}
 	}
 
@@ -2304,7 +2329,21 @@ void SwgCuiStatusGround::updateDistance(Object const * const playerObject, float
 			else
 			{
 				text += ClientTextManager::getColorCode(PackedRgb::solidWhite);
-				text += Unicode::narrowToWide(FormattedString<128>().sprintf(" %.0fm", ceilf(std::max(0.0f, m_lastKnownDistance))));
+				float const meters = std::max(0.0f, m_lastKnownDistance);
+				Unicode::String value;
+				if ((m_statusType == ST_intendedTarget || m_statusType == ST_lookAtTarget)
+					&& WasmHud::enabled(WasmHud::PrecisionTarget) && meters < 100.f && m_textDistance->GetTextStyle())
+				{
+					value = Unicode::narrowToWide(FormattedString<128>().sprintf("%.1fm", meters));
+					UISize size;
+					m_textDistance->GetTextStyle()->MeasureText(value, size);
+					UIRect const & margin = m_textDistance->GetMargin();
+					if (size.x > m_textDistance->GetWidth() - margin.left - margin.right)
+						value.clear();
+				}
+				if (value.empty())
+					value = Unicode::narrowToWide(FormattedString<128>().sprintf(" %.0fm", ceilf(meters)));
+				text += value;
 				text += ClientTextManager::getResetTagCode();
 			}
 

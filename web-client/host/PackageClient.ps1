@@ -116,6 +116,11 @@ foreach ($name in @(
     'Stop Web Client.cmd','Set Game Folder.cmd','Check Server.cmd',
     'tools/launcher.mjs','tools/generate-native-pins.mjs',
     'tools/check-native-presentation.mjs',
+    'outpost/gateway.mjs','outpost/coverage.mjs','outpost/library.mjs','outpost/activation.mjs',
+    'outpost/feed.mjs','outpost/host/sign.mjs','outpost/site.mjs','outpost/storage.mjs',
+    'public/outpost/catalog.json','public/outpost/client.mjs','public/outpost/resources/kit-index.json',
+    'public/outpost/model.mjs','public/outpost/parse.mjs','public/outpost/resolve.mjs',
+    'public/outpost/updates.mjs','public/outpost/tools/tre-format.mjs',
     'node_modules/three/LICENSE','node_modules/three/build/three.core.js','node_modules/three/build/three.module.js'
 )) {
     $files[$name] = Assert-ConfinedPath $root (Join-Path $root $name) $name
@@ -126,6 +131,19 @@ foreach ($folder in 'lib','lib/parity','lib/terrain','public','public/native') {
         if ($item.Extension -cin '.js','.mjs','.css','.html','.png','.svg') {
             $files["$folder/$($item.Name)"] = Assert-ConfinedPath $root $item.FullName "$folder/$($item.Name)"
         }
+    }
+}
+# Copy the pages, tools and guides served by Outpost. Never sweep private
+# profiles, local galleries, server settings or keys into a player archive.
+$siteModule = $files['outpost/site.mjs']
+$siteFiles = @(& $node --input-type=module -e "import {pathToFileURL} from 'node:url'; const {outpostSiteFiles} = await import(pathToFileURL(process.argv[1]).href); for (const name of outpostSiteFiles()) console.log(name);" -- $siteModule)
+if ($LASTEXITCODE -ne 0 -or !$siteFiles.Count) { throw 'Unable to read the Outpost file list.' }
+foreach ($name in $siteFiles) {
+    if ($name -cnotmatch '\A(?:public/outpost/(?:[a-z]+/)?[A-Za-z0-9_-]+(?:\.schema)?\.(?:mjs|css|html|svg|json)|docs/outpost/[A-Za-z0-9_-]+\.md)\z') {
+        throw 'Invalid Outpost file path.'
+    }
+    if (!$files.Contains($name)) {
+        $files[$name] = Assert-ConfinedPath $root (Join-Path $root $name) $name
     }
 }
 # Package only the named illustrations, never local game renders or gallery exports.

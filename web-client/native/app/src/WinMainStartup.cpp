@@ -14,6 +14,8 @@
 // ======================================================================
 
 #include "sharedFoundation/FirstSharedFoundation.h"
+#include "clientUserInterface/WasmHud.h"
+#include "clientUserInterface/WasmPalette.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +23,7 @@
 
 extern "C" void swg_win32_set_command_line(const char *commandLine);
 extern "C" void swg_win32_set_identity(const char *exeUnixPath, const char *userName, const char *computerName);
+namespace WasmPainting { void seal(); }
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow);
 
@@ -61,6 +64,10 @@ namespace
 
 int main(int argc, char **argv)
 {
+	WasmHud::seal();
+	WasmPalette::seal();
+	WasmPainting::seal();
+
 	// argv[0]: the executable (Unix path in the mounted game directory)
 	char const *const exe = (argc > 0 && argv[0] && argv[0][0] == '/') ? argv[0] : 0;
 	if (exe)

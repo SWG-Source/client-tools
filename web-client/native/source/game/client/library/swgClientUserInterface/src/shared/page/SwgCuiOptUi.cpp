@@ -18,6 +18,7 @@
 #include "clientUserInterface/CuiIconManager.h"
 #include "clientUserInterface/CuiPreferences.h"
 #include "clientUserInterface/CuiWorkspace.h"
+#include "clientUserInterface/WasmPalette.h"
 #include "sharedUtility/Callback.h"
 #include "sharedUtility/CallbackReceiver.h"
 #include <vector>
@@ -58,7 +59,7 @@ namespace SwgCuiOptUiNamespace
 
 	int  getDefaultPalette (const SwgCuiOptBase & , const UIComboBox &) 
 	{ 
-		const std::string & pal = ConfigClientUserInterface::getPaletteName ();
+		const std::string & pal = WasmPalette::isActive() ? WasmPalette::name() : ConfigClientUserInterface::getPaletteName ();
 		return getIndexForPalette (pal);
 	}
 
@@ -74,6 +75,8 @@ namespace SwgCuiOptUiNamespace
 	void setupPaletteCombo (UIComboBox & combo)
 	{
 		combo.Clear();
+		if (WasmPalette::isActive())
+			combo.SetEnabled(false);
 
 		const CuiPreferences::StringVector & sv = CuiPreferences::getPaletteNames (true);
 
@@ -421,8 +424,7 @@ void SwgCuiOptUi::performDeactivate ()
 
 int  SwgCuiOptUi::onComboPaletteGet (const SwgCuiOptBase & , const UIComboBox &)
 {
-	static const std::string & curPaletteName = CuiPreferences::getPaletteName ();
-	return getIndexForPalette (curPaletteName);
+	return getIndexForPalette (CuiPreferences::getPaletteName ());
 }
 
 //----------------------------------------------------------------------

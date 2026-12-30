@@ -9,6 +9,7 @@ const submit = $('submit');
 const account = $('account');
 const login = $('login');
 const roster = $('roster');
+const outpost = $('outpost-controls');
 const host = $('login-host');
 const port = $('login-port');
 const useLocal = $('use-local');
@@ -24,6 +25,7 @@ let selectedServer = null;
 let blockedServerIp = null;
 let selectPollTimer = null;
 let selectingServer = false;
+let signingIn = false;
 {
   const meta = document.querySelector?.('meta[name="swg-select-token"]');
   const raw = typeof meta?.getAttribute === 'function' ? meta.getAttribute('content') : '';
@@ -122,7 +124,29 @@ function syncSelectButtons() {
   const disabled = selectingServer || serverBusy || !preset;
   $('select-server').disabled = disabled;
   $('allow-blocked-server').disabled = disabled || !blockedServerIp;
+  // Leave navigation available during a background server check, but never interrupt a sign-in.
+  outpost.inert = signingIn || selectingServer || (serverBusy && !checking);
 }
+
+// JAFFM Outpost owns update checks. The launcher only reads its locally cached counts.
+async function showOutpostCounts() {
+  let summary;
+  try {
+    const response = await fetch('/outpost/api/summary', {
+      mode: 'same-origin', credentials: 'omit', redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.timeout(4000),
+    });
+    if (response.ok) summary = await response.json();
+  } catch { /* The links work even when counts are unavailable. */ }
+  const fresh = (summary?.newMods ?? 0) + (summary?.newCollections ?? 0);
+  for (const [id, count] of [['new-mods-count', fresh], ['updates-count', summary?.updates]]) {
+    const badge = $(id);
+    badge.hidden = !Number.isSafeInteger(count) || count < 1;
+    if (!badge.hidden) badge.textContent = count > 99 ? '99+' : String(count);
+  }
+}
+
+window.addEventListener('pageshow', showOutpostCounts);
 
 // chosen: the player has just chosen this server. Every other look leaves an error message where it stands.
 function renderServerChoice(chosen = false) {
@@ -365,12 +389,12 @@ async function openNative() {
   if (opening) unlockTimer = setTimeout(lockSignIn, 3000, false);
   else lockSignIn(false);
 }
-let signingIn = false;
 let unlockTimer;
 
 function lockSignIn(on) {
   clearTimeout(unlockTimer);
   signingIn = account.readOnly = $('password').readOnly = on;
+  syncSelectButtons();
   $('choose-folder').disabled = on;
   submit.disabled = on || !filesReady || nativeStops || checking || !preset || selectingFolder || serverBusy;
   submit.setAttribute('aria-busy', String(on));
@@ -867,10 +891,11 @@ function reset() {
   roster.hidden = true;
   login.hidden = false;
 }
-// With the original client, letters go where the player is already typing: only a page without a field in use gets the focus set.
-const typing = () => Boolean(preset?.native) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
+// A late file check must not pull focus away from the player's field or a launcher link.
+const keepFocus = () => outpost.contains(document.activeElement) ||
+  (Boolean(preset?.native) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? ''));
 function setupFocus() {
-  if (typing()) return;
+  if (keepFocus()) return;
   const target = !filesReady ? $('choose-folder') : preset?.sharedGpu ? submit : account;
   target?.focus({ preventScroll:true });
 }
@@ -959,13 +984,13 @@ try {
   await setupFiles('status');
   if (preset.native) {
     // As soon as the account field is there, letters go into it. Without game files the server address comes first, as before.
-    if (!typing()) {
+    if (!keepFocus()) {
       if (filesReady) (preset.sharedGpu ? submit : account).focus({ preventScroll: true });
       else if (!preset.host) host.focus();
     }
     if (preset.host && !preset.sharedGpu) await checkConnection();
   } else if (preset.host && !login.hidden) await checkConnection();
-  else if (!login.hidden) host.focus();
+  else if (!login.hidden && !keepFocus()) host.focus();
 } catch {
   displayFiles({ ready: false, issue: 'internal' });
 }

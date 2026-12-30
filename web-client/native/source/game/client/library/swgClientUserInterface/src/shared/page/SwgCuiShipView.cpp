@@ -32,6 +32,7 @@
 #include "swgClientUserInterface/SwgCuiTicketPurchase.h"
 #include "UIButton.h"
 #include "UIText.h"
+#include <cstring>
 
 //======================================================================
 
@@ -43,6 +44,22 @@ namespace SwgCuiShipViewNamespace
 
 	float const cms_maxRangeFromTerminal = 16.0f;
 	float const cms_updateTime = 1.0f;
+
+	// Old Flurry's single-pilot hull still needs the normal walkable-ship
+	// classification for boarding and atmospheric ship selection.
+	bool pilotOnlyHull(ShipObject const * ship)
+	{
+		if (!ship)
+			return false;
+		char const * const path = ship->getObjectTemplateName();
+		return path && !std::strcmp(path, "object/ship/player/shared_player_razor_crest.iff");
+	}
+
+	void discardLaunchInvitations()
+	{
+		CuiMediatorFactory::deactivateInWorkspace(CuiMediatorTypes::WS_SpaceGroupLaunch);
+		SwgCuiSpaceGroupLaunch::resetAcceptedMembers();
+	}
 
 	std::string intToString(int const value);
 }
@@ -150,15 +167,10 @@ void SwgCuiShipView::performActivate ()
 
 void SwgCuiShipView::performDeactivate ()
 {
-	CuiMediator * const mediator = CuiMediatorFactory::activateInWorkspace(CuiMediatorTypes::WS_SpaceGroupLaunch);
-	if (mediator)
-	{
-		SwgCuiSpaceGroupLaunch * const launch = static_cast<SwgCuiSpaceGroupLaunch *>(mediator);
-		if (launch)
-		{
-			launch->closeThroughWorkspace();
-		}
-	}
+	if (pilotOnlyHull(m_ship))
+		discardLaunchInvitations();
+	else if (CuiMediator * const launch = CuiMediatorFactory::activateInWorkspace(CuiMediatorTypes::WS_SpaceGroupLaunch))
+		launch->closeThroughWorkspace();
 
 	m_callback->disconnect(*this, &SwgCuiShipView::onComponentsChanged, static_cast<ShipObject::Messages::ComponentsChanged *>(0));
 	m_shipViewer->setPaused (true);
@@ -199,6 +211,9 @@ void SwgCuiShipView::OnButtonPressed(UIWidget * const context)
 	}
 	else if(context == m_groupButton)
 	{
+		if (pilotOnlyHull(m_ship))
+			return;
+
 		CuiMediator * const mediator = CuiMediatorFactory::activateInWorkspace(CuiMediatorTypes::WS_SpaceGroupLaunch);
 		SwgCuiSpaceGroupLaunch * const launch = static_cast<SwgCuiSpaceGroupLaunch *>(mediator);
 		if (launch != 0)
@@ -251,6 +266,9 @@ void SwgCuiShipView::OnButtonPressed(UIWidget * const context)
 			return;
 		}
 
+		// The roster is shared by all ship views. Clear any late approvals.
+		if (pilotOnlyHull(m_ship))
+			SwgCuiSpaceGroupLaunch::resetAcceptedMembers();
 		SwgCuiSpaceGroupLaunch::NetworkIdSet const & acceptedMembers = SwgCuiSpaceGroupLaunch::getAcceptedMembers();
 		SwgCuiSpaceGroupLaunch::NetworkIdSet::const_iterator ii = acceptedMembers.begin();
 		SwgCuiSpaceGroupLaunch::NetworkIdSet::const_iterator iiEnd = acceptedMembers.end();
@@ -294,6 +312,8 @@ void SwgCuiShipView::setShip(ShipObject * const ship)
 	if(ship)
 	{
 		m_ship = ship;
+		if (pilotOnlyHull(ship))
+			discardLaunchInvitations();
 		populateUi();
 	}
 }
@@ -421,7 +441,7 @@ void SwgCuiShipView::populateGroupButton()
 	{
 		if (m_ship != 0)
 		{
-			m_groupButton->SetEnabled(m_ship->isMultiPassenger());
+			m_groupButton->SetEnabled(m_ship->isMultiPassenger() && !pilotOnlyHull(m_ship));
 		}
 	}
 }

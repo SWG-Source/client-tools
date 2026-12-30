@@ -46,6 +46,7 @@
 #include "clientUserInterface/CuiSounds.h"
 #include "clientUserInterface/CuiWidgetGroundRadar.h"
 #include "clientUserInterface/CuiWorkspaceIcon.h"
+#include "clientUserInterface/WasmHud.h"
 #include "sharedFoundation/FormattedString.h"
 #include "sharedGame/GroundZoneManager.h"
 #include "sharedGame/PlanetMapManager.h"
@@ -385,6 +386,8 @@ m_radarSkinLargeWidth  (0)
 	m_radarCompassTopLarge->SetVisible(false);
 
 	getPage().GetPropertyInteger(UILowerString("RadarToParentOffset"), m_radarToParentOffset);
+	if (WasmHud::enabled(WasmHud::Compass))
+		WasmHud::bindCompass(getPage(), m_rangeIndicatorText);
 }
 
 //----------------------------------------------------------------------
@@ -763,6 +766,8 @@ void SwgCuiGroundRadar::update             (float deltaTimeSecs)
 	{
 		const real theta = camera->getObjectFrameK_w ().theta ();
 		setAngle (theta, false);
+		if (WasmHud::enabled(WasmHud::Compass) && m_rangeIndicatorText && getPage().WillDraw())
+			WasmHud::showCompass(getPage(), *m_rangeIndicatorText, theta, m_radarRange);
 	}
 
 	const TerrainObject * const terrainObject = TerrainObject::getInstance();

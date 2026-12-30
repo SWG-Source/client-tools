@@ -36,12 +36,15 @@
 #include "sharedMessageDispatch/Transceiver.h"
 #include "sharedNetworkMessages/PlanetTravelPointListRequest.h"
 #include "sharedNetworkMessages/PlanetTravelPointListResponse.h"
+#include "sharedObject/NetworkIdManager.h"
+#include "sharedObject/Object.h"
 #include "sharedTerrain/TerrainObject.h"
 #include "sharedUtility/DataTable.h"
 #include "sharedUtility/DataTableManager.h"
 #include "swgClientUserInterface/SwgCuiSpaceGroupLaunch.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <list>
 #include <map>
 #include <vector>
@@ -497,6 +500,16 @@ void SwgCuiTicketPurchase::OnButtonPressed (UIWidget* const context)
 				return;
 
 			std::string result = m_shipControlDeviceId.getValueString();
+
+			// Personal travel serializes the shared invitation list independently
+			// of Ship View. The server remains responsible for boarding rules.
+			if (m_travelType == TT_personalShip)
+			{
+				Object const * const device = NetworkIdManager::getObjectById(m_shipControlDeviceId);
+				char const * const path = device ? device->getObjectTemplateName() : 0;
+				if (path && !std::strcmp(path, "object/intangible/ship/shared_razor_crest_pcd.iff"))
+					SwgCuiSpaceGroupLaunch::resetAcceptedMembers();
+			}
 
 			SwgCuiSpaceGroupLaunch::NetworkIdSet const & acceptedMembers = SwgCuiSpaceGroupLaunch::getAcceptedMembers();
 			SwgCuiSpaceGroupLaunch::NetworkIdSet::const_iterator ii = acceptedMembers.begin();

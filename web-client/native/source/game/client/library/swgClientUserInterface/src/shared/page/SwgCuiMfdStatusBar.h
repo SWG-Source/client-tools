@@ -41,6 +41,9 @@ public:
 
 	void                setAttributeIndex    (int attributeIndex);
 	void                setUseVerboseTooltip (bool useVerboseTooltip);
+	int                 getCurrentValue() const { return m_currentDesired; }
+	int                 getCurrentMaximum() const { return m_currentMax; }
+	UIText *            getValueText() const { return m_valueText; }
 
 protected:
 	virtual void        performActivate ();

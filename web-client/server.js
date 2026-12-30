@@ -1,3 +1,4 @@
+import { createOutpost } from './outpost/gateway.mjs';
 import manifest from './package.json' with { type: 'json' };
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -521,9 +522,19 @@ export function gateway(defaults = { host: '', port: '' }, game = new GameFiles(
   };
   const inGame = () => Boolean(active || activeRelaySessions() > 0);
   let nativeSignIn;
+  const outpost = createOutpost({
+    mode: native ? (native.sharedGpu ?? process.env.SWG_NATIVE_SHARED_GPU === '1') ? 'multi' : 'solo' : 'none',
+    appDir: native?.appDir,
+    folder: async () => (await game.status())?.folder,
+    context: async () => {
+      try { return await nativeRoute?.outpostContext() ?? null; }
+      catch { return null; }
+    },
+  });
   const nativeRoute = native
     ? createNativeApp({
         ...native,
+        outpost: outpost.hooks,
         game,
         udpAllow: udpAllowList,
         udpStats: () => relay?.stats?.() ?? null,
@@ -605,6 +616,8 @@ export function gateway(defaults = { host: '', port: '' }, game = new GameFiles(
       else if (closing) server.closeIdleConnections?.();
     });
     try {
+      if (reqPath === '/outpost' || reqPath.startsWith('/outpost/'))
+        return await outpost.handle(req, res, origin, json);
       if (nativeRoute && await nativeRoute(req, res, controller.signal)) return;
       applyBaselineHeaders();
       if (req.method === 'GET' && modelRoutes.has(req.url)) {

@@ -171,6 +171,8 @@ async function getJson(url, headers = {}, inspect, outerSignal = null) {
 // not be read; say so in a sentence instead of the bare code.
 function configError(error) {
   const code = safeErrorText(error);
+  if (code === 'outpost')
+    return Error('This JAFFM Outpost profile is unavailable for the selected game or Web Client build. Open Mods on the start page to review the profile or disable it.');
   if (code === 'selection' || code === '409')
     return Error('The game folder could not be read, or it changed while the page was starting. Check the folder in the web client, then reload the page.');
   return error;
@@ -529,6 +531,155 @@ function sameSelectedServer(a, b) {
     a.host === b.host && a.port === b.port && a.id === b.id && a.name === b.name;
 }
 
+const OUTPOST_FIELDS = ['generation', 'capability', 'bytes'];
+const PALETTE_SLOTS = ['AccentDark', 'AccentLight', 'BaseDark', 'BaseLight', 'Highlight', 'TextDark', 'TextLight'];
+const PAINTING_BYTES = 174776; // Headerless 512 × 512 BC1 chain through 1 × 1.
+
+function exactFields(value, fields) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === fields.length && fields.every(key => Object.hasOwn(value, key));
+}
+
+function validOutpost({ edition, outpost }) {
+  return outpost === undefined || (edition === 'source' && exactFields(outpost, OUTPOST_FIELDS) &&
+    outpost.capability === 'web.profile/1' && typeof outpost.generation === 'string' &&
+    /^[0-9a-f]{64}$/.test(outpost.generation) && Number.isInteger(outpost.bytes) &&
+    outpost.bytes > 0 && outpost.bytes <= 245760);
+}
+
+function paletteColors(palette) {
+  const invalid = Error('Invalid JAFFM Outpost palette. Check the selected palette in Mods.');
+  const reserved = ['base', 'prototype', ...Object.getOwnPropertyNames(Object.prototype).map(key => key.toLowerCase())];
+  if (!exactFields(palette, ['key', 'label', 'ground', 'space']) ||
+      typeof palette.key !== 'string' || !/^[a-z][a-z0-9_]{0,31}$/.test(palette.key) || reserved.includes(palette.key) ||
+      typeof palette.label !== 'string' || [...palette.label].length > 48 ||
+      !/[^\s\p{Default_Ignorable_Code_Point}]/u.test(palette.label) ||
+      /[\\<>\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(palette.label)) throw invalid;
+  // Only fixed-order RGB integers cross the Wasm boundary. Names stay in the launcher.
+  const colors = [];
+  for (const scene of [palette.ground, palette.space]) {
+    if (!exactFields(scene, PALETTE_SLOTS)) throw invalid;
+    for (const slot of PALETTE_SLOTS) {
+      const rgb = scene[slot];
+      if (typeof rgb !== 'string' || !/^[0-9A-F]{6}$/.test(rgb)) throw invalid;
+      colors.push(Number.parseInt(rgb, 16));
+    }
+  }
+  return colors;
+}
+
+async function readOutpostProfile({ bootId, outpost }, outerSignal) {
+  const unavailable = Error('Cannot load the selected JAFFM Outpost profile. Check Mods and reload the page.');
+  const data = await withTimeout(async signal => {
+    const response = await fetch(BASE + 'mod-profile', {
+      mode: 'same-origin', credentials: 'omit', cache: 'no-store', redirect: 'error',
+      headers: { 'X-SWG-Boot': bootId }, signal,
+    }).catch(() => { throw unavailable; });
+    if (response.status !== 200 || !response.body?.getReader ||
+        !response.headers.has('content-type') || hasUnexpectedMime(response, 'application/json')) {
+      await cancelBody(response);
+      throw unavailable;
+    }
+    return readProfileBytes(response, outpost.bytes, 'Invalid JAFFM Outpost profile size.', signal);
+  }, FETCH_TIMEOUT_MS, outerSignal);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
+  const generation = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+  if (data.length !== outpost.bytes || generation !== outpost.generation)
+    throw Error('The JAFFM Outpost profile does not match this launch. Reload the page.');
+  const invalid = Error('Invalid JAFFM Outpost profile. Check Mods on the start page.');
+  let text, profile;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
+    profile = JSON.parse(text);
+  } catch { throw invalid; }
+  const hasPainting = Object.hasOwn(profile ?? {}, 'painting');
+  if (!exactFields(profile, hasPainting ? ['palette', 'hud', 'painting'] : ['palette', 'hud']) ||
+      !Number.isInteger(profile.hud) || profile.hud < 0 || profile.hud > 7 ||
+      (!hasPainting && (data.length > 4096 || (profile.palette === null && profile.hud === 0)))) throw invalid;
+  const palette = profile.palette === null ? null : paletteColors(profile.palette);
+  let painting = null;
+  if (hasPainting) {
+    if (!exactFields(profile.painting, ['targetId', 'bc1'])) throw invalid;
+    // The shared decoder checks canonical base64, the exact mip chain and opaque selectors.
+    const { PAINTING_TARGET, decodePaintingBC1 } = await import('../outpost/model.mjs').catch(() => { throw unavailable; });
+    if (profile.painting.targetId !== PAINTING_TARGET || typeof decodePaintingBC1 !== 'function') throw invalid;
+    painting = decodePaintingBC1(profile.painting.bc1);
+    if (!(painting instanceof Uint8Array) || painting.byteLength !== PAINTING_BYTES) throw invalid;
+  }
+  // The gateway sends compact JSON. Round-trip it to reject duplicate keys.
+  if (JSON.stringify(profile) !== text) throw invalid;
+  return { palette, hud: profile.hud, painting };
+}
+
+function stagePainting(Module, painting) {
+  const invalid = Error('The Web Client could not prepare the JAFFM Outpost painting. Check Mods on the start page.');
+  const pointer = Module._malloc(PAINTING_BYTES);
+  if (!pointer) throw invalid;
+  try {
+    // The Memory64 setter accepts a Number pointer and copies the bytes before returning.
+    const offset = Number(pointer), heap = Module.HEAPU8;
+    if (!Number.isSafeInteger(offset) || offset < 1 ||
+        !(heap?.byteLength >= offset + PAINTING_BYTES)) throw invalid;
+    heap.set(painting, offset);
+    if (Module._swg_painting_set_v1(offset, PAINTING_BYTES) !== 1 ||
+        Module._swg_painting_status_v1() !== 1) throw invalid;
+  } finally { Module._free(pointer); }
+}
+
+function stageOutpost(Module, { palette, hud, painting }) {
+  if (palette && (Module._swg_palette_set_v1(...palette) !== 1 || Module._swg_palette_status_v1() !== 1))
+    throw Error('The Web Client could not prepare the JAFFM Outpost palette. Check Mods on the start page.');
+  if (hud && (Module._swg_hud_set_v1(hud) !== 1 || Module._swg_hud_status_v1() !== 1))
+    throw Error('The Web Client could not prepare the JAFFM Outpost HUD. Check Mods on the start page.');
+  if (painting) stagePainting(Module, painting);
+  return { palette: !!palette, hud: !!hud, painting: !!painting };
+}
+
+// Each module, including a shared graphics child, reports its own registration.
+// The game runs on a pthread. The setters only stage the requested changes.
+async function acknowledgeOutpost(Module, { bootId, outpost }, mods, signal) {
+  const deadline = performance.now() + 120_000;
+  while (!signal.aborted) {
+    let pending = false;
+    if (mods.palette) {
+      // The palette is active in either scene (2 on ground, 3 in space).
+      const state = Module._swg_palette_status_v1();
+      if (state === 1) pending = true;
+      else if (state !== 2 && state !== 3)
+        throw Error('The game could not apply the JAFFM Outpost palette. Check Mods before your next launch.');
+    }
+    if (mods.hud) {
+      const state = Module._swg_hud_status_v1();
+      if (state === 1) pending = true;
+      else if (state !== 2) throw Error('The game could not apply the JAFFM Outpost HUD. Check Mods before your next launch.');
+    }
+    if (mods.painting) {
+      // The base can be verified at startup (2) before a matching frame is seen (3).
+      const state = Module._swg_painting_status_v1();
+      if (state === 1) pending = true;
+      else if (state !== 2 && state !== 3)
+        throw Error('The game could not verify the original painting. Check your game files and Mods before your next launch.');
+    }
+    if (!pending) break;
+    // Ground HUD registration can wait through sign-in, character selection and space travel.
+    if (!mods.hud && performance.now() >= deadline) throw Error('The game did not confirm the JAFFM Outpost profile in time.');
+    await new Promise(done => setTimeout(done, mods.hud ? 1000 : 200));
+  }
+  if (signal.aborted) return;
+  const accepted = await withTimeout(async signal => {
+    const response = await fetch(BASE + 'mod-ready', {
+      method: 'POST', mode: 'same-origin', credentials: 'omit', cache: 'no-store', redirect: 'error',
+      referrerPolicy: 'same-origin',
+      headers: { 'X-SWG-Boot': bootId, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ generation: outpost.generation }), signal,
+    });
+    if (response.status === 204) return true;
+    await cancelBody(response);
+    return false;
+  }, FETCH_TIMEOUT_MS, signal).catch(() => false);
+  if (!accepted) throw Error('The launcher could not confirm the JAFFM Outpost profile. Check Mods before your next launch.');
+}
+
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 function validUdpUrl(value) {
@@ -618,6 +769,7 @@ export function checkLaunch(config) {
       (selectedServer !== undefined && selectedServer !== null && !cfgs.includes(LOGIN_CFG)) ||
       !denseStrings(args) || !sameStringList(args, expected))
     throw Error('Invalid native selection. Reload the page.');
+  if (!validOutpost(config)) throw Error('Invalid or unsupported JAFFM Outpost selection. Check Mods on the start page.');
 }
 
 // SWG_UDP_ALLOW entries from the gateway (dotted IPv4 or CIDR /16..32). Anything
@@ -664,6 +816,7 @@ export function sameLaunch(a, b) {
     sameStringList(udpAllowList(a), udpAllowList(b)) &&
     (a.sharedGpu === true) === (b.sharedGpu === true) &&
     (a.memory64 === true) === (b.memory64 === true) &&
+    validOutpost(a) && validOutpost(b) && OUTPOST_FIELDS.every(key => a.outpost?.[key] === b.outpost?.[key]) &&
     sameSelectedServer(a.selectedServer, b.selectedServer) &&
     sameStringList(a.args, b.args) && sameStringList(a.cfgs, b.cfgs);
 }
@@ -2297,6 +2450,25 @@ export async function boot(doc = document) {
   if (!adapter &&
       ['_swg_archive_add', '_swg_archive_seal', '_swg_archive_count'].some(key => typeof Module[key] === 'function'))
     throw Error('The native archive adapter is incomplete. Use a matching client build.');
+  let mods;
+  if (config.outpost) {
+    if (!globalThis.crypto?.subtle || typeof AbortController !== 'function')
+      throw Error('This browser cannot verify JAFFM Outpost profiles. Open the local Web Client in Chrome or Edge.');
+    if (!memory64 || !adapter)
+      throw Error('This Web Client build cannot load JAFFM Outpost profiles. Rebuild the selected client or disable Mods.');
+    startup?.phase('Checking the JAFFM Outpost profile…');
+    mods = await readOutpostProfile(config, bootSignal);
+    assertCurrent();
+    if (mods.palette && (typeof Module._swg_palette_set_v1 !== 'function' ||
+        typeof Module._swg_palette_status_v1 !== 'function' || Module._swg_palette_status_v1() !== 0))
+      throw Error('This Web Client build cannot load JAFFM Outpost palettes. Rebuild the selected client or disable the palette.');
+    if (mods.hud && (typeof Module._swg_hud_set_v1 !== 'function' ||
+        typeof Module._swg_hud_status_v1 !== 'function' || Module._swg_hud_status_v1() !== 0))
+      throw Error('This Web Client build cannot load the JAFFM Outpost HUD. Rebuild the selected client or disable HUD mods.');
+    if (mods.painting && (typeof Module._swg_painting_set_v1 !== 'function' ||
+        typeof Module._swg_painting_status_v1 !== 'function' || Module._swg_painting_status_v1() !== 0))
+      throw Error('This Web Client build cannot load JAFFM Outpost paintings. Rebuild the selected client or disable the painting.');
+  }
   const FS = Module.FS;
   startup?.phase('Reading game settings…');
   FS.mkdir('/swg');
@@ -2446,7 +2618,8 @@ export async function boot(doc = document) {
         }
       }
     }
-    await confirmSelection();
+    // For a managed launch, check again just before staging its settings below.
+    if (!mods) await confirmSelection();
     if (!crashed && !runtimeEnded) {
       onPagehide = () => { perf?.stop(); unwatchCrash(); unwatchFullscreen(); detachFrame(); stopHaptics(); save(); };
       if (activePagehide) globalThis.removeEventListener?.('pagehide', activePagehide);
@@ -2478,6 +2651,7 @@ export async function boot(doc = document) {
     // like an abort instead of becoming an unhandled rejection.
     perf = await startPerfRecorder(Module, doc, { config, jspi });
     assertCurrent();
+    if (mods && !crashed && !runtimeEnded) await confirmSelection();
     if (crashed || runtimeEnded) {
       if (onPagehide && activePagehide === onPagehide) {
         globalThis.removeEventListener?.('pagehide', onPagehide);
@@ -2488,6 +2662,7 @@ export async function boot(doc = document) {
       return Module;
     }
     startup?.phase('Preparing the first frame…');
+    const stagedMods = mods && stageOutpost(Module, mods);
     if (userProfile.managed) userProfile.running = () => !runtimeEnded;
     const ran = Module.callMain(launchArgs);
     if (startup) {
@@ -2511,9 +2686,11 @@ export async function boot(doc = document) {
         try { detachRuntime(); } catch {}
         throw error;
       }
+      const receipt = stagedMods ? new AbortController() : null;
       let crashDetached = false;
       const detachCrash = () => {
         runtimeEnded = true;
+        receipt?.abort();
         art?.stop();
         startup?.finish();
         if (!crashDetached) {
@@ -2527,7 +2704,12 @@ export async function boot(doc = document) {
       };
       unwatchCrash = detachCrash;
       if (crashed || runtimeEnded || !isCurrent()) unwatchCrash();
-      else activeCrashDetach = detachCrash;
+      else {
+        activeCrashDetach = detachCrash;
+        if (receipt) acknowledgeOutpost(Module, config, stagedMods, receipt.signal).catch(error => {
+          if (!receipt.signal.aborted && isCurrent()) say(safeText(error), 'error');
+        });
+      }
     }
     return Module;
   } catch (error) {
