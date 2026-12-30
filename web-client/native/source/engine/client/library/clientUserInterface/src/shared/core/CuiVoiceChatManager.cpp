@@ -168,7 +168,7 @@ CuiVoiceChatManager::CuiVoiceChatManager()
 	pushToTalkKeyPressed(false);
 
 	setHandsOff(false);
-	setOtherPlayer(false);
+	// m_otherPlayer is initialized above. Its static setter would re-enter getInstance().
 
 	m_callback->connect(*this, &CuiVoiceChatManager::onConnectionServerConnectionChanged, static_cast<GameNetwork::Messages::ConnectionServerConnectionChanged*>(0));
 	m_callback->connect(*this, &CuiVoiceChatManager::onIgnoreListChanged, static_cast<CommunityManager::Messages::IgnoreListChanged*>(0));
