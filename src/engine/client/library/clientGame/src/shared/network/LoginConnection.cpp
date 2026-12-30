@@ -7,6 +7,9 @@
 
 #include "clientGame/FirstClientGame.h"
 #include "clientGame/LoginConnection.h"
+#if defined(SWG_DATAGRAM_DRIVER)
+#include "sharedNetwork/NetworkSetupData.h"
+#endif
 
 #include "Archive/ByteStream.h"
 #include "clientGame/ConfigClientGame.h"
@@ -27,6 +30,9 @@ const char * const LoginConnection::Messages::LoginIncorrectClientId = "LoginInc
 
 LoginConnection::LoginConnection(const std::string & a, const unsigned short p, const NetworkSetupData & setupData) :
 GameNetworkConnection(a, p, setupData)
+#if defined(SWG_DATAGRAM_DRIVER)
+, m_transportLogin(setupData.loginDriver != nullptr)
+#endif
 {
 }
 
@@ -65,6 +71,16 @@ void LoginConnection::onConnectionOpened()
 	if (CuiLoginManager::getSessionIdKey() && !ConfigClientGame::getEnableAdminLogin())
 		sendUserName = false;
 
+#if defined(SWG_DATAGRAM_DRIVER)
+    if (m_transportLogin)
+    {
+        // Keep the normal version handshake. Never copy saved credentials,
+        // a Station session or a device identifier into this path.
+        LoginClientId id("", "");
+        send(id, true);
+    }
+    else
+#endif
 	if(!GameNetwork::getUserGuid().empty())
 	{
 		LoginClientId	id(sendUserName ? GameNetwork::getUserName() : "", GameNetwork::getUserPassword(), GameNetwork::getUserGuid());

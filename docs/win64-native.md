@@ -23,6 +23,12 @@ python tools\configure-client-x64\generate.py --base ba8a0ed3b --check
 python tools\configure-client-x64\check.py --base ba8a0ed3b
 ```
 
+## Optional login driver development build
+
+SWG_DATAGRAM_DRIVER enables an experimental injection point in the real game UDP manager. Define it consistently in a separate clean x64 build across the game, sharedNetwork and udplibrary targets. This changes internal native layouts. Never mix objects from builds with different settings. The ordinary Win32 and Win64 builds leave the define off.
+
+GameNetwork::connectAuthenticatedLoginServer accepts a caller-owned, pre-authorized driver. Keep it alive until the last deferred UDP manager is released. LoginConnection preserves the version handshake and sends no password, account name or machine GUID on this path. No production adapter or browser UI calls this entry point yet. The separate server repository's tests/transport runner exercises the shared transport contract against these UDP sources.
+
 ## Local launch
 
 Copy the matching Release files from src/compile/x64 into an isolated game directory. Preserve the PDBs from the same build for debugging.

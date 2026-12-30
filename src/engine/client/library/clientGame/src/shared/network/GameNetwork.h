@@ -33,6 +33,10 @@ class Vector;
 
 //-----------------------------------------------------------------------
 
+#if defined(SWG_DATAGRAM_DRIVER)
+class SwgDatagramDriver;
+#endif
+
 class GameNetwork
 {
 public:
@@ -53,6 +57,10 @@ public:
 	
 	static void                        addObject               (Object * newObject);
 	static void                        connectLoginServer      (const std::string & address, const unsigned short port);
+#if defined(SWG_DATAGRAM_DRIVER)
+    // The owner retains the admitted driver through deferred manager destruction.
+    static void connectAuthenticatedLoginServer(const std::string& address, unsigned short port, SwgDatagramDriver& driver);
+#endif
 	static void                        connectConnectionServer (const std::string & address, const unsigned short port, const std::string & name);
 
 	static void                        createCharacter         (const Unicode::String & characterName, 

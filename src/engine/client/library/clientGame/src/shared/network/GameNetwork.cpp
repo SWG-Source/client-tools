@@ -343,6 +343,21 @@ void GameNetwork::connectConnectionServer(const std::string & address, const uns
 
 //-----------------------------------------------------------------------
 
+#if defined(SWG_DATAGRAM_DRIVER)
+void GameNetwork::connectAuthenticatedLoginServer(const std::string& address, unsigned short port, SwgDatagramDriver& driver)
+{
+    DEBUG_FATAL(s_instance == 0, ("GameNetwork not installed"));
+    disconnectLoginServer();
+    setUserPassword(std::string());
+    setUserName(std::string());
+    setUserGuid(std::string());
+    NetworkSetupData setup;
+    setup.useTcp = false;
+    setup.loginDriver = &driver;
+    s_instance->m_loginServer = new LoginConnection(address, port, setup);
+}
+#endif
+
 void GameNetwork::connectLoginServer(const std::string & address, const unsigned short port)
 {
 	DEBUG_FATAL(s_instance == 0, ("GameNetwork not installed"));

@@ -28,6 +28,9 @@ public:
 	void                          onConnectionOpened      ();
 	void                          onConnectionOverflowing (const unsigned int bytesPending);
 private:
+#if defined(SWG_DATAGRAM_DRIVER)
+    bool m_transportLogin;
+#endif
 	LoginConnection(const LoginConnection &);
 	LoginConnection & operator = (const LoginConnection &);
 };
