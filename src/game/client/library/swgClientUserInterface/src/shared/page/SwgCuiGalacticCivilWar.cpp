@@ -1190,6 +1190,10 @@ void SwgCuiGalacticCivilWar::updateCategoryTree(std::string & rootCategory)
 		otherGalaxy = true;
 	}
 
+	// Categories can share a localized name. Break ties by the ID used for selection.
+	typedef std::pair<std::string, std::string> CategorySortKey;
+	typedef std::map<CategorySortKey, Unicode::String> CategoryRows;
+
 	if(summaryScreen)
 	{
 		std::map<std::string, std::map<std::string, int> > const & categoryMap = GameNetwork::getGcwScoreCategoryGroups();
@@ -1228,7 +1232,7 @@ void SwgCuiGalacticCivilWar::updateCategoryTree(std::string & rootCategory)
 			dsc_category->SetProperty		 (ms_gcwCategoryProperty, Unicode::narrowToWide((*categoryIter).first));
 			dsc_category->SetProperty        (ms_gcwCategoryIsCategory, Unicode::narrowToWide("yes"));
 
-			std::map<std::string, std::pair<Unicode::String, Unicode::String> > childMap;
+			CategoryRows childMap;
 
 			std::map<std::string, int>::const_iterator iter = (*categoryIter).second.begin();
 			for(; iter != (*categoryIter).second.end(); ++iter)
@@ -1271,20 +1275,18 @@ void SwgCuiGalacticCivilWar::updateCategoryTree(std::string & rootCategory)
 				if(entryString.empty())
 					continue;
 
-				StringId entryName("gcw_regions", entryString);
-
-				// Key = Localized Name
-				// Value Pair = Localized Name with Score, Category(internal) name;
-				childMap.insert(std::make_pair(Unicode::wideToNarrow(entryName.localize()), std::make_pair(entryName.localize() + formatCategoryScore(RebelScore, ImperialScore, iter->second), Unicode::narrowToWide(entryString))));
+				Unicode::String const localizedName = StringId("gcw_regions", entryString).localize();
+				CategorySortKey const key(Unicode::wideToNarrow(localizedName), entryString);
+				childMap.insert(std::make_pair(key, localizedName + formatCategoryScore(RebelScore, ImperialScore, iter->second)));
 			}
 
-			std::map<std::string, std::pair<Unicode::String, Unicode::String> >::const_iterator childIter = childMap.begin();
+			CategoryRows::const_iterator childIter = childMap.begin();
 			for(; childIter != childMap.end(); ++childIter)
 			{
 				UIDataSourceContainer * const dsc_item = new UIDataSourceContainer;
-				dsc_item->SetName            (childIter->first);
-				dsc_item->SetProperty        (UITreeView::DataProperties::LocalText, childIter->second.first);
-				dsc_item->SetProperty		 (ms_gcwCategoryProperty, childIter->second.second);
+				dsc_item->SetName            (childIter->first.first);
+				dsc_item->SetProperty        (UITreeView::DataProperties::LocalText, childIter->second);
+				dsc_item->SetProperty		 (ms_gcwCategoryProperty, Unicode::narrowToWide(childIter->first.second));
 				dsc_category->AddChild(dsc_item);
 			}
 
@@ -1298,7 +1300,7 @@ void SwgCuiGalacticCivilWar::updateCategoryTree(std::string & rootCategory)
 		std::map<std::string, std::map<std::string, int> >::const_iterator categoryIter = categoryMap.find(rootCategory);
 		if(categoryIter != categoryMap.end())
 		{
-			std::map<std::string, std::pair<Unicode::String, Unicode::String> > childMap;
+			CategoryRows childMap;
 
 			std::map<std::string, int>::const_iterator iter = (*categoryIter).second.begin();
 			for(; iter != (*categoryIter).second.end(); ++iter)
@@ -1330,20 +1332,18 @@ void SwgCuiGalacticCivilWar::updateCategoryTree(std::string & rootCategory)
 
 				int RebelScore = 100 - ImperialScore;
 
-				StringId entryName("gcw_regions", name);
-
-				// Key = Localized Name
-				// Value Pair = Localized Name with Score, Category(internal) name
-				childMap.insert(std::make_pair(Unicode::wideToNarrow(entryName.localize()), std::make_pair(entryName.localize() + formatCategoryScore(RebelScore, ImperialScore, iter->second), Unicode::narrowToWide(iter->first))));
+				Unicode::String const localizedName = StringId("gcw_regions", name).localize();
+				CategorySortKey const key(Unicode::wideToNarrow(localizedName), name);
+				childMap.insert(std::make_pair(key, localizedName + formatCategoryScore(RebelScore, ImperialScore, iter->second)));
 			}
 
-			std::map<std::string, std::pair<Unicode::String, Unicode::String> >::const_iterator childIter = childMap.begin();
+			CategoryRows::const_iterator childIter = childMap.begin();
 			for(; childIter != childMap.end(); ++childIter)
 			{
 				UIDataSourceContainer * const dsc_item = new UIDataSourceContainer;
-				dsc_item->SetName            (childIter->first);
-				dsc_item->SetProperty        (UITreeView::DataProperties::LocalText, childIter->second.first);
-				dsc_item->SetProperty		 (ms_gcwCategoryProperty, childIter->second.second);
+				dsc_item->SetName            (childIter->first.first);
+				dsc_item->SetProperty        (UITreeView::DataProperties::LocalText, childIter->second);
+				dsc_item->SetProperty		 (ms_gcwCategoryProperty, Unicode::narrowToWide(childIter->first.second));
 				dsc->AddChild(dsc_item);
 			}
 		}
