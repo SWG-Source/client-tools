@@ -189,7 +189,7 @@ Shared WebAssembly memory requires cross-origin isolation. Check for `200`, `Cro
 
 The native Content Security Policy defaults to `'none'`. Scripts, workers, images and styles come from this origin. `'wasm-unsafe-eval'` permits WebAssembly compilation. Connections stay on this origin or the gateway’s loopback WebSocket port. The policy blocks form submissions, base URLs and embedded objects. Framing is blocked by default.
 
-Some loading screens use [models from the selected installation](../test/native-splash-models.test.js). The gateway accepts a fixed set of model names and renders those models in a worker. After a minute without a model request, it releases the worker and its archive index.
+Some loading screens use models from the selected installation. The gateway accepts a fixed set of model names and renders those models in a worker. After a minute without a model request, it releases the worker and its archive index.
 
 On the shared gateway, only two successful HTML responses change the framing policy. The exact host `/native/multi.html` adds `frame-src 'self'` and still cannot be framed. Only the exact child `/native/?sharedGpu=1` allows `frame-ancestors 'self'`. Boot also checks that its direct parent is the top-level host on this origin. Extra query parameters do not grant framing permissions.
 
@@ -249,12 +249,7 @@ The `OWN` map reserves 21 routes. Files in the build directory cannot replace th
 
 ## Isolation tests
 
-Run these checks with synthetic data from `web-client/`.
-
-```sh
-node --test test/native-route-security.test.js \
-  test/native-selected-server.test.js test/native-start-page-sign-in.test.js
-```
+During [a live session](TESTING-AND-BENCH.md#in-game-tests), confirm the selected installation, galaxy and active character. With multiple clients, switch focus before giving each character a different action. Verify each action on the server. If input reaches the wrong character, end the check, log out and record the sequence without account details.
 
 ---
 

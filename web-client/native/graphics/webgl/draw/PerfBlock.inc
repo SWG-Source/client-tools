@@ -71,9 +71,6 @@ inline void end(){
   __atomic_store_n(&block.count,n+1,__ATOMIC_RELEASE);
   if(&swgPerfClockFrameTime){
    double game=swgPerfClockFrameTime();
-#ifdef SWG_PERF_TEST_FAKECLOCK
-   game*=2.0;   // red test only: the page must see clockRatio near 2
-#endif
    windowGame+=game;windowReal+=(start-lastStart)/1000.0;
    if(windowReal>=1.0){block.clockRatio=float(windowGame/windowReal);windowGame=windowReal=0;}
   }else block.clockRatio=-1.f;

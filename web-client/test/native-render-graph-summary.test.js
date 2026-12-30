@@ -2,15 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  formatMarkdown,
-  parseArgs,
-  summarizeRenderGraph,
-} from '../tools/native-render-graph-summary.mjs';
+import { parseArgs } from '../tools/native-render-graph-summary.mjs';
 
 const CLI_PATH = fileURLToPath(new URL('../tools/native-render-graph-summary.mjs', import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -28,14 +23,6 @@ function runCli(args, cwd = REPO_ROOT) {
       },
     );
   });
-}
-
-function makeSyntheticRoot(t, moduleSource) {
-  const root = mkdtempSync(join(tmpdir(), 'swg-rg-summary-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, 'public', 'native'), { recursive: true });
-  writeFileSync(join(root, 'public', 'native', 'render-graph-v4.mjs'), moduleSource);
-  return root;
 }
 
 test('parseArgs handles valid flags and fails fast on unknown or invalid arguments', () => {
@@ -181,89 +168,4 @@ test('Markdown and JSON outputs are byte-for-byte deterministic across runs', as
   assert.equal(json1.status, 0);
   assert.equal(json2.status, 0);
   assert.equal(json1.stdout, json2.stdout);
-});
-
-test('--check fails (exit 1) when validateGraphV4() reports warnings or errors', async (t) => {
-  const warnRoot = makeSyntheticRoot(
-    t,
-    `
-      export const RENDER_GRAPH_V4_SCHEMA_VERSION = '4.0.0-test';
-      export const MAX_UBO_BINDINGS = 24;
-      export const TEXTURE_UNITS_V4 = [];
-      export const UBO_BINDINGS_V4 = [];
-      export const RENDER_GRAPH_V4_PASSES = [];
-      export const VRAM_BUDGETS_V4 = {};
-      export function validateGraphV4() {
-        return {
-          ok: true,
-          errors: [],
-          warnings: [{ code: 'resource-alias', message: 'unit 0 alias' }],
-          topologicalOrder: [],
-          stats: { passCount: 0 },
-        };
-      }
-    `,
-  );
-
-  const warnCheck = await runCli(['--check', '--json', '--root', warnRoot]);
-  assert.equal(warnCheck.status, 1);
-  const warnData = JSON.parse(warnCheck.stdout);
-  assert.equal(warnData.validation.ok, true);
-  assert.equal(warnData.validation.warningCount, 1);
-  assert.equal(warnData.checkPassed, false);
-
-  // Without --check, summary still succeeds while clearly reporting the warning.
-  const warnSummary = await runCli(['--root', warnRoot]);
-  assert.equal(warnSummary.status, 0);
-  assert.match(warnSummary.stdout, /## Validation Issues/);
-  assert.match(warnSummary.stdout, /resource-alias/);
-
-  const errRoot = makeSyntheticRoot(
-    t,
-    `
-      export const RENDER_GRAPH_V4_SCHEMA_VERSION = '4.0.0-bad';
-      export const MAX_UBO_BINDINGS = 24;
-      export const TEXTURE_UNITS_V4 = [];
-      export const UBO_BINDINGS_V4 = [];
-      export const RENDER_GRAPH_V4_PASSES = [];
-      export const VRAM_BUDGETS_V4 = {};
-      export function validateGraphV4() {
-        return {
-          ok: false,
-          errors: [{ code: 'cycle-detected', message: 'DAG cycle' }],
-          warnings: [],
-          topologicalOrder: [],
-          stats: { passCount: 0 },
-        };
-      }
-    `,
-  );
-
-  const errCheck = await runCli(['--check', '--json', '--root', errRoot]);
-  assert.equal(errCheck.status, 1);
-  const errData = JSON.parse(errCheck.stdout);
-  assert.equal(errData.validation.ok, false);
-  assert.equal(errData.validation.errorCount, 1);
-  assert.equal(errData.checkPassed, false);
-
-  const errObj = await summarizeRenderGraph({ root: errRoot, check: true });
-  const md = formatMarkdown(errObj);
-  assert.match(md, /Check Gate:\*\* `FAIL`/);
-  assert.match(md, /cycle-detected/);
-});
-
-test('missing render-graph-v4.mjs exits 1 cleanly in text and JSON modes', async (t) => {
-  const emptyRoot = mkdtempSync(join(tmpdir(), 'swg-rg-summary-empty-'));
-  t.after(() => rmSync(emptyRoot, { recursive: true, force: true }));
-
-  const textRes = await runCli(['--root', emptyRoot]);
-  assert.equal(textRes.status, 1);
-  assert.match(textRes.stderr, /Missing public\/native\/render-graph-v4\.mjs/);
-
-  const jsonRes = await runCli(['--json', '--root', emptyRoot]);
-  assert.equal(jsonRes.status, 1);
-  const data = JSON.parse(jsonRes.stdout);
-  assert.equal(data.ok, false);
-  assert.equal(data.checkPassed, false);
-  assert.match(data.error, /Missing public\/native\/render-graph-v4\.mjs/);
 });

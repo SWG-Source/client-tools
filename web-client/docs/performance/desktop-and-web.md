@@ -2,7 +2,7 @@
 
 At 240 updates per second, the desktop zoom formula closes 99.53% of the distance to a fixed target in 100 ms. The Web Client closes 73.79%, the same distance the desktop camera covers at 60 Hz. Scaling each step to the time available keeps a faster update loop from accelerating the camera.
 
-[Browse 38 changes and defaults](changes.md), [time a single algorithm change](#model-queue-benchmarks) or [compare two live sessions](#benchmark-setup).
+[Browse 38 changes and defaults](changes.md), [review the recorded queue timings](#model-queue-benchmarks) or [compare two live sessions](#benchmark-setup).
 
 [Camera timing](#zoom-speed-by-frame-rate) · [Toolbar positions](#toolbar-positions-by-resolution) · [Game files](#startup-and-file-access) · [Rendering](#model-loading) · [C++ timings](#model-queue-benchmarks)
 
@@ -18,7 +18,7 @@ The [desktop camera](https://github.com/SWG-Source/client-tools/blob/ea41440e357
 <summary><strong>Camera test conditions</strong></summary>
 
 - The desktop reference is [SWG Source client-tools at ea41440](https://github.com/SWG-Source/client-tools/tree/ea41440e357b7f17531f77ddbf3d87c43703de73). Other client builds can differ.
-- [Run the camera test](input-and-camera.md#input-tests) to compare the desktop formula with the [Web Client’s frame rule](../../native/source/engine/shared/library/sharedFoundation/src/shared/FrameRule.h#L39-L62) for a stationary target. Native and Memory64 test binaries printed identical values. The test supplies fixed update rates, so the results tell us how far the camera moves at each rate. Measuring either client’s FPS requires a live session.
+- The [Web Client’s frame rule](../../native/source/engine/shared/library/sharedFoundation/src/shared/FrameRule.h#L39-L62) adjusts motion for the update interval. The chart assumes a stationary target and fixed update rates. Measure camera movement [in the game](input-and-camera.md#input-tests) at your actual frame rate.
 - [Frame rules are on by default](../../native/source/engine/shared/library/sharedFoundation/src/shared/Clock.cpp#L165-L169). Frames shorter than 1/66 second split the step. Longer frames take one full step. [Camera collision](input-and-camera.md#camera-collision) can limit the final travel.
 
 </details>
@@ -37,7 +37,7 @@ The desktop game [saves four numbers](https://github.com/SWG-Source/client-tools
 
 At startup, the Web Client [keeps positions by drawing size](../../public/native/boot.mjs#L1092-L1158). It can group saved sizes within 15% on both axes. When the target size matches a saved size exactly, it [copies just those four numbers](../../public/native/boot.mjs#L1081-L1091) into the latest layout. Resizing an open tab does not trigger this step.
 
-The [layout test](../../test/display-fit-layouts.test.js#L99-L106) alternates between these sizes three times. A [separate content check](../../test/display-fit-layouts.test.js#L181-L201) verifies that slots, chat, macros and options survive the changes.
+Switch between the two sizes several times while playing. Check that your toolbar slots, chat, macros and options survive each change.
 
 ## Startup and file access
 
@@ -68,7 +68,7 @@ With the background loader active, the [Web Client’s detail selector](../../na
 
 For a batch of 512 requests, the median time to fill and drain the queue fell from **110.39 to 35.12 µs** on Linux x86-64 and from **537.14 to 36.79 µs** in Memory64 under Node.js. The current queue finished sooner than the earlier list in all 28 measured pairs on each target.
 
-Both implementations come from the **browser port**. The Windows client had no such queue. The [driver](../../native/app/tests/detail_wanted_bench.cpp#L89-L141) feeds both algorithms the same requests and checks that their output order yields matching checksums. Each 512-request timing averages 40 batches. The **0.50 ms** difference per batch in Memory64 excludes model loading and drawing.
+Both implementations come from the **browser port**. The Windows client had no such queue. In the recorded comparison, both algorithms received identical requests and returned matching checksums for the output order. Each 512-request timing averages 40 batches. The **0.50 ms** difference per batch in Memory64 excludes model loading and drawing.
 
 <details>
 <summary><strong>Small batch overhead</strong></summary>
@@ -81,7 +81,7 @@ Compare algorithms **within a target**. The host and Memory64 builds use differe
 
 </details>
 
-[Check all eight batch sizes and reproduce the run →](world-streaming.md#linux-and-wasm64-timings)
+[Review all eight recorded batch sizes →](world-streaming.md#linux-and-wasm64-timings)
 
 ## Benchmark setup
 

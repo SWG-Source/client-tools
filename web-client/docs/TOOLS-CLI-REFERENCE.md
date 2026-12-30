@@ -1,6 +1,6 @@
 # Command-line tools
 
-Use **Node.js 24 or newer**. From `web-client/`, install dependencies once with `npm ci --ignore-scripts`. See [Testing and benchmarking](TESTING-AND-BENCH.md) to choose a test or interpret a result.
+Use **Node.js 24 or newer**. From `web-client/`, install dependencies once with `npm ci --ignore-scripts`. See [in-game testing](TESTING-AND-BENCH.md) for how to verify a change on a connected client.
 
 [Build](#build-and-launch-commands) · [Archive lists](#archive-list-generation) · [Windows](#windows-shortcuts) · [Command index](#command-options) · [Exit codes](#exit-codes)
 
@@ -10,15 +10,12 @@ Use **Node.js 24 or newer**. From `web-client/`, install dependencies once with 
 | --- | --- |
 | [Single client](#build-and-launch-commands) | `npm run web` |
 | [Multiple clients](MULTI.md#build-and-launch) | `npm run web:multi` |
-| [Test without game files](TESTING-AND-BENCH.md) | `npm test` |
 | [Check links and source files](#repository-links-and-routes) | `npm run native:summary` |
 | [Audit browser modules](#browser-module-audit) | `npm run native:modules` |
 | [Check the 4K render graph estimate](#render-graph-checks) | `npm run native:graph -- --preset 4k` |
 | [Probe a running gateway](#gateway-diagnostics) | `npm run native:diag` |
-| [Folder selection benchmark](#folder-selection-benchmark) | `node tools/bench-classic-start.mjs` |
-| [Measure local transfers](#local-transfer-benchmark) | `npm run native:bench` |
 
-For a frozen picture, [check frame delivery](#frame-delivery-tests) from a recording. For resizing or focus problems, [check browser layout](#browser-layout-tests) in Chromium.
+For a frozen picture, [check frame delivery](#frame-delivery-tests) during play. For resizing or focus problems, [check browser layout](#browser-layout-tests) in the same session.
 
 Pass npm script options after `--`. For JSON without npm’s own output, use `npm --silent run` or invoke Node directly. These commands are equivalent.
 
@@ -86,7 +83,7 @@ Choose `1080p`, `1440p` or `4k` with `--preset`. Omit it for all three estimates
 
 ## Gateway diagnostics
 
-Leave `npm run web` running. In a second terminal, use the port shown at startup. Choose the first command for a summary or the second for JSON.
+During a live session, leave the gateway running. In a second terminal, use the port shown at startup. Choose the first command for a summary or the second for JSON.
 
 ```sh
 npm run native:diag -- --port 8787
@@ -100,51 +97,6 @@ node tools/native-diag.mjs --url http://127.0.0.1:8787 --timeout 3000 --json
 - Compare `udpStats.data` before and during sign-in. The [gateway counters](NATIVE-HTTP-API.md#connection-diagnostics) show outgoing packets and replies.
 
 Use `--port` or `--url`. Only `http://127.0.0.1:<port>` is accepted. Credentials, extra paths, query strings and redirects fail. The per-request `--timeout` accepts 100–60,000 ms and defaults to 3,000 ms.
-
-## Folder selection benchmark
-
-The benchmark times three steps in folder selection using 64 temporary archives and one table of contents. It needs no installation, gateway or browser.
-
-```sh
-node tools/bench-classic-start.mjs
-node tools/bench-classic-start.mjs --iterations 25 --json
-```
-
-For each phase, compare the median (`p50Ms`) and the 95th percentile (`p95Ms`) across revisions.
-
-- `selection` checks the generated installation for the first time.
-- `recheck` repeats the check on the selected folder.
-- `admission` builds the archive catalog from the prepared list.
-
-Use `--iterations` for 1–50 rounds per checkout. The default is 15. The `--json` report includes individual timings. A separate untimed pass counts file operations in `mainThreadIO`. Invalid options or a failed run return `1`.
-
-<details>
-<summary><strong>Benchmark run order</strong></summary>
-
-Set `BASELINE` to a trusted checkout with compatible `GameFiles` and `buildCatalog` interfaces. The `--baseline <checkout>` option loads its `lib/game-files.js` and `lib/native-app.js`. The revisions take turns running first.
-
-```sh
-node tools/bench-classic-start.mjs --baseline "$BASELINE" --iterations 25 --json
-```
-
-</details>
-
-## Local transfer benchmark
-
-```sh
-npm --silent run native:bench -- --iterations 200 --warmup 10 --archive-bytes 524288 --json
-```
-
-This run times 200 requests per endpoint after ten warm-ups. The tool starts its own loopback gateway with temporary data and cleans up afterward.
-
-| Option | Default | Accepted values |
-| --- | --- | --- |
-| `--iterations` | 40 | 1–5,000 timed requests per endpoint |
-| `--warmup` | 5 | 0–500 untimed requests per endpoint |
-| `--archive-bytes` | 524,288 | 1–524,288 bytes per range |
-| `--format` | `table` | `table` or `json` |
-
-`--json` is shorthand for `--format json`. See [how to compare two runs](TESTING-AND-BENCH.md#loopback-benchmarks) for latency and throughput.
 
 ## Archive list generation
 
@@ -186,14 +138,7 @@ The list must contain 1–512 distinct archives and fit in 512 KiB of JSON. See 
 
 Frame counters are available in `draw` mode. Record one active display during continuous play, excluding loading, resizing and restarts.
 
-1. Collect `[Date.now(), globalThis.__swgScreenSnapshot?.()]` on the client page every five seconds for at least 15 seconds. At that interval you need four samples.
-2. Save the pairs as one JSON array in `samples.json`. Timestamps must increase. Use integer milliseconds or UTC timestamps in the form `YYYY-MM-DDTHH:mm:ss.sssZ`.
-
-```sh
-node tools/check-native-presentation.mjs < samples.json
-```
-
-The offline checker accepts up to 1 MiB and 10,000 samples. It allows 15 seconds to read the file. Check `reason` in the result.
+Use the [display counters](NATIVE.md#frozen-display) while playing. For samples captured during this session, `tools/check-native-presentation.mjs` describes display progress in its `reason` field. Record the server’s response to the corresponding game action separately.
 
 | Result | Next step |
 | --- | --- |
@@ -208,13 +153,7 @@ The offline checker accepts up to 1 MiB and 10,000 samples. It allows 15 seconds
 
 ### Browser layout tests
 
-Set `CHROMIUM` to the absolute path of a Chromium executable. The check uses a temporary profile and synthetic gateway. It needs no game installation.
-
-```sh
-node tools/check-native-viewport.mjs --chromium "$CHROMIUM"
-```
-
-Look for `PASS` in both presentation modes (`canvas` and `draw`) at display scales of 1, 1.25, 1.5 and 2. Failures can point to layout, resizing, focus, input or browser startup. The tool removes temporary files on exit.
+When you [enter the world](TESTING-AND-BENCH.md#in-game-tests), note the initial resolution, display scale and browser zoom. Change one setting, then check a menu, a camera turn and a short walk. Confirm the character’s movement on the server and restore the original setting.
 
 ## Windows shortcuts
 
@@ -228,7 +167,7 @@ The Windows shortcuts call `tools/launcher.mjs` and use `SWG_WEB_PORT` or the de
 
 ## Command options
 
-For **Direct** entries, run `node` followed by the script path. The browser checks import the **Library** entries.
+For **Direct** entries, run `node` followed by the script path.
 
 | Script | npm shortcut | Effect |
 | --- | --- | --- |
@@ -236,24 +175,18 @@ For **Direct** entries, run `node` followed by the script path. The browser chec
 | `tools/native-modules-check.mjs` | `npm run native:modules` | Audits modules |
 | `tools/native-render-graph-summary.mjs` | `npm run native:graph` | Validates graph |
 | `tools/native-diag.mjs` | `npm run native:diag` | Reads local gateway |
-| `tools/bench-classic-start.mjs` | Direct | Uses temporary archives |
-| `tools/native-bench.mjs` | `npm run native:bench` | Uses temporary data |
 | `tools/generate-native-pins.mjs` | `npm run pins` | Writes archive list |
 | `tools/check-native-presentation.mjs` | Direct | Reads standard input |
-| `tools/check-native-viewport.mjs` | Direct | Runs temporary Chromium |
 | `tools/launcher.mjs` | Windows shortcuts | Manages local process and folder |
-| `tools/native-browser.mjs` | Library | Controls test browser |
-| `tools/native-environment-fixture.mjs` | Library | Creates test module |
 
 ### Exit codes
 
-All five `native:` commands support `--help`. They return `0` for success, `1` for a failed check or runtime error and `2` for invalid arguments.
+The `native:` commands support `--help`. They return `0` for success, `1` for a failed check or runtime error and `2` for invalid arguments.
 
 - The presentation checker returns `1` for an unsuccessful measurement and `2` for invalid arguments or unreadable or malformed JSON.
 - The Windows launcher returns `2` for an unknown command or unsupported platform.
 - The pin generator returns `1` for invalid input or a failed write.
-- A benchmark interrupted by SIGINT or SIGTERM can exit with `130` or `143`.
 
 ---
 
-[← Source inventory](../native/HELD.md) · [Contents](README.md) · [Tests →](TESTING-AND-BENCH.md)
+[← Source inventory](../native/HELD.md) · [Contents](README.md) · [In-game testing →](TESTING-AND-BENCH.md)

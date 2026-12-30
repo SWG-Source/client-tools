@@ -1,10 +1,9 @@
-// Miles 7.2a measurement harness (Win32, run under a sandboxed Wine; see sandbox.sh).
+// Miles 7.2a measurement harness (Win32).
 // Loads the game's own mss32.dll copy, never the game folder. Functions resolve by their stdcall
 // export names, typed from the SDK's Mss.h. <spec> is an MSS_MC_SPEC (0x60 = 5.1). Modes:
 //   mileslab calc <spec>              positioner/Doppler/room tables from documented API calls
 //   mileslab grid|gridmc <spec>       AIL_calculate_3D_channel_levels on a sphere grid (stereo / every speaker)
 //   mileslab levels <spec>            AIL_sample_output_levels for 2D mono, 2D stereo and 3D voices over volume levels
-//   mileslab play <spec> key=value... one scripted scene through the real Miles mixer (chans=2: stereo source)
 #include <windows.h>
 #include "Mss.h"
 #include <cmath>
@@ -28,22 +27,6 @@ static FARPROC find(const char *name)
 }
 #define M(fn) (reinterpret_cast<decltype(&fn)>(find(#fn)))
 
-static float arg(int argc, char **argv, const char *key, float def)
-{
-    size_t k = strlen(key);
-    for (int i = 0; i < argc; ++i)
-        if (!strncmp(argv[i], key, k) && argv[i][k] == '=') return float(atof(argv[i] + k + 1));
-    return def;
-}
-static std::string sarg(int argc, char **argv, const char *key, const char *def)
-{
-    size_t k = strlen(key);
-    for (int i = 0; i < argc; ++i)
-        if (!strncmp(argv[i], key, k) && argv[i][k] == '=') return argv[i] + k + 1;
-    return def;
-}
-
-// Mono 16-bit WAV image. noise: white noise (LCG); tone: sine; burst: 100 ms noise then silence.
 static std::vector<unsigned char> wav(const std::string &kind, int rate, float seconds, float freq, float amp, int channels = 1)
 {
     int frames = int(rate*seconds);
@@ -307,80 +290,14 @@ static int calc(HDIGDRIVER dig)
     return 0;
 }
 
-static int play(HDIGDRIVER dig, int argc, char **argv)
-{
-    std::string sig = sarg(argc, argv, "sig", "noise");
-    float const seconds = arg(argc, argv, "dur", 2000)/1000, tail = arg(argc, argv, "tail", 1000);
-    float const rate = arg(argc, argv, "rate", 22050);
-    std::vector<unsigned char> image = wav(sig, int(rate), seconds, arg(argc, argv, "freq", 1000), arg(argc, argv, "amp", 0.25f), int(arg(argc, argv, "chans", 1)));
-    M(AIL_set_3D_rolloff_factor)(dig, arg(argc, argv, "roll", 0));          // Audio.cpp s_rollOffFactor = 0
-    M(AIL_set_3D_doppler_factor)(dig, arg(argc, argv, "dopf", 1));
-    M(AIL_set_3D_distance_factor)(dig, arg(argc, argv, "distf", 1));
-    int room = int(arg(argc, argv, "room", 0));
-    M(AIL_set_room_type)(dig, room);                                         // Audio.cpp setRoomType(RT_generic)
-    M(AIL_set_listener_3D_position)(dig, 0, 0, 0);
-    M(AIL_set_listener_3D_orientation)(dig, 0, 0, 1, 0, 1, 0);               // SoundObject3d: K forward, J up
-    M(AIL_set_listener_3D_velocity_vector)(dig, 0, 0, arg(argc, argv, "vlz", 0));
-    HSAMPLE s = M(AIL_allocate_sample_handle)(dig);
-    if (!M(AIL_set_named_sample_file)(s, ".wav", image.data(), (U32)image.size(), 0)) { printf("load failed\n"); return 5; }
-    bool const is3d = arg(argc, argv, "is3d", 1) != 0;
-    float const ang = arg(argc, argv, "ang", 0), dist = arg(argc, argv, "dist", 1), elev = arg(argc, argv, "elev", 0);
-    if (is3d)
-    {
-        float const x = dist*cosf(elev*float(M_PI)/180)*sinf(ang*float(M_PI)/180);
-        float const y = dist*sinf(elev*float(M_PI)/180);
-        float const z = dist*cosf(elev*float(M_PI)/180)*cosf(ang*float(M_PI)/180);
-        M(AIL_set_sample_3D_position)(s, x, y, z);                           // Audio.cpp order
-        M(AIL_set_sample_3D_velocity_vector)(s, 0, 0, arg(argc, argv, "vsz", 0));
-        M(AIL_set_sample_3D_distances)(s, arg(argc, argv, "max", 1000), arg(argc, argv, "min", 1), 1);
-    }
-    M(AIL_set_sample_volume_levels)(s, arg(argc, argv, "vol", 1), arg(argc, argv, "vol", 1));
-    M(AIL_set_sample_reverb_levels)(s, arg(argc, argv, "dry", 1), arg(argc, argv, "wet", 0));   // Audio.cpp 1, 0
-    M(AIL_set_sample_occlusion)(s, arg(argc, argv, "occ", 0));
-    M(AIL_set_sample_obstruction)(s, arg(argc, argv, "obs", 0));
-    if (arg(argc, argv, "lpf", -1) >= 0) M(AIL_set_sample_low_pass_cut_off)(s, arg(argc, argv, "lpf", 1));
-    Sleep(DWORD(arg(argc, argv, "lead", 500)));                              // leading silence for onset detection
-    M(AIL_start_sample)(s);
-    Sleep(200);
-    printf("sample rate=%d is3d=%d atten_3D=%.6f doppler_valid=%d doppler_shift=%.6f obstruction=%.3f occlusion=%.3f dry=%.3f wet=%.3f lp=%p cutoff_param=%.6f calculated_cut=%.6f\n",
-           M(AIL_sample_playback_rate)(s), int(is3d), s->S3D.atten_3D, s->S3D.doppler_valid, s->S3D.doppler_shift,
-           M(AIL_sample_obstruction)(s), M(AIL_sample_occlusion)(s), s->dry_level, s->wet_level, (void *)s->lp,
-           s->cutoff_param, s->calculated_cut);
-    if (s->lp)
-        printf("lowpass A=%d B0=%d B1=%d cutoff=%.6f on=%d\n", (int)s->lp->c.A, (int)s->lp->c.B0, (int)s->lp->c.B1, s->lp->cutoff, (int)s->lp->on);
-    {
-        S32 phys = 0, logical = 0; F32 fp = 0; MSS_MC_SPEC chosen = MSS_MC_INVALID;
-        M(AIL_speaker_configuration)(dig, &phys, &logical, &fp, &chosen);
-        printf("auto_3D_channel_levels");
-        for (int i = 0; i < logical; ++i) printf(" %.6f", s->auto_3D_channel_levels[i]);
-        MSS_SPEAKER src[2*MAX_SPEAKERS], dst[2*MAX_SPEAKERS]; F32 lv[2*MAX_SPEAKERS];
-        for (int c = 0; c < 2; ++c)
-            for (int i = 0; i < logical; ++i) { src[c*logical+i] = (MSS_SPEAKER)c; dst[c*logical+i] = (MSS_SPEAKER)i; }
-        M(AIL_sample_output_levels)(s, src, dst, lv, 2*logical);
-        printf("\noutput_levels FL-> FR-> (%d speakers)", logical);
-        for (int i = 0; i < 2*logical; ++i) printf(" %.6f", lv[i]);
-        F32 *wa = nullptr, *da = nullptr; MSS_SPEAKER const *sa = nullptr;
-        int nr = M(AIL_speaker_reverb_levels)(dig, &wa, &da, &sa);
-        printf("\nspeaker_reverb n=%d", nr);
-        for (int i = 0; i < nr && wa && da; ++i) printf(" [%d wet %.4f dry %.4f]", sa ? (int)sa[i] : i, wa[i], da[i]);
-    }
-    printf("\nmaster room=%d dry=%.4f wet=%.4f decay=%.4f predelay=%.4f damping=%.4f reverb_on=%d\n", dig->room_type, dig->master_dry,
-           dig->master_wet, dig->reverb_decay_time_s, dig->reverb_predelay_s, dig->reverb_damping, dig->reverb_on);
-    fflush(stdout);
-    Sleep(DWORD(seconds*1000 - 200 + tail));
-    M(AIL_release_sample_handle)(s);
-    Sleep(300);
-    return 0;
-}
-
 int main(int argc, char **argv)
 {
-    if (argc < 3) { puts("usage: mileslab calc|play <spec> [key=value...]"); return 2; }
+    if (argc < 3) { puts("usage: mileslab calc|calcp|grid|gridmc|probe|levels <spec>"); return 2; }
     mss = LoadLibraryA("mss32.dll");
     if (!mss) { puts("mss32.dll not loaded"); return 3; }
     printf("Miles header %s\n", MSS_VERSION);
     HDIGDRIVER dig = open(int(strtol(argv[2], nullptr, 0)));
-    int rc = !strcmp(argv[1], "calc") ? calc(dig) : !strcmp(argv[1], "calcp") ? calcp(dig) : !strcmp(argv[1], "grid") ? grid(dig) : !strcmp(argv[1], "probe") ? probe(dig) : !strcmp(argv[1], "gridmc") ? gridmc(dig) : !strcmp(argv[1], "levels") ? levels(dig) : play(dig, argc - 3, argv + 3);
+    int rc = !strcmp(argv[1], "calc") ? calc(dig) : !strcmp(argv[1], "calcp") ? calcp(dig) : !strcmp(argv[1], "grid") ? grid(dig) : !strcmp(argv[1], "probe") ? probe(dig) : !strcmp(argv[1], "gridmc") ? gridmc(dig) : !strcmp(argv[1], "levels") ? levels(dig) : 2;
     M(AIL_close_digital_driver)(dig);
     M(AIL_shutdown)();
     return rc;

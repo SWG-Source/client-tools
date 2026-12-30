@@ -86,21 +86,9 @@ Resolution affects a different cost. Each client has a [private RGB8 color targe
 
 ## Browser tests
 
-The [compiled browser fixture](../../test/shared-pthread/README.md) uses a small, fixed data set to check exact byte counts. Its size sets the expected result for that test alone.
+Use the [shared client build](../TESTING-AND-BENCH.md#shared-graphics-tests). Start each client with its own authorized character. Record the scene, [activity counters](../MULTI.md#activity-counters) and shared memory estimate as each character enters the world.
 
-<details>
-<summary>Test assets, counters and cleanup</summary>
-
-The [test program](../../test/shared-pthread/commands.cpp#L169-L212) uploads a 96 KiB vertex buffer and a 64 KiB RGBA8 texture. A second buffer has the same bytes but comes from a private source. If the pool admits it, the reference count is wrong.
-
-| Synthetic clients | References | Matching uploads | Duplicate storage avoided |
-| ---: | ---: | ---: | ---: |
-| 2 | 4 | 2 | 160 KiB |
-| 8 | 16 | 14 | 1,120 KiB |
-
-These are the counts after all initial clients attach, before replacement. The [verifier](../../test/shared-pthread/verify.mjs#L27-L131) also checks independent edits, displayed pixels, focus changes, replacement and cleanup. After the last close, live references, unique bytes and saved bytes must all reach zero. The test does not measure gameplay capacity or physical GPU memory.
-
-</details>
+Switch focus, turn the camera and move one character at a time. Verify on the server that only the intended character moved. Confirm that the other clients continue drawing as you log out and close each client. After the last close, check that live references, unique bytes and saved bytes return to zero. The counters describe tracked resources. They cannot establish physical GPU memory use or gameplay capacity on their own.
 
 ---
 

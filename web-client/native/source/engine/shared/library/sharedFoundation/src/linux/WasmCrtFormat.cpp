@@ -3,7 +3,7 @@
 // The client's own formats use MSVC syntax the musl CRT rejects: %I64d/%I64u/%I64X (64-bit), %I32d (32-bit),
 // %Id/%Iu (pointer size: 64-bit on x64), %wc/%ws (wide), %hs/%hc (narrow). musl stops at the first one, so e.g.
 // AutoDeltaPackedMap, Fatal/CallStack, WorldSnapshot and UIOutputStream text came out truncated. The link wraps
-// musl's printf and scanf cores (app/build-app.sh, app/tests/run-wasm64.sh: $SWG_CRT_WRAP from flags.sh), and
+// musl's printf and scanf cores (app/build-app.sh uses $SWG_CRT_WRAP from flags.sh), and
 // these wrappers rewrite those modifiers to the C99 ones with the same width on wasm64 (I64 -> ll, I32 -> none,
 // I -> z, w -> l, h before s/c -> none) before calling musl. Everything else is passed through unchanged.
 // The wide family has its own MSVC implementation (WasmWide.cpp); its numbers come through here as well.

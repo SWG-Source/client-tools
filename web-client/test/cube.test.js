@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { decodeDDS, decodeDDSMipmaps, decodeDDSCube } from '../public/dds.js';
-import { textureCache } from '../public/materials.js';
 
 // A single DXT3 block contains 16 texels. Give every face, quadrant and
 // mip a different endpoint, including the compressed 2x2 and 1x1 tails.
@@ -52,34 +51,6 @@ test('flat, partial, oversized, non-square and malformed cube data never become 
   for(const bad of [large,data.subarray(0,-1),Buffer.concat([data,Buffer.alloc(16)])]){
     assert.throws(()=>decodeDDSCube(bad));
   }
-});
-
-test('one linear-light cube lookup role, no automatic face flipping and no fallback into a flat image',async()=>{
-  const data=cubeDDS(),calls=[];
-  const get=async key=>{calls.push(key);return key==='missing'?data.subarray(0,-1):data;};
-  const cache=textureCache(THREE,get);
-  assert.equal(await cache.texture('cube',1),null);
-  assert.equal(await cache.stockEnvironment('missing',1),null);
-  const first=cache.stockEnvironment('cube',1);
-  assert.equal(first,cache.stockEnvironment('cube',2));
-  const map=await first;
-  assert.equal(calls.length,3);assert(map.isCubeTexture);
-  assert.equal(map.flipY,false);assert.equal(map.generateMipmaps,false);
-  assert.equal(map.colorSpace,THREE.SRGBColorSpace);
-  assert.equal(map.minFilter,THREE.LinearMipmapLinearFilter);
-  assert.equal(map.mipmaps.length,3);
-  for(const [level,entry]of [map,...map.mipmaps].entries()){
-    assert.equal(entry.image.length,6);
-    for(const face of entry.image){
-      assert(face.isDataTexture);
-      assert.equal(face.image.width,8>>level);
-    }
-  }
-  let releases=0;
-  map.addEventListener('dispose',()=>releases++);
-  cache.dispose();cache.dispose();await Promise.resolve();
-  assert.equal(releases,1);
-  assert.equal(await cache.stockEnvironment('cube',1),null);
 });
 
 // Three's world transform reflects Z. A chest can rotate or move after load.

@@ -130,20 +130,7 @@ npm run web
 
 In Chrome or Edge, open the link beside **SWG Web Client**, usually `http://127.0.0.1:8787/`. [Choose your game folder](../docs/PLAYING.md#game-files) and [sign in](../docs/PLAYING.md#server-and-sign-in). The second link, **Native client**, opens `/native/` with the current selection.
 
-<details>
-<summary><strong>Gateway test without game files</strong></summary>
-
-Open a second terminal, [activate the SDK](#shell-environment) and return to `web-client/`. Use the port printed beside **SWG Web Client**.
-
-```bash
-npm run native:diag -- --port 8787
-```
-
-`result: ok` means the gateway answered both [diagnostic requests](../docs/TOOLS-CLI-REFERENCE.md#gateway-diagnostics). Expect `ready=false` until you select an installation. This check can’t tell you whether the game renders or your account can sign in.
-
-Run `npm test` for repository checks. The build also [tests the Memory64 XML parser](third_party/check-libxml2-wasm64.sh). Both work without game files.
-
-</details>
+Enter the intended galaxy with an authorized character and [verify an action in the game](../docs/TESTING-AND-BENCH.md#in-game-tests). Record the client build and the server’s response, then log out normally. A successful [gateway diagnostic](../docs/TOOLS-CLI-REFERENCE.md#gateway-diagnostics) only confirms that the gateway answered both requests.
 
 <details>
 <summary><strong>Custom build directory</strong></summary>
@@ -169,7 +156,7 @@ Use this command in place of `npm run web`, which already sets `--native-app`.
 | [Gateway](../server.js) or [route registration](../lib/native-app.js) | Stop the gateway with `Ctrl+C` and restart it with `npm run web`. |
 | C++, headers, renderer or [JavaScript linked into the client](platform/wasm/winsock/library_swg_winsock.js) | Stop the gateway. Run `npm run build:web`, wait for `Built native-app.` and restart the gateway. |
 
-To test [shader translation](graphics/webgl/README.md) separately, run `bash native/graphics/webgl/tests/classic_vertex_test.sh` with a host C++14 compiler. Installing `glslangValidator` adds GLSL checks.
+For [shader translation changes](graphics/webgl/README.md), rebuild the client and revisit the affected scene on the same galaxy. Compare the same material, viewing angle and graphics settings.
 
 ### Source selection
 

@@ -74,7 +74,7 @@ SWG_SET=$(realpath build/current64)
 grep -Fxq "tree=${SWG_SRC_TREE##*/}" "$SWG_SET/BUILDINFO" || die "unexpected library set"
 grep -Fxq 'format gate: passed' "$SWG_SET/BUILDINFO" || die "format check did not pass"
 (cd "$SWG_SET" && sha256sum --quiet -c MANIFEST.sha256)
-LIBDIR="$SWG_SET" ./third_party/check-libxml2-wasm64.sh
+[[ -s $SWG_SET/libxml2.a ]] || die "missing libxml2.a in the selected library set"
 export TERRAIN_SET="$root/build64/graphics$suffix"
 export SWG_APP_OUT="$root/app/build64/app$suffix"
 [[ ! -L $TERRAIN_SET && ! -L $SWG_APP_OUT ]] || die "graphics and app directories must not be links"

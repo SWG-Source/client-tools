@@ -20,11 +20,14 @@ function extractSupportsBlock(css, condition) {
   return css.slice(bodyStart, i - 1);
 }
 
-test('BH-04 native.css keeps locked #stage rule verbatim and zero forbidden tokens', () => {
-  assert.ok(
-    NATIVE_CSS.includes('#stage { container-type: size; position: relative; width: 100%; height: 100vh; min-height: 0; }'),
-    '#stage rule must remain verbatim for flywheel-eval.mjs lock',
-  );
+test('BH-04 native.css keeps a full-height size container for the game', () => {
+  const stage = /#stage\s*\{([^}]*)\}/.exec(NATIVE_CSS);
+  assert.ok(stage, 'missing #stage container');
+  assert.match(stage[1], /\bcontainer-type:\s*size\s*;/);
+  assert.match(stage[1], /\bwidth:\s*100%\s*;/);
+  assert.match(stage[1], /\bheight:\s*100vh\s*;/);
+  assert.match(stage[1], /\bmin-height:\s*0\s*;/);
+  assert.match(stage[1], /\bposition:\s*relative\s*;/);
   assert.doesNotMatch(NATIVE_CSS, /calc\(100vh\s*-\s*2em\)|z-index|::before|::after/i);
   assert.equal(
     (NATIVE_CSS.match(/\{/g) || []).length,

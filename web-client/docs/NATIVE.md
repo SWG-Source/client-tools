@@ -191,7 +191,7 @@ With the gateway running, open a second terminal in `web-client/` and run `npm r
 | `cfgs=` | Look for the settings file that names your patch. The archives still have to pass their own checks. |
 | `profile=` | Compare the value before and after switching folders on the same gateway. |
 
-Set `CHROMIUM` to the browser’s absolute executable path and run `node tools/check-native-viewport.mjs --chromium "$CHROMIUM"` to check the 4K layout with synthetic files and no game scene.
+For 4K layout problems, check [the display settings](PLAYING.md#4k-resolution) while playing. Move a window and check that its controls respond at the visible pointer position.
 
 ### Frozen display
 
@@ -202,7 +202,7 @@ With the game running, enter `globalThis.__swgScreenSnapshot?.()` in the game ta
 - If `shown` rises, frames reached the bridge. Those frames can still contain the same picture.
 - If `failed` rises, the bridge is reporting presentation errors.
 
-To record a pause, run this in the console and play at one resolution for 20 seconds. The checker needs at least 15 seconds from one active display.
+To record a pause, run this in the console and play at one resolution for 20 seconds. Use one active display throughout.
 
 ```js
 {
@@ -215,13 +215,9 @@ To record a pause, run this in the console and play at one resolution for 20 sec
 }
 ```
 
-Save only the printed JSON array in `samples.json`. Run the [frame delivery check](TOOLS-CLI-REFERENCE.md#frame-delivery-tests) from `web-client/`.
+Use the [frame counters](TOOLS-CLI-REFERENCE.md#frame-delivery-tests) to diagnose pauses during this session.
 
-```sh
-node tools/check-native-presentation.mjs < samples.json
-```
-
-Read `reason` in the result. If `shown` stays flat for ten seconds, the checker reports `stalled` even if frames resume. For `resized` or `restarted`, record a fresh sample. For `sparse`, keep the tab active and sample at intervals of 7.5 seconds or less.
+If `shown` stays flat for ten seconds, note the start and end of the pause even if frames resume. After a resize or restart, start a fresh sample. Verify the corresponding action on the server separately.
 
 ## Archive manifest generation
 

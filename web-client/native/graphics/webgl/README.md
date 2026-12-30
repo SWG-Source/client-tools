@@ -1,30 +1,18 @@
 # WebGL renderer and shader translator
 
-Use the [host test](#vertex-shader-tests) to isolate vertex translation and cache errors. The [wasm64 build](#wasm64-libraries) checks the renderer and program linker against the game’s headers and compiler flags.
-
-Run both checks from `web-client/`.
+The [Wasm64 build](#wasm64-libraries) compiles the renderer and program linker with the game’s headers and compiler flags. Run the build commands from `web-client/`.
 
 ## Vertex shader tests
 
-The test needs Bash and a compiler that accepts `-std=gnu++14`. Set `CXX` to override `c++`. It runs without game files, a GPU or the Emscripten SDK.
-
-```bash
-bash native/graphics/webgl/tests/classic_vertex_test.sh
-```
-
-The test translates assembly and HLSL into GLSL and checks that an empty program returns an error. Translating the assembly twice must read its include file once and produce identical bytes.
-
-If installed, `glslangValidator` checks both generated shaders. A successful run ends with **WebGL vertex translation passed**.
-
-![The host test submits the same vertex assembly twice. The translator reads coordinates.inc once. The cmp command checks that assembly.vert and cached.vert match byte for byte.](../../../docs/assets/shader-cache.svg)
+[Build the client](../../README.md#first-build) and [enter the game](../../../docs/TESTING-AND-BENCH.md#in-game-tests) on the intended galaxy. Move to the affected area, confirm the character’s position through the server and examine the material from a fixed camera angle. Record the build and graphics settings before comparing shader output.
 
 ### Missing draw calls
 
 1. Find `VERTEX PROGRAM NOT UNDERSTOOD` in the log. Save the fingerprint, byte count and parse error. The [vertex translator](translator/Vertex.cpp#L119-L130) caches failures and logs each one only once.
 2. Check the startup log even if the draw disappeared later. On the first vertex shader, a [background worker](draw/Ahead.inc) begins translating selected assembly and HLSL programs from the player’s files.
-3. Compare the failing program’s instructions and includes with the test cases. The host test uses synthetic inputs and never loads the player’s material.
+3. Return to the affected scene after the change and compare the draw at the same angle. Record whether the warning recurs and whether the expected surface is visible.
 
-[Test script](tests/classic_vertex_test.sh) · [Test cases](tests/classic_vertex_test.cpp) · [Vertex translator](translator/Vertex.cpp) · [Material passes](draw/Shaders.inc)
+[Vertex translator](translator/Vertex.cpp) · [Material passes](draw/Shaders.inc)
 
 ## Optional sky gradient dithering
 
@@ -38,23 +26,6 @@ skyNoise=1
 The default is off. Set `skyNoise=0` and restart to return to the original shader. The setting is read once at the first program link. It only affects the stock gradient sky pair with a recognised pixel program. A custom pixel shader, a different resource path or a failed variant link uses the ordinary translation. The pattern adds less than one colour step to the RGB channels after fog and leaves alpha unchanged.
 
 For a visual check, compare the same sky and camera twice at native resolution. Inspect a smooth section of the sky for banding, then move the camera and check that the pattern stays fixed on screen. Also inspect clouds, water and text, which should look unchanged.
-
-Run this optional host check from `web-client/`. It uses a synthetic constant-colour shader and requires a C++14 compiler. It checks the program filter and generated source. If available, `glslangValidator` also checks the fragment shader.
-
-```bash
-(
-  set -eu
-  base=native/graphics/webgl
-  scratch=$(mktemp -d)
-  trap 'rm -rf "$scratch"' EXIT
-  "${CXX:-c++}" -std=gnu++14 -I"$base/translator" \
-    "$base/tests/sky_gradient_test.cpp" "$base/translator/Pixel.cpp" -o "$scratch/sky"
-  "$scratch/sky" > "$scratch/gradient.frag"
-  if command -v glslangValidator >/dev/null; then
-    glslangValidator "$scratch/gradient.frag"
-  fi
-)
-```
 
 ## Wasm64 libraries
 

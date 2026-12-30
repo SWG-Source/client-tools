@@ -77,7 +77,6 @@ const FORBIDDEN_SHOCK_WOUNDS_RE = /\bshock_?wounds\b|shock\s+wounds/i;
 // Wire-protocol CREO struct definitions that legitimately carry shockWounds per Attributes/CREO layout.
 const WIRE_SHOCK_WOUNDS_ALLOWLIST = new Set([
   'lib/parity/object-baselines.js',
-  'lib/parity/protocol-simulator.js',
 ]);
 
 // Non-L6 files pending cleanup by Coordinator / sibling lanes (delete each entry once fixed).

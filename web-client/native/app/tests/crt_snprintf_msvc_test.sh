@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# crt_snprintf_msvc_test.sh: build/run crt_snprintf_msvc_test as wasm64 like run-wasm64.sh, with the
+# crt_snprintf_msvc_test.sh: build/run crt_snprintf_msvc_test as wasm64, with the
 # WasmCrtSnprintf.{h,cpp} of the tree (STAGED=<folder>: a copy that is not in the tree yet). Then -fsyntax-only compiles every native-origin SWG TU that calls
 # snprintf/vsnprintf with the mapping forced in, so the macro cannot break a call site. Run through heavy-run.
 set -u

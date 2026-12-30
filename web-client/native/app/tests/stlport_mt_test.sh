@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# stlport_mt_test.sh: build and run stlport_mt_test.cpp as wasm64 exactly like run-wasm64.sh's run()
+# stlport_mt_test.sh: build and run stlport_mt_test.cpp as wasm64
 # (frozen tree of build/current64 or SWG_SRC_TREE/LIBDIR, PROXY_TO_PTHREAD, same libs). Run it through heavy-run.
 # Output: logs/wasm64-tests/stlport_mt_test.{out,build.log}. Exit 0 = pass.
 set -u

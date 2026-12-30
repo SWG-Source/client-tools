@@ -123,17 +123,6 @@ test('F5-749: module count, OWN table order, opfs-import exports, and fileSha256
   assert.ok(opfsArchRow.includes(`${opfsSize} B`), `expected ${opfsSize} B in ${opfsArchRow}`);
   assert.ok(opfsArchRow.includes('| 2 |'), `expected 2 exports in ${opfsArchRow}`);
 
-  // docs/TESTING-AND-BENCH.md
-  const tb = readUtf8('docs/TESTING-AND-BENCH.md');
-  assert.doesNotMatch(tb, /\b10-module\b/);
-  const audit = tb.split('## Source tree checks')[1]?.split(/^#/m)[0];
-  assert.ok(audit, 'expected browser module audit results');
-  const result = audit.split('\n').find(line => line.includes('](NATIVE-MODULES.md)'));
-  assert.ok(result, 'expected a link to the module inventory');
-  assert.ok(result.includes('`public/native/`'));
-  assert.match(result, new RegExp(`\\b${moduleCount} (?:browser )?modules\\b`));
-  assert.ok(result.includes(`\`${moduleCount}/${moduleCount}\``));
-
   // docs/NATIVE-HTTP-API.md
   const httpDoc = readUtf8('docs/NATIVE-HTTP-API.md');
   const httpRoutes = extractOwnTableRoutes(httpDoc, '## Built-in assets (`OWN`)');

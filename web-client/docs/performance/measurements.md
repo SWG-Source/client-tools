@@ -59,7 +59,7 @@ Find the pause in the [engine intervals](frame-pacing.md#timing-counters), then 
 
 When available, [`parts`](../../public/native/perf.mjs#L134-L157) reports average milliseconds per frame for each task on the game thread. The `counts` field totals events or bytes across the sample.
 
-In the synthetic [recorder test](../../test/perf-parts.test.js#L34-L46), the game thread spends 2 ms handling network traffic on each of nine frames and 42 ms on the tenth. The average is **6 ms per frame**, but the `slow` row shows that network handling took **42 of the 55 ms** on that last frame. Measuring a server round trip requires [packet timings](network-and-audio.md#socket-queues).
+Suppose the game thread spends 2 ms handling network traffic on each of nine frames and 42 ms on the tenth. The average is **6 ms per frame**, but the `slow` row shows that network handling took **42 of the 55 ms** on that last frame. Measuring a server round trip requires [packet timings](network-and-audio.md#socket-queues).
 
 [Slow records](../../native/source/engine/shared/library/sharedDebug/src/shared/SwgPerfParts.cpp#L40-L80) capture frames longer than `1000 / 30` ms, while `over33` counts only those longer than 33.4 ms. A 33.36 ms frame therefore qualifies for `slow` without increasing `over33`. A positive `missed` count means some slow frames lack a detailed row.
 

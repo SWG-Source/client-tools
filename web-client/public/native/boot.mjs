@@ -2105,27 +2105,22 @@ export async function boot(doc = document) {
     if (!sameLaunch(config, latest))
       throw Error('The game selection changed. Reload the page.');
   }
-  // Without indices.json the gateway serves no archive catalog and the client would start with no
-  // game files and then fail. Stop here with a plain sentence. Tests that boot a stub client with no
-  // archives opt out explicitly with globalThis.SWG_TEST_BOOT_WITHOUT_ARCHIVES = true.
-  if (!config.archives && globalThis.SWG_TEST_BOOT_WITHOUT_ARCHIVES !== true)
+  if (!config.archives)
     throw Error('The native client folder is missing indices.json, the list of game archives, so the client cannot load your game files. Use a package that includes it.');
   const klidPromise = keyboardLayout({
     search: typeof doc?.location?.search === 'string' ? doc.location.search : globalThis.location?.search,
   });
   phase('Reading the archive catalog…');
-  const catalog = config.archives
-    ? await telemetry.measure('manifestMs', () =>
-        getJson(BASE + 'archive/manifest', { 'X-SWG-Archive': 'range-v1', 'X-SWG-Boot': config.bootId },
-          headers => {
-            if (!isCurrent()) return;
-            gameFiles = gameFileNotes(headers);
-            if (gameFiles.stop) console.warn('native client: ' + gameFiles.stop);
-          }, bootSignal).catch(err => { throw manifestError(err); }))
-    : null;
+  const catalog = await telemetry.measure('manifestMs', () =>
+    getJson(BASE + 'archive/manifest', { 'X-SWG-Archive': 'range-v1', 'X-SWG-Boot': config.bootId },
+      headers => {
+        if (!isCurrent()) return;
+        gameFiles = gameFileNotes(headers);
+        if (gameFiles.stop) console.warn('native client: ' + gameFiles.stop);
+      }, bootSignal).catch(err => { throw manifestError(err); }));
   assertCurrent();
-  if (config.archives && !catalog) throw Error('The requested game archive catalog is empty. Check the game folder in the web client, then reload the page.');
-  if (catalog && catalog.edition !== config.edition) throw Error('The game edition changed. Reload the page.');
+  if (!catalog) throw Error('The requested game archive catalog is empty. Check the game folder in the web client, then reload the page.');
+  if (catalog.edition !== config.edition) throw Error('The game edition changed. Reload the page.');
   const input = doc.getElementById('canvas'), draw = doc.getElementById('draw');
   // #canvas is the input window. In direct mode the renderer shows #draw
   // in the same rectangle after it has moved to the drawing thread.
@@ -2299,7 +2294,7 @@ export async function boot(doc = document) {
   const memory64 = config.memory64 === true || detectMemory64(Module);
   telemetry.setMemory64(memory64);
   const adapter = hasArchiveExports(Module);
-  if (catalog && !adapter &&
+  if (!adapter &&
       ['_swg_archive_add', '_swg_archive_seal', '_swg_archive_count'].some(key => typeof Module[key] === 'function'))
     throw Error('The native archive adapter is incomplete. Use a matching client build.');
   const FS = Module.FS;
@@ -2414,7 +2409,7 @@ export async function boot(doc = document) {
     } else {
       console.warn('native client: haptics unavailable:', hapticsLoaded.ok ? 'missing export' : safeErrorText(hapticsLoaded.error));
     }
-    if (catalog && adapter) {
+    if (adapter) {
       await telemetry.measure('archiveBindMs', () => bindArchives(Module, catalog, info => {
         telemetry.setMemory64(memory64 || info.memory64);
         telemetry.setArchiveCount(info.archiveCount);
@@ -2458,8 +2453,8 @@ export async function boot(doc = document) {
       activePagehide = onPagehide;
       globalThis.addEventListener?.('pagehide', onPagehide);
     }
-    if (!catalog || !adapter) {
-      notice = catalog ? ' This build has no game archive adapter.' : ' No game archive catalog was supplied.';
+    if (!adapter) {
+      notice = ' This build has no game archive adapter.';
       setBootTitle('SWG native client — game archives unavailable');
       console.warn('native client:' + notice + ' TRE archives are not bound.');
     }

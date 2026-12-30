@@ -181,29 +181,13 @@ The [scheduler](../../native/source/engine/shared/library/sharedFoundation/src/s
 
 ## Queue tests
 
-If an object reuses a memory address, it must never inherit the previous object’s requests. The checks also cover terrain insertion when workers finish out of order.
-
-<details>
-<summary>Offline queue tests</summary>
-
-From `web-client/` on Linux, use Bash, GNU C++14, `sed` and `timeout`. Neither check needs game files.
-
-```sh
-bash native/app/tests/detail_wanted_test.sh
-bash native/app/tests/terrain_chunk_lookup_test.sh
-```
-
-The [detail test](../../native/app/tests/detail_wanted_test.cpp) compares the queue with a linear reference across threshold crossings, ties, repeated requests, partial drains, cancellation and address reuse. Expect `39605 matching pops and empty checks`.
-
-The [terrain test](../../native/app/tests/terrain_chunk_lookup_test.cpp) compares request ordering and exercises worker completion. Look for `terrain_chunk_lookup_test: OK`.
-
-</details>
+During a [live session](../TESTING-AND-BENCH.md#in-game-tests), enter a new area and check the character’s position on the galaxy. Turn toward a distant object, change direction and return. Record missing detail levels, gaps in the terrain and delays while objects appear. Repeat the route to distinguish first-use stalls from recurring delays.
 
 ## Model queue benchmarks
 
 With the game’s STLport headers, median time to fill and drain a Memory64 queue of 512 requests fell from **372.03 to 35.03 µs**. For four requests it rose from **0.046 to 0.065 µs**.
 
-This test isolates queue operations. The number of requests during a turn and the cost of creating and drawing models depend on the scene.
+These historical measurements isolate queue operations. The number of requests during a turn and the cost of creating and drawing models depend on the scene.
 
 <details>
 <summary>STLport results by batch size</summary>
@@ -233,14 +217,7 @@ A second experiment ran both queues on Linux x86-64 and in Memory64 under Node.j
 <details>
 <summary>Compiler results by batch size</summary>
 
-On Linux x86-64, activate the [Emscripten SDK](../../native/README.md#toolchain). Use Node.js 24 or newer, Python 3 and a host C++ toolchain. Run the benchmark from `web-client/`.
-
-```sh
-CXX="$EMSDK/upstream/bin/clang++" NODE="$(command -v node)" \
-  bash native/app/tests/detail_wanted_bench.sh > detail-samples.csv
-```
-
-The [benchmark script](../../native/app/tests/detail_wanted_bench.sh) prints medians to the terminal and writes a header and **448 sample rows** to `detail-samples.csv`. The [driver](../../native/app/tests/detail_wanted_bench.cpp) seeds both queues with the same requests, drains them and compares output checksums. A mismatch stops the run.
+The comparison used the same requests for both queues and checked that their output orders matched.
 
 Sample counts, object layout and timing conditions differ from the STLport experiment. The table reports median microseconds per batch.
 

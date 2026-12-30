@@ -350,32 +350,13 @@ If the page reports that the game has stopped, restart and sign in again. A disc
 <details>
 <summary>Context loss and restart advice</summary>
 
-The [renderer discards device state](../../native/graphics/webgl/draw/State.inc#L63-L83) and sends a [loss notification](../../native/graphics/webgl/draw/PresentBridge.inc#L122-L126). The page [stops the session](../../public/native/boot.mjs#L2223-L2239) and [records the time](../../public/native/boot.mjs#L1515-L1520) so it can offer more specific advice if the context fails again within five minutes.
+The [renderer discards device state](../../native/graphics/webgl/draw/State.inc#L63-L83) and sends a [loss notification](../../native/graphics/webgl/draw/PresentBridge.inc#L122-L126). The page [stops the session](../../public/native/boot.mjs#L2218-L2234) and [records the time](../../public/native/boot.mjs#L1515-L1520) so it can offer more specific advice if the context fails again within five minutes.
 
 </details>
 
 ## Renderer tests
 
-### Offline tests
-
-Run these commands from `web-client/` with Node.js 24 or later, Bash and a C++17 compiler. The visibility script calls `g++`.
-
-```sh
-node --test test/native-webgl-handoff.test.js
-bash native/graphics/webgl/tests/classic_vertex_test.sh
-bash native/platform/sdk-replacements/visibility/tests/run.sh
-```
-
-<details>
-<summary>Display, shader and visibility tests</summary>
-
-- [Display tests](../../test/native-webgl-handoff.test.js) simulate layout changes and a switch to copying. C++ cases check fence retirement and gamma restoration. They skip if neither `g++` nor `clang++` is installed.
-- [Vertex tests](../../native/graphics/webgl/tests/classic_vertex_test.cpp) exercise assembly, HLSL, include reuse and error handling. The script validates the generated GLSL with `glslangValidator` when available.
-- [Visibility tests](../../native/platform/sdk-replacements/visibility/tests/run.sh) compare occlusion decisions with ray tests. They also introduce deliberate culling errors to check that the tests detect them.
-
-At revision `802b6326` the [visibility test](../../native/platform/sdk-replacements/visibility/tests/gaps.cpp#L57-L70) rejected the test object in 31,008 of 60,000 synthetic scenes. The sampled rays found no visible point in those rejected bounds. The test cannot rule out culling errors in other scenes.
-
-</details>
+[Enter the world](../TESTING-AND-BENCH.md#in-game-tests) and follow the same route with each build. Check the character’s movement on the server. Watch nearby objects as you approach an opening, cross the threshold and turn back. For a missing surface, record the location, camera angle, graphics settings and first shader warning.
 
 <details>
 <summary>Shader pair count</summary>
@@ -391,7 +372,7 @@ The command reports the number of candidate pairs, distinct vertex programs and 
 
 ### Presentation benchmarks
 
-1. [Build and start the Web Client](../NATIVE.md) with your own game files. In the browser console, look for `SWG present: direct` or `SWG present: copy`. A later warning can report a switch to copying.
+1. [Build and start the Web Client](../NATIVE.md) with your own game files and sign in to the same galaxy for both runs. In the browser console, look for `SWG present: direct` or `SWG present: copy`. A later warning can report a switch to copying.
 2. Open `/native/?present=direct` and `/native/?present=copy` in separate runs. Log out between runs. The query overrides `[Direct3d9] directPresent`, subject to browser support.
 3. Keep the scene, resolution, zoom and graphics settings fixed. Resize the window horizontally. Check that buttons near both edges respond where they appear. Repeat with a non-default gamma setting.
 

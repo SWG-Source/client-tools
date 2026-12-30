@@ -18,7 +18,7 @@ The [archive reader](asset-streaming.md) and [network code](network-and-audio.md
 <summary><strong>Entry points</strong></summary>
 
 1. The [gateway](../../lib/native-app.js#L283-L297) sends cross-origin isolation headers. The [startup checks](../../public/native/boot.mjs#L2082-L2099) require `crossOriginIsolated` and probe for shared 64-bit WebAssembly memory when the gateway advertises Memory64.
-2. With `-sINVOKE_RUN=0`, the page can instantiate `SwgClient.mjs` without starting the game. Once the profile and archives are ready, it calls [`Module.callMain(launchArgs)`](../../public/native/boot.mjs#L2497-L2505) and handles any rejection without waiting for the game to exit.
+2. With `-sINVOKE_RUN=0`, the page can instantiate `SwgClient.mjs` without starting the game. Once the profile and archives are ready, it calls [`Module.callMain(launchArgs)`](../../public/native/boot.mjs#L2492-L2500) and handles any rejection without waiting for the game to exit.
 3. On the worker, [`main`](../../native/app/src/WinMainStartup.cpp) quotes arguments using Windows command-line rules. [`WinMain`](../../native/patches/game/client/application/SwgClient/src/win32/WinMain.cpp#L134-L145) sets the memory budget. [`ClientMain`](../../native/patches/game/client/application/SwgClient/src/win32/ClientMain.cpp#L405-L430) installs the game systems and enters [`Game::run`](../../native/source/engine/client/library/clientGame/src/shared/core/Game.cpp#L1082-L1095).
 
 The linker flag `-sOFFSCREENCANVASES_TO_PTHREAD=#draw` transfers the drawing surface to the worker. The page handles [input and focus](../../native/platform/wasm/win32/js/library_swg_win32.js#L5-L12), visibility changes, fullscreen requests and startup errors.
@@ -93,11 +93,11 @@ The [server process ID](../../native/source/engine/client/library/clientGame/src
 The [writer](../../native/patches/external/ours/library/archive/src/shared/Archive.h#L257-L279) stores the low 32 bits. The [reader](../../native/patches/external/ours/library/archive/src/shared/Archive.h#L35-L61) reads four bytes into a temporary of the correct signedness. For example, `FF FF FF FF` becomes **−1** for a signed field and **4,294,967,295** for an unsigned field.
 
 <details>
-<summary>Layout and compatibility tests</summary>
+<summary>Layout and compatibility</summary>
 
-- The [DirectInput test](../../native/platform/engine/client/library/clientDirectInput/test/dinput_test.cpp#L124-L139) configures the keyboard and mouse and checks acquisition as focus changes.
-- The [player object test](../../native/app/tests/playerobject_baseline_test.cpp#L181-L193) packs the same process ID as `unsigned long` and `uint32` and compares the bytes.
-- In the [text filter](../../native/patches/engine/shared/library/sharedGame/src/shared/core/TextManager.cpp#L319-L343), the index for a missing word occupies 32 bits. The code narrows the library’s 64-bit `npos` to that width before comparing. The [regression test](../../native/app/tests/textmanager_npos_test.cpp#L14-L31) covers empty strings, spacing and multiline text.
+- Check keyboard and mouse focus in the [running client](input-and-camera.md#input-tests).
+- Player object messages must preserve the same four-byte process ID on both platforms.
+- In the [text filter](../../native/patches/engine/shared/library/sharedGame/src/shared/core/TextManager.cpp#L319-L343), the index for a missing word occupies 32 bits. The code narrows the library’s 64-bit `npos` to that width before comparing.
 
 </details>
 
@@ -108,7 +108,7 @@ Staging an archive name **128 bytes above 4 GiB** gives it the address `0x100000
 <details>
 <summary><strong>Archive pointers after memory growth</strong></summary>
 
-The [high-address test](../../test/native-memory64.test.js#L38-L48) simulates an allocation at `0x100000080n`. With loose files present, the staging buffer reserves 260 bytes for the name, placing the ID at `0x100000184n`.
+For an allocation at `0x100000080n` with loose files present, the staging buffer reserves 260 bytes for the name, placing the ID at `0x100000184n`.
 
 [`bindArchives`](../../public/native/boot.mjs#L58-L91) preserves the allocator’s pointer type for native calls. For typed-array writes it converts the address to a `Number` and checks that the whole allocation fits the current heap and JavaScript’s exact integer range. A registration can grow memory, so the next one reads `HEAPU8` again.
 
@@ -146,18 +146,7 @@ For positive `navigator.deviceMemory` estimates up to 8 GiB, the [memory adapter
 
 Inspect `globalThis.__swgBootTelemetry` in the browser console. Compare `moduleInitMs` for module startup, `profileMs` for profile restoration and `archiveBindMs` for registration. The page publishes these timings before `callMain`, so they exclude the game’s first frame.
 
-<details>
-<summary><strong>Memory64 and worker tests</strong></summary>
-
-Run the offline tests from `web-client/` with Node.js 24 or later.
-
-```sh
-node --test test/native-width.test.js test/native-memory64.test.js test/native-start-threads.test.js test/native-boot-telemetry.test.js
-```
-
-The tests simulate delayed worker startup and allocations above 4 GiB. The [full build](../../native/README.md#build-artifacts) also checks format strings for width mismatches, verifies the linked module’s shared Memory64 import and calls `WebAssembly.validate`.
-
-</details>
+The [full build](../../native/README.md#build-artifacts) checks format strings for width mismatches and verifies the linked module’s shared Memory64 import. During [live play](../TESTING-AND-BENCH.md#in-game-tests), record any loading delay separately from the first server-confirmed action.
 
 ---
 

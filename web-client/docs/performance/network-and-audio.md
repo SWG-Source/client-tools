@@ -39,7 +39,7 @@ The [client defaults](../../native/source/engine/shared/library/sharedNetwork/sr
 | Gateway to browser | 502 + 4 for header | 506 |
 | UDP payload beyond the gateway | Original game data | 496 |
 
-The [browser frame](../../test/native-udp-relay-bounds.test.js) includes a four-byte masking key, which explains why the gateway’s unmasked reply is four bytes smaller. The totals exclude TCP, IP and UDP headers.
+The browser frame includes a four-byte masking key, which explains why the gateway’s unmasked reply is four bytes smaller. The totals exclude TCP, IP and UDP headers.
 
 The **528-byte record** in the send ring includes 16 bytes of bookkeeping and 10 bytes of padding to align the next record on a 16-byte boundary. Only the 502-byte message goes into the WebSocket frame.
 
@@ -173,32 +173,9 @@ After 200 ms without audio rendering on an open device, the game thread can adva
 
 ## Network and audio tests
 
-The offline checks cover packet handling and the sound clock. Live server latency and the delay to your speakers require separate measurements.
-
-<details>
-<summary><strong>Relay and audio tests</strong></summary>
-
-From `web-client/`, use Node.js 24 or later to check queue handling, counter direction and worklet response headers with synthetic inputs.
-
-```sh
-node --test test/udp-relay-hotpath-fixes.test.js \
-  test/native-udp-stats.test.js test/native-audioworklet-headers.test.js
-```
-
-</details>
-
-<details>
-<summary><strong>Offline clock test</strong></summary>
-
-After [building the Web Client](../../native/README.md) on Linux, activate Emscripten and set `EMSDK` to its SDK directory. Run the [offline clock test](../../native/app/tests/audio_suspended_clock_test.sh) from `web-client/` to check suspended playback on the host and in Memory64 under Node.js.
-
-```sh
-export SWG_PORT_ROOT="$PWD/native"
-export SWG_SRC_TREE="$SWG_PORT_ROOT/source"
-bash native/app/tests/audio_suspended_clock_test.sh
-```
-
-</details>
+1. In a [live game session](../TESTING-AND-BENCH.md#in-game-tests), note the current packet counters and perform a movement action. Confirm the new position through the server. Use the observed packet timings to distinguish network delay from a slow frame.
+2. In the same scene, choose an action with a familiar sound. Record its timing relative to the visible effect. Keep volume, output device and graphics settings fixed.
+3. After a brief tab switch, check whether old effects play together or the current sound continues. Verify the character is still connected before comparing the results.
 
 ---
 

@@ -18,7 +18,7 @@ If startup stalls, trace the requests in the browser’s Network panel. For inst
 | A footstep mapping or visibility test fails | [Standalone helpers](#audio-zones-and-visibility) |
 | A slot conflict or a memory estimate | [Graphics registries](#render-graph-validation) |
 | A second client cannot open or shows the wrong frame | [Shared graphics host](#shared-graphics-host) |
-| You added or changed a module | [Checks to run](#module-tests) |
+| You added or changed a module | [Verify the change in-game](#module-tests) |
 
 <details>
 <summary>Source files and gateway URLs</summary>
@@ -77,15 +77,13 @@ If you see `cannot seal archive catalog`, count all entries in `files` and any i
 </details>
 
 <details>
-<summary>Tests and exports for boot.mjs</summary>
-
-- **Tests:** [launch and archive binding](../test/native-full-boot-smoke.test.js) · [loading screens](../test/native-loading-art.test.js) · [selection changes](../test/native-boot-race.test.js) · [profile storage](../test/native-profile-lifecycle.test.js) · [display counters](../test/native-screen-stats.test.js)
+<summary>Exports for boot.mjs</summary>
 
 - **Exports (10):**
   - Functions and objects · `attachUserProfile`, `bindArchives`, `boot`, `checkLaunch`,
     `createBootTelemetry`, `displayOptions`, `hasArchiveExports`, `launchText`, `sameLaunch`,
     `screenSnapshot`
-- **Source size** · 121,715 bytes
+- **Source size** · 121,198 bytes
 
 </details>
 
@@ -96,9 +94,7 @@ The page attaches the [controller](../public/native/haptics.mjs) to `Module.SWGH
 Call `rumble(index, weakMagnitude, strongMagnitude, durationMs)` or pass an options object. Valid indices run from 0 to 63. The controller limits motor strength to 0–1 and duration to 0–5,000 ms.
 
 <details>
-<summary>Tests and exports for haptics.mjs</summary>
-
-- **Tests:** [controller](../test/native-haptics.test.js) · [game bridge](../test/native-haptics-bridge.test.js)
+<summary>Exports for haptics.mjs</summary>
 
 - **Exports (2):** `MAX_HAPTIC_DURATION_MS`, `createHapticsController`
 - **Source size** · 11,167 bytes
@@ -112,9 +108,7 @@ If the browser blocks a download, check [saved files](#profile-access) before ta
 A path such as `screenshots/shot01.tga` is valid. The exporter accepts `.tga`, `.bmp`, `.jpg` and `.jpeg` files up to 64 MiB each by default. The page revokes temporary download URLs after 60 seconds.
 
 <details>
-<summary>Tests and exports for screenshots.mjs</summary>
-
-- **Tests:** [export](../test/native-screenshots.test.js) · [limits](../test/native-screenshots-edge.test.js)
+<summary>Exports for screenshots.mjs</summary>
 
 - **Exports (5):** `SCREENSHOT_MIME_TYPES`, `createScreenshotExporter`, `isScreenshotPath`, `sanitizeDownloadName`, `screenshotMimeType`
 - **Source size** · 11,835 bytes
@@ -156,9 +150,7 @@ The [version 1 engine block](../public/native/perf.mjs#L24-L53) contains a 48-by
 </details>
 
 <details>
-<summary>Tests and exports for perf.mjs</summary>
-
-- **Tests:** [frame recorder](../test/perf-rec-frame-recorder.test.js) · [startup timing](../test/native-boot-telemetry.test.js)
+<summary>Exports for perf.mjs</summary>
 
 - **Exports (13):**
   - Functions and objects · `browserVersion`, `createFrameRecorder`, `frameStats`,
@@ -199,9 +191,7 @@ Under `profiles/`, the importer accepts layouts (`.uis`), chat windows (`.cht`) 
 </details>
 
 <details>
-<summary>Tests and exports for profile-import.mjs</summary>
-
-- **Tests:** [import decisions](../test/w7-files-07-profile-import.test.js) · [file limits](../test/w8-fuzz-files-07-19.test.js)
+<summary>Exports for profile-import.mjs</summary>
 
 - **Exports (16):**
   - Functions and objects · `applyProfileImport`, `copyToOwnedArrayBuffer`, `normalizeProfilePath`,
@@ -223,9 +213,7 @@ The file browser hides the temporary sign-in file `start_page_sign_in.cfg`, incl
 If the list is empty, check the installation path, browser profile, gateway address and port. When persistent user storage is unavailable, [the panel](../public/native/boot.mjs#L1233-L1251) disables browsing and import.
 
 <details>
-<summary>Tests and exports for user-files.mjs</summary>
-
-- **Tests:** [file view](../test/w7-files-19-user-files.test.js) · [path handling](../test/w8-fuzz-files-07-19.test.js)
+<summary>Exports for user-files.mjs</summary>
 
 - **Exports (21):**
   - Functions and objects · `categorizeUserFile`, `createUserFilesView`, `downloadUserFile`,
@@ -245,7 +233,7 @@ If the list is empty, check the installation path, browser profile, gateway addr
 
 **The Web Client normally reads archive ranges from your installation, even with `?opfs=1`.** The [cache](../public/native/opfs-import.mjs) verifies copies against [whole-file digests](ARCHITECTURE-64BIT.md#security-isolation-contract). The live folder manifest omits those digests.
 
-To check whether an archive qualifies, look for its `sha256` field in `/native/archive/manifest`. For entries with a digest, [startup](../public/native/boot.mjs#L2422-L2432) also checks for the browser’s origin-private file system (OPFS) and the compiled reader exports.
+To check whether an archive qualifies, look for its `sha256` field in `/native/archive/manifest`. For entries with a digest, [startup](../public/native/boot.mjs#L2417-L2427) also checks for the browser’s origin-private file system (OPFS) and the compiled reader exports.
 
 | Game page | Behavior |
 | --- | --- |
@@ -258,9 +246,7 @@ The worker copies up to 512 KiB at a time. It verifies each file before making i
 **Back up your profile before clearing site data.** The browser can remove saved layouts and chat files along with cached archives.
 
 <details>
-<summary>Tests and exports for opfs-import.mjs</summary>
-
-- **Tests:** [archive setup](../test/native-pins-to-boot-e2e.test.js) · [worker locking](../test/w9-opfs-worker-locks.test.js)
+<summary>Exports for opfs-import.mjs</summary>
 
 - **Exports (2):** `attachArchiveCache`, `importArchives`
 - **Source size** · 24,216 bytes
@@ -276,9 +262,7 @@ If a patch is missing, check the archive mounts in `client.cfg` and its includes
 When a caller requests restricted settings, the [settings filter](../public/native/stock.mjs) runs `mapStockRestore`. It removes unsafe paths and archive search directives from recognized startup files and returns other files unchanged.
 
 <details>
-<summary>Tests and exports for stock.mjs</summary>
-
-- **Tests:** [settings policy](../test/native-stock-mjs-contract.test.js) · [configuration parsing](../test/f5-528-native-stock-and-visual-tools.test.js)
+<summary>Exports for stock.mjs</summary>
 
 - **Exports (3):** `filterStockConfig`, `mapStockRestore`, `stockLines`
 - **Source size** · 19,111 bytes
@@ -287,7 +271,7 @@ When a caller requests restricted settings, the [settings filter](../public/nati
 
 ## Audio zones and visibility
 
-The gateway serves both helpers for independent tests. Neither runs at startup.
+The gateway serves both helpers on demand. Neither runs at startup.
 
 ### `public/native/audio-zones.mjs` — `/native/native-audio-zones.mjs`
 
@@ -296,9 +280,7 @@ Pass the surface map to `createFootstepResolver` in the [audio helper](../public
 The helper can also convert reverb presets to Web Audio parameters without opening an audio device. The defaults are 0.32 for preset gain, 1.0 for the wet signal cap and 0.8 for footstep headroom.
 
 <details>
-<summary>Tests and exports for audio-zones.mjs</summary>
-
-- **Tests:** [audio mapping](../test/native-audio-zones.test.js) · [route](../test/native-audio-zones-route.test.js)
+<summary>Exports for audio-zones.mjs</summary>
 
 - **Exports (6):** `DEFAULT_PRESET_GAIN`, `DEFAULT_WET_BUS_CAP`, `FOOTSTEP_BUS_HEADROOM`, `createFootstepResolver`, `mapEfxToWebAudio`, `normalizeTextureBasename`
 - **Source size** · 13,275 bytes
@@ -307,14 +289,12 @@ The helper can also convert reverb presets to Web Audio parameters without openi
 
 ### `public/native/frustum-hiz-cull.mjs` — `/native/native-frustum-hiz-cull.mjs`
 
-To reproduce a failed visibility test, use a column-major matrix and normalized device depth from −1 to 1. The [visibility helper](../public/native/frustum-hiz-cull.mjs) checks points, spheres and boxes against six viewing planes. It uses a depth pyramid for occlusion tests and unsigned 64-bit `BigInt` keys with a 24-bit depth field for sorting.
+The input format uses a column-major matrix and normalized device depth from −1 to 1. The [visibility helper](../public/native/frustum-hiz-cull.mjs) checks points, spheres and boxes against six viewing planes. It uses a depth pyramid for occlusion tests and unsigned 64-bit `BigInt` keys with a 24-bit depth field for sorting.
 
-If an object disappears during play, start with the [C++ visibility code](../native/platform/sdk-replacements/visibility/src/SwgVisibility.cpp). The JavaScript tests cover the standalone calculations.
+If an object disappears during play, start with the [C++ visibility code](../native/platform/sdk-replacements/visibility/src/SwgVisibility.cpp).
 
 <details>
-<summary>Tests and exports for frustum-hiz-cull.mjs</summary>
-
-- **Tests:** [geometry and ordering](../test/native-frustum-hiz-cull.test.js) · [route](../test/native-frustum-hiz-route.test.js)
+<summary>Exports for frustum-hiz-cull.mjs</summary>
 
 - **Exports (39):**
   - Functions and objects · `HiZPyramid`, `cullSceneBatch`, `decodeSortKey`, `estimateSpherePixelDiameter`,
@@ -341,9 +321,7 @@ The `1080p`, `1440p` and `4k` tables estimate planned allocations. They leave th
 Run `validatePassBindings` against the [16-pass registry](../public/native/render-graph-slots.mjs) for schema `2.0.0`. Passes can reuse texture units 0–7 independently. Units 8–15 are shared across the graph. Uniform buffers occupy slots 0–18, leaving 19–23 free.
 
 <details>
-<summary>Tests and exports for render-graph-slots.mjs</summary>
-
-- **Tests:** [binding rules](../test/native-render-graph-slots.test.js) · [route](../test/native-render-graph-slots-route.test.js)
+<summary>Exports for render-graph-slots.mjs</summary>
 
 - **Exports (12):**
   - Functions and objects · `validatePassBindings`
@@ -361,9 +339,7 @@ Expect one `resource-alias` warning from `validateGraphV3()`. For texture unit 0
 [Schema `3.0.0`](../public/native/render-graph-v3.mjs) has 23 passes and 36 uniform buffer entries. Slots 0–18 are dedicated, 19 is reserved and 20–23 are shared between stages. Each memory budget covers 29 targets.
 
 <details>
-<summary>Tests and exports for render-graph-v3.mjs</summary>
-
-- **Tests:** [graph validity](../test/native-render-graph-v3.test.js) · [route](../test/native-render-graph-v3-route.test.js)
+<summary>Exports for render-graph-v3.mjs</summary>
 
 - **Exports (26):**
   - Functions and objects · `getVramBudgetV3`, `validateGraphV3`
@@ -385,9 +361,7 @@ In [schema `4.0.0`](../public/native/render-graph-v4.mjs), the cloud pass uses `
 The registry keeps 23 passes and 36 uniform buffer entries. Slots 0–19 are dedicated and 20–23 remain shared. Each memory budget covers 32 targets.
 
 <details>
-<summary>Tests and exports for render-graph-v4.mjs</summary>
-
-- **Tests:** [graph validity](../test/native-render-graph-v4.test.js) · [route](../test/native-render-graph-v4-route.test.js)
+<summary>Exports for render-graph-v4.mjs</summary>
 
 - **Exports (28):**
   - Functions and objects · `getVramBudgetV4`, `validateGraphV4`
@@ -426,9 +400,7 @@ On the dedicated gateway (`npm run web:multi` or `SWG_NATIVE_SHARED_GPU=1`), cho
 Choose **Open first client** or **New client** to create a game frame. The host checks the frame and its canvas before granting a graphics session. **Switch clients** shows frame and draw counts. Foreground shows which client the host asks to run. A window can lose focus while the client stays selected. Check the draw count to see whether it drew. The shared byte estimate covers duplicate static data only. A lost WebGL context affects every client attached to it.
 
 <details>
-<summary>Tests and exports for multi-host.mjs</summary>
-
-- **Tests:** [host sessions](../test/shared-gpu-host.test.js) · [controls and meter](../test/shared-gpu-ui.test.js) · [host route and child framing](../test/native-own-assets.test.js)
+<summary>Exports for multi-host.mjs</summary>
 
 - **Exports (4):** `createSessionPool`, `sampleActivity`, `sharedPayload`, `startHost`
 - **Source size** · 22,623 bytes
@@ -440,9 +412,7 @@ Choose **Open first client** or **New client** to create a game frame. The host 
 `createSharedGl` owns one WebGL 2 context. Each `attach` call gives the client a distinct set of object names and a private render target. The session exposes `context`, `setPlanet`, `present`, `stats` and `dispose`. A write to shared storage first gives the writer a private copy.
 
 <details>
-<summary>Tests and exports for shared-gl.mjs</summary>
-
-- **Tests:** [client separation and writes](../test/shared-gl-isolation.test.js)
+<summary>Exports for shared-gl.mjs</summary>
 
 - **Exports (1):** `createSharedGl`
 - **Source size** · 24,280 bytes
@@ -454,9 +424,7 @@ Choose **Open first client** or **New client** to create a game frame. The host 
 `createPool` checks the resource kind, layout, size and exact upload bytes before reusing storage. The renderer uses a common pool for static assets across planets. Each owner releases its reference when finished. The last release frees the resource.
 
 <details>
-<summary>Tests and exports for shared-gl-pool.mjs</summary>
-
-- **Tests:** [exact matches and lifetime](../test/shared-gl-pool.test.js)
+<summary>Exports for shared-gl-pool.mjs</summary>
 
 - **Exports (1):** `createPool`
 - **Source size** · 14,252 bytes
@@ -468,9 +436,7 @@ Choose **Open first client** or **New client** to create a game frame. The host 
 `createGlState` tracks the bindings, viewport and draw settings of one client. Switching clients restores that state. Call `invalidateGlState` after untracked changes to the underlying context so the next activation restores all affected slots.
 
 <details>
-<summary>Tests and exports for shared-gl-state.mjs</summary>
-
-- **Tests:** [state restoration](../test/shared-gl-state.test.js)
+<summary>Exports for shared-gl-state.mjs</summary>
 
 - **Exports (2):** `createGlState`, `invalidateGlState`
 - **Source size** · 19,771 bytes
@@ -482,9 +448,7 @@ Choose **Open first client** or **New client** to create a game frame. The host 
 `createUploadTracker` records supported static vertex and index buffers and 2D textures. A texture can arrive in slices. Every allocated mip level needs complete, nonoverlapping rows before the tracker calls `onReady`. Incomplete uploads stay private.
 
 <details>
-<summary>Tests and exports for shared-gl-storage.mjs</summary>
-
-- **Tests:** [upload coverage and replay](../test/shared-gl-storage.test.js)
+<summary>Exports for shared-gl-storage.mjs</summary>
 
 - **Exports (1):** `createUploadTracker`
 - **Source size** · 14,169 bytes
@@ -493,15 +457,7 @@ Choose **Open first client** or **New client** to create a game frame. The host 
 
 ## Module tests
 
-Run these checks from `web-client/` with Node.js 24 or newer. The tests use synthetic data and a local gateway.
-
-```sh
-npm run native:modules
-npm run native:graph
-node --test test/native-docs-routes-sync.test.js test/native-own-assets.test.js
-```
-
-The [module check](../tools/native-modules-check.mjs) audits routes, imports and exports. The [asset tests](../test/native-own-assets.test.js) compare response bytes, content types and isolation headers. If a module imports locally but fails through the gateway, check its route and content type first.
+During [live play](TESTING-AND-BENCH.md#in-game-tests), exercise the feature provided by the module and confirm the response from the server. If a module fails to load through the gateway, start with its route, status and content type in the browser’s Network panel.
 
 When adding a module, update the gateway route map, the table and module section on this page, the [API route list](NATIVE-HTTP-API.md#built-in-assets-own) and the [architecture inventory](ARCHITECTURE-64BIT.md).
 

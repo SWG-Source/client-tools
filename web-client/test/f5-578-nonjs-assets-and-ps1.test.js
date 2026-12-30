@@ -163,7 +163,7 @@ test('package.json and package-lock.json satisfy integrity and schema checks', (
   }
 });
 
-test('TOOLS-CLI-REFERENCE.md, SECURITY-ISOLATION.md and TESTING-AND-BENCH.md reflect validators, flags, and OWN helpers', () => {
+test('TOOLS-CLI-REFERENCE.md and SECURITY-ISOLATION.md reflect validators, flags, and OWN helpers', () => {
   const nativeModules = readdirSync(join(repoRoot, 'public/native')).filter((f) => f.endsWith('.mjs'));
   assert.ok(nativeModules.includes('opfs-import.mjs'));
 
@@ -177,11 +177,6 @@ test('TOOLS-CLI-REFERENCE.md, SECURITY-ISOLATION.md and TESTING-AND-BENCH.md ref
   const sec = readUtf8('docs/SECURITY-ISOLATION.md');
   assert.ok(sec.includes('`/native/native-stock.mjs`'));
   assert.ok(sec.includes('`/native/native-opfs-import.mjs`'));
-
-  const tb = readUtf8('docs/TESTING-AND-BENCH.md');
-  const moduleStep = tb.split('\n').find(line => line.includes('`npm run native:modules`'));
-  assert.ok(moduleStep, 'expected a test step for native:modules');
-  assert.match(moduleStep, validators);
 });
 
 test('all audited non-JS repo assets contain zero host paths, emails, or credential prefixes', () => {

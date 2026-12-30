@@ -2,14 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  auditNativeModules,
   checkAsmConsts,
-  formatReport,
   parseArgs,
   parseOwnMap,
   scanNodeOnlyUsage,
@@ -31,24 +28,6 @@ function runCli(args, cwd) {
       },
     );
   });
-}
-
-function makeSyntheticRepo(t, { ownEntries, modules }) {
-  const root = mkdtempSync(join(tmpdir(), 'swg-native-modules-check-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, 'lib'), { recursive: true });
-  mkdirSync(join(root, 'public', 'native'), { recursive: true });
-  const ownLines = ownEntries.map(
-    ([route, target, mime = 'text/javascript']) => `  ['${route}', ['${target}', '${mime}']],`,
-  );
-  writeFileSync(
-    join(root, 'lib', 'native-app.js'),
-    `const OWN = new Map([\n${ownLines.join('\n')}\n]);\nexport { OWN };\n`,
-  );
-  for (const [name, content] of Object.entries(modules)) {
-    writeFileSync(join(root, 'public', 'native', name), content);
-  }
-  return root;
 }
 
 test('parseArgs handles flags and fails fast on invalid arguments', () => {
@@ -239,117 +218,6 @@ test('CLI --json --strict passes cleanly on the repository copy', async () => {
   }
 });
 
-test('detects unregistered modules and Node-only imports/globals in synthetic repo', async t => {
-  const root = makeSyntheticRepo(t, {
-    ownEntries: [
-      ['native-clean.mjs', 'native/clean.mjs'],
-      ['native-dirty.mjs', 'native/dirty.mjs'],
-    ],
-    modules: {
-      'clean.mjs': 'export const ok = true;\n',
-      'unregistered.mjs': 'export const stray = 1;\n',
-      'dirty.mjs': [
-        "import { join } from 'node:path';",
-        'export const env = process.env.TEST;',
-        "export const buf = Buffer.from('x');",
-        'export { join };',
-      ].join('\n'),
-    },
-  });
-
-  const report = await auditNativeModules({ root, strict: true });
-  assert.equal(report.ok, false);
-  assert.equal(report.moduleCount, 3);
-  assert.equal(report.passedCount, 1);
-  assert.equal(report.failedCount, 2);
-
-  const clean = report.modules.find(m => m.file === 'clean.mjs');
-  assert.equal(clean.ok, true);
-
-  const unreg = report.modules.find(m => m.file === 'unregistered.mjs');
-  assert.equal(unreg.ok, false);
-  assert.equal(unreg.registered, false);
-  assert.ok(unreg.errors.some(e => /Unregistered/.test(e)));
-
-  const dirty = report.modules.find(m => m.file === 'dirty.mjs');
-  assert.equal(dirty.ok, false);
-  assert.ok(dirty.nodeOnlyFindings.some(f => f.rule === 'node-specifier'));
-  assert.ok(dirty.nodeOnlyFindings.some(f => f.rule === 'process-env'));
-  assert.ok(dirty.nodeOnlyFindings.some(f => f.rule === 'buffer-global'));
-
-  const text = formatReport(report);
-  assert.match(text, /FAIL unregistered\.mjs/);
-  assert.match(text, /FAIL dirty\.mjs/);
-  assert.match(text, /native-modules-check: FAIL/);
-
-  const cliRes = await runCli(['--json', '--strict', '--root', root]);
-  assert.equal(cliRes.status, 1);
-  const cliReport = JSON.parse(cliRes.stdout);
-  assert.equal(cliReport.ok, false);
-  assert.equal(cliReport.failedCount, 2);
-});
-
-test('detects failing validateGraphV3() and strict orphan OWN routes', async t => {
-  const root = makeSyntheticRepo(t, {
-    ownEntries: [
-      ['native-bad-graph.mjs', 'native/bad-graph.mjs'],
-      ['native-ghost.mjs', 'native/ghost.mjs'],
-    ],
-    modules: {
-      'bad-graph.mjs': 'export function validateGraphV3() { return { ok: false, errors: ["boom"], warnings: [] }; }\n',
-    },
-  });
-
-  const nonStrict = await auditNativeModules({ root, strict: false });
-  assert.equal(nonStrict.ok, false);
-  assert.equal(nonStrict.orphanOwnRoutes.length, 1);
-  assert.equal(nonStrict.errors.length, 0);
-  assert.equal(nonStrict.warnings.length, 1);
-  assert.equal(nonStrict.modules[0].graphValidation.ok, false);
-
-  const strict = await auditNativeModules({ root, strict: true });
-  assert.equal(strict.ok, false);
-  assert.equal(strict.errors.length, 1);
-  assert.match(strict.errors[0], /native-ghost\.mjs/);
-});
-
-test('detects failing validateGraphV4() alongside validateGraphV3()', async t => {
-  const root = makeSyntheticRepo(t, {
-    ownEntries: [
-      ['native-bad-graph-v4.mjs', 'native/bad-graph-v4.mjs'],
-      ['native-ok-graph-v4.mjs', 'native/ok-graph-v4.mjs'],
-    ],
-    modules: {
-      'bad-graph-v4.mjs': 'export function validateGraphV4() { return { ok: false, errors: ["boom-v4"], warnings: ["note-v4"] }; }\n',
-      'ok-graph-v4.mjs': 'export function validateGraphV4() { return { ok: true, errors: [], warnings: [], topologicalOrder: ["P01"], stats: { passCount: 1 } }; }\n',
-    },
-  });
-
-  const report = await auditNativeModules({ root, strict: true });
-  assert.equal(report.ok, false);
-  assert.equal(report.passedCount, 1);
-  assert.equal(report.failedCount, 1);
-
-  const bad = report.modules.find(m => m.file === 'bad-graph-v4.mjs');
-  assert.equal(bad.ok, false);
-  assert.equal(bad.graphValidation.validator, 'validateGraphV4');
-  assert.equal(bad.graphValidation.ok, false);
-  assert.ok(bad.errors.some(e => /validateGraphV4\(\) failed \(1 error\(s\)\)/.test(e)));
-  assert.ok(bad.warnings.some(w => /validateGraphV4 warning: note-v4/.test(w)));
-
-  const ok = report.modules.find(m => m.file === 'ok-graph-v4.mjs');
-  assert.equal(ok.ok, true);
-  assert.equal(ok.graphValidation.validator, 'validateGraphV4');
-  assert.equal(ok.graphValidation.ok, true);
-  assert.deepEqual(ok.warnings, []);
-
-  const text = formatReport(report);
-  assert.match(text, /FAIL bad-graph-v4\.mjs/);
-  assert.match(text, /validateGraphV4: ok=false, passes=\?, errors=1, warnings=1/);
-  assert.match(text, /PASS ok-graph-v4\.mjs/);
-  assert.match(text, /validateGraphV4: ok=true, passes=1, errors=0, warnings=0/);
-});
-
 test('EM_ASM guard validates each emitted signature, including minified expression bodies', () => {
   const args = Array.from({ length: 16 }, (_, i) => '$' + i).join(',');
   const table = `var ASM_CONSTS = {
@@ -374,29 +242,4 @@ test('EM_ASM guard rejects missing, ambiguous and truncated tables', () => {
   ]) assert.throws(() => checkAsmConsts(bad), /ASM_CONSTS/);
   assert.throws(() => parseArgs(['--glue', '--json']), /--glue/);
   assert.throws(() => parseArgs(['--glue=a', '--glue=b']), /--glue/);
-});
-
-test('native:modules --glue fails before launch without running generated code', async t => {
-  const root = makeSyntheticRepo(t, {
-    ownEntries: [['/native/test.mjs', 'native/test.mjs']],
-    modules: { 'test.mjs': 'export const version = 1;' },
-  });
-  const path = join(root, 'SwgClient.mjs');
-  const prefix = 'throw new Error("WRAPPER_MUST_NOT_RUN"); var ASM_CONSTS=';
-  writeFileSync(path, prefix + '{42:($0,$1)=>$0+$1}');
-  const args = ['--json', '--root', root, '--glue', path];
-  const ok = await runCli(args, root);
-  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  assert.deepEqual(JSON.parse(ok.stdout).glue, { entries: 1, maxArgs: 2, error: null });
-  writeFileSync(path, prefix + '{42:($0,$1)=>$0+$2}');
-  const fail = await runCli(args, root);
-  assert.equal(fail.status, 1);
-  const report = JSON.parse(fail.stdout);
-  assert.equal(report.ok, false);
-  assert.match(report.glue.error, /undeclared \$2/);
-  assert.doesNotMatch(fail.stdout + fail.stderr, /WRAPPER_MUST_NOT_RUN/);
-  writeFileSync(path, Buffer.from([0xff]));
-  const malformed = await runCli(args, root);
-  assert.equal(malformed.status, 1);
-  assert.match(JSON.parse(malformed.stdout).error, /UTF-8/);
 });

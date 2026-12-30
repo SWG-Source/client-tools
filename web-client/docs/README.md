@@ -50,7 +50,7 @@ In a regular session, clearing the server fields leaves the previous selection a
 | Browser and engine | [Architecture](ARCHITECTURE-64BIT.md) · [Module map](NATIVE-MODULES.md) |
 | Local gateway | [HTTP and WebSockets](NATIVE-HTTP-API.md) · [Data isolation](SECURITY-ISOLATION.md) |
 | Native build | [Compiler and SDK](../native/README.md) · [Shader translator](../native/graphics/webgl/README.md) · [Excluded files](../native/HELD.md) |
-| Development | [Contributor checklist](ARCHITECTURE-64BIT.md#contributor-checklist) · [Commands](TOOLS-CLI-REFERENCE.md) · [Tests and benchmarks](TESTING-AND-BENCH.md) · [Style guide](STYLE.md) |
+| Development | [Contributor checklist](ARCHITECTURE-64BIT.md#contributor-checklist) · [Commands](TOOLS-CLI-REFERENCE.md) · [In-game testing](TESTING-AND-BENCH.md) · [Style guide](STYLE.md) |
 
 ---
 

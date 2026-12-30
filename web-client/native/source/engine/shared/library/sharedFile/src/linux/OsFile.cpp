@@ -291,30 +291,21 @@ EM_JS(int, swg_archive_pull,(char const* token,int offset,int length,int total,v
     const id=UTF8ToString(token);
     try {
         if(typeof document!=='undefined')return 0;
-#ifdef SWG_ARCHIVE_OFFLINE
-        const request=globalThis.__swgQaWorkerRead;
-        if(typeof request!=='function')return 0;
-#else
         if(typeof XMLHttpRequest==='undefined'||typeof WorkerGlobalScope==='undefined'||
            !(self instanceof WorkerGlobalScope))return 0;
         const origin=self.location.origin;
         if(!origin.startsWith('http://127.0.0.1:'))return 0;
-#endif
         const last=offset+length-1;
         // FILES-03: native ReadFile FATALs only on a real disk error; a dropped connection, a 5xx/502 while the local
         // gateway restarts, or a short body is transient here. Retry the same exact range with backoff (~9 s in all)
         // before the caller takes the FATAL ReadFile path. The worker blocks meanwhile, as a slow disk read would.
-        // globalThis.__swgArchiveRetryWaits (ms list) overrides the schedule for tests.
-        const waits=globalThis.__swgArchiveRetryWaits||[50,100,200,400,800,1600,2000,2000,2000];
+        const waits=[50,100,200,400,800,1600,2000,2000,2000];
         // A synchronous request can only be limited as a whole: 10 s, and what the bytes take at 16 KiB/s. One that runs
         // out isn't repeated, because the reader has asked twice before.
-        const limit=(globalThis.__swgArchiveQuietMs||10000)+length/16;
+        const limit=10000+length/16;
         let value=null,late=false;
         for(let attempt=0;;++attempt){
             try{
-#ifdef SWG_ARCHIVE_OFFLINE
-                value=request(id,offset,last,total);
-#else
                 const url=origin+'/native/archive/'+id;
                 const xhr=new XMLHttpRequest();
                 xhr.open('GET',url,false);
@@ -327,7 +318,6 @@ EM_JS(int, swg_archive_pull,(char const* token,int offset,int length,int total,v
                 value=(xhr.status===206&&xhr.responseURL===url&&
                   xhr.getResponseHeader('Content-Range')==='bytes '+offset+'-'+last+'/'+total&&
                   !xhr.getResponseHeader('Content-Encoding'))?new Uint8Array(xhr.response):null;
-#endif
             }catch(_){value=null;}
             if(value instanceof Uint8Array&&value.byteLength===length)break;
             if(late||attempt>=waits.length)return 0;
@@ -638,9 +628,6 @@ EM_JS(void, swg_archive_reader_start,(void *ctl,int slots),{
     const s0=ctl/4;
     const i32=()=>new Int32Array(wasmMemory.buffer);
     const setStatus=v=>{const h=i32();Atomics.store(h,s0,v);Atomics.notify(h,s0);};
-#ifdef SWG_ARCHIVE_OFFLINE
-    setStatus(-1);
-#else
     if(typeof fetch!=='function'||typeof Atomics.waitAsync!=='function'||!self.location||
        !self.location.origin.startsWith('http://127.0.0.1:')){setStatus(-1);return;}
     const origin=self.location.origin;
@@ -702,7 +689,6 @@ EM_JS(void, swg_archive_reader_start,(void *ctl,int slots),{
     };
     for(let k=0;k<slots;++k)serve(k);
     setStatus(2);
-#endif
 });
 #else
 extern "C" void swg_archive_reader_start(void*,int);

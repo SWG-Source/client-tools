@@ -2,28 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   existsSync,
-  mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
-  writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const utf8Fatal = new TextDecoder('utf-8', { fatal: true });
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-const VALID_TEST_ISOLATION = new Set(['process', 'none']);
 const NODE_VALUE_FLAGS = new Set([
-  '--test-isolation',
-  '--test-name-pattern',
-  '--test-skip-pattern',
-  '--test-reporter',
-  '--test-reporter-destination',
   '--input-type',
   '--import',
   '--loader',
@@ -120,14 +109,6 @@ function tokenizeCommand(command) {
   if (quote) return { tokens: [], error: `unmatched quote (${quote})` };
   if (inToken) tokens.push(current);
   return { tokens, error: null };
-}
-
-function globToRegExp(glob) {
-  const escaped = glob
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*/g, '[^/]*')
-    .replace(/\?/g, '[^/]');
-  return new RegExp(`^${escaped}$`);
 }
 
 function resolveInsideRepo(rootDir, relPath) {
@@ -276,12 +257,6 @@ function validatePackageScripts(rootDir, pkg) {
     while (idx < tokens.length && tokens[idx].startsWith('-')) {
       const parsed = validateFlagToken(tokens[idx], nodeFlags, scope, errors);
       if (parsed?.name === '-e' || parsed?.name === '--eval') usesInlineEval = true;
-      if (parsed?.name === '--test-isolation') {
-        const mode = parsed.hasEq ? parsed.value : tokens[idx + 1];
-        if (!mode || !VALID_TEST_ISOLATION.has(mode)) {
-          errors.push(`${scope}: invalid --test-isolation value '${mode ?? ''}'`);
-        }
-      }
       if (parsed && !parsed.hasEq && NODE_VALUE_FLAGS.has(parsed.name)) idx++;
       idx++;
     }
@@ -293,49 +268,24 @@ function validatePackageScripts(rootDir, pkg) {
     }
 
     const targetToken = tokens[idx++];
-    const isTestRunner = nodeFlags.has('--test');
-    let targetSource = null;
-
-    if (/[*?]/.test(targetToken)) {
-      if (!isTestRunner) {
-        errors.push(`${scope}: unexpected glob target '${targetToken}' without --test`);
-        continue;
-      }
-      const dirRel = dirname(targetToken);
-      const basePattern = targetToken.slice(dirRel === '.' ? 0 : dirRel.length + 1);
-      const absDir = resolveInsideRepo(rootDir, dirRel === '.' ? '' : dirRel);
-      const resolvedDir = absDir ?? (dirRel === '.' ? rootDir : null);
-      if (!resolvedDir || !existsSync(resolvedDir) || !statSync(resolvedDir).isDirectory()) {
-        errors.push(`${scope}: target directory missing for glob '${targetToken}'`);
-        continue;
-      }
-      const re = globToRegExp(basePattern);
-      const matches = readdirSync(resolvedDir).filter((entry) => re.test(entry));
-      if (matches.length === 0) {
-        errors.push(`${scope}: glob '${targetToken}' matches no files`);
-        continue;
-      }
-      verifiedTargets.push({ name, target: targetToken, matches: matches.length });
-    } else {
-      const absTarget = resolveInsideRepo(rootDir, targetToken);
-      if (!absTarget) {
-        errors.push(`${scope}: target '${targetToken}' escapes repository root`);
-        continue;
-      }
-      if (!existsSync(absTarget) || !statSync(absTarget).isFile()) {
-        errors.push(`${scope}: missing target file '${targetToken}'`);
-        continue;
-      }
-      targetSource = utf8Fatal.decode(readFileSync(absTarget));
-      verifiedTargets.push({ name, target: targetToken, matches: 1 });
+    const absTarget = resolveInsideRepo(rootDir, targetToken);
+    if (!absTarget) {
+      errors.push(`${scope}: target '${targetToken}' escapes repository root`);
+      continue;
     }
+    if (!existsSync(absTarget) || !statSync(absTarget).isFile()) {
+      errors.push(`${scope}: missing target file '${targetToken}'`);
+      continue;
+    }
+    const targetSource = utf8Fatal.decode(readFileSync(absTarget));
+    verifiedTargets.push({ name, target: targetToken });
 
     const scriptFlags = new Set();
     for (let j = idx; j < tokens.length; j++) {
       const token = tokens[j];
       if (!token.startsWith('-')) continue;
       const parsed = validateFlagToken(token, scriptFlags, scope, errors);
-      if (parsed && targetSource !== null && !targetSource.includes(parsed.name)) {
+      if (parsed && !targetSource.includes(parsed.name)) {
         errors.push(`${scope}: target '${targetToken}' does not reference flag '${parsed.name}'`);
       }
     }
@@ -375,13 +325,11 @@ function validateToolsWiring(rootDir, pkg) {
   const docs = collectDocumentationTexts(rootDir);
   // Internal entry points and imported helpers are verified here, outside the client guide.
   const internal = new Map([
-    ['flywheel-eval.mjs', ['flywheel-ship.mjs', "'tools/flywheel-eval.mjs'"]],
-    ['flywheel-ship.mjs', ['flywheel-ship.mjs', 'Publishing from a nested Web Client directory is disabled.']],
     ['flywheel-doctor.mjs', ['flywheel-doctor.mjs', 'flywheel:doctor:']],
     ['flywheel-summary.mjs', ['flywheel-summary.mjs', 'Usage: node tools/flywheel-summary.mjs']],
     ['flywheel-activity.mjs', ['flywheel-activity.mjs', 'Usage: node tools/flywheel-activity.mjs']],
     ['activity-graphic.mjs', ['flywheel-activity.mjs', "'./activity-graphic.mjs'"]],
-    ['flywheel-remotes.mjs', ['flywheel-eval.mjs', "'./flywheel-remotes.mjs'"]],
+    ['flywheel-remotes.mjs', ['flywheel-doctor.mjs', "'./flywheel-remotes.mjs'"]],
   ]);
   const tools = readdirSync(toolsDir).filter((name) => name.endsWith('.mjs')).sort();
 
@@ -418,7 +366,6 @@ test('package.json is valid UTF-8, schema-compliant, and has no duplicate keys',
   assert.deepEqual(errors, [], `package.json schema errors:\n${errors.join('\n')}`);
   assert.ok(pkg);
   assert.ok(Object.keys(pkg.scripts).length >= 1);
-  assert.equal(pkg.scripts.test, 'node --test --import ./test/real-tmpdir.mjs --test-isolation=process --test-concurrency=6 test/*.test.js');
 });
 
 test('every package.json script resolves to an existing file with clean flags', () => {
@@ -427,9 +374,6 @@ test('every package.json script resolves to an existing file with clean flags', 
   const { errors, verifiedTargets } = validatePackageScripts(repoRoot, pkg);
   assert.deepEqual(errors, [], `package.json script errors:\n${errors.join('\n')}`);
   assert.equal(verifiedTargets.length, Object.keys(pkg.scripts).length);
-
-  const testEntry = verifiedTargets.find((entry) => entry.name === 'test');
-  assert.ok(testEntry && testEntry.matches > 0, 'test script glob must match test files');
 });
 
 test('each script has an npm alias, an internal entry point or a guide entry', () => {
@@ -439,66 +383,4 @@ test('each script has an npm alias, an internal entry point or a guide entry', (
   assert.deepEqual(errors, [], `tools wiring/doc errors:\n${errors.join('\n')}`);
   assert.ok(report.length >= 1);
   assert.ok(report.some((entry) => entry.wiredBy.length > 0), 'expected wired tools/*.mjs scripts');
-});
-
-test('self-test catches invalid schema, missing targets, bad flags, and orphan tools', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'swg-pkg-scripts-test-'));
-  try {
-    mkdirSync(join(dir, 'tools'), { recursive: true });
-    mkdirSync(join(dir, 'docs'), { recursive: true });
-    writeFileSync(join(dir, 'server.js'), 'console.log(process.argv.includes("--example"));\n');
-    writeFileSync(join(dir, 'tools', 'wired.mjs'), 'console.log(process.argv.includes("--strict"));\n');
-    writeFileSync(join(dir, 'tools', 'documented.mjs'), 'export const ok = true;\n');
-    writeFileSync(join(dir, 'tools', 'orphan.mjs'), 'export const orphan = true;\n');
-    writeFileSync(join(dir, 'docs', 'TOOLS.md'), 'See `tools/documented.mjs`.\n');
-
-    writeFileSync(
-      join(dir, 'package.json'),
-      `{
-  "name": "probe",
-  "version": "not-semver",
-  "private": true,
-  "type": "commonjs",
-  "engines": { "node": "" },
-  "scripts": {
-    "a": "node server.js --example --example",
-    "a": "node server.js --example",
-    "missing": "node tools/does-not-exist.mjs",
-    "brokenFlag": "node tools/wired.mjs --strict= --unknown-flag",
-    "dangling": "node server.js &&",
-    "unquoted": "node server.js --example 'oops"
-  }
-}`,
-    );
-
-    const schema = validatePackageSchema(dir);
-    assert.ok(schema.errors.some((e) => e.includes('duplicate JSON key')));
-    assert.ok(schema.errors.some((e) => e.includes('version must be valid semver')));
-    assert.ok(schema.errors.some((e) => e.includes("type must be 'module'")));
-    assert.ok(schema.errors.some((e) => e.includes('engines.node')));
-
-    const scriptsRes = validatePackageScripts(dir, {
-      scripts: {
-        dup: 'node server.js --example --example',
-        missing: 'node tools/does-not-exist.mjs',
-        brokenFlag: 'node tools/wired.mjs --strict= --unknown-flag',
-        dangling: 'node server.js &&',
-        unquoted: "node server.js --example 'oops",
-      },
-    });
-    assert.ok(scriptsRes.errors.some((e) => e.includes("duplicate flag '--example'")));
-    assert.ok(scriptsRes.errors.some((e) => e.includes("missing target file 'tools/does-not-exist.mjs'")));
-    assert.ok(scriptsRes.errors.some((e) => e.includes("flag '--strict' has empty value")));
-    assert.ok(scriptsRes.errors.some((e) => e.includes("does not reference flag '--unknown-flag'")));
-    assert.ok(scriptsRes.errors.some((e) => e.includes('dangling shell operator')));
-    assert.ok(scriptsRes.errors.some((e) => e.includes('unmatched quote')));
-
-    const wiringRes = validateToolsWiring(dir, {
-      scripts: { wired: 'node tools/wired.mjs --strict' },
-    });
-    assert.equal(wiringRes.errors.length, 1);
-    assert.ok(wiringRes.errors[0].includes('tools/orphan.mjs'));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });

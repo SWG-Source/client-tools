@@ -1,5 +1,5 @@
 // sysparity_test.cpp (worker): kernel32/winmm/advapi32 values the native x64 client sees.
-// Exit 0 = pass. Runs under node (run-wasm64.sh). Covers:
+// Exit 0 = pass. Runs under node. Covers:
 //  1. Clocks count from boot (not the Unix epoch): QPF 10 MHz; QPC, GetTickCount and timeGetTime
 //     agree on the same boot; uptime is about one hour at process start.
 //  2. Clock::timeMs (sharedFoundation, as Game.cpp:568-579 uses it) fits the native 32-bit unsigned

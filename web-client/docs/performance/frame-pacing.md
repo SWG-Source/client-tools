@@ -183,19 +183,7 @@ Repeat the same camera turn with each presentation path. Check which path ran, s
 
 </details>
 
-<details>
-<summary><strong>Offline timing tests</strong></summary>
-
-Run these offline checks from `web-client/` with Node.js 24 or later and a host C++ compiler.
-
-```bash
-node --test test/native-clock-frame-wait.test.js test/native-browser-objects.test.js \
-  test/native-presentation.test.js test/perf-rec-frame-recorder.test.js
-```
-
-The [clock test](../../test/native-clock-frame-wait.test.js) simulates uncapped, 60 FPS and 120 FPS operation. The [worker test](../../test/native-browser-objects.test.js) controls refresh and visibility. The [presentation](../../test/native-presentation.test.js) and [recorder](../../test/perf-rec-frame-recorder.test.js) tests check the counters. Measuring live frame rates requires a browser.
-
-</details>
+In each session, confirm that a [game action reaches the galaxy](../TESTING-AND-BENCH.md#in-game-tests) and that the game remains responsive after the tab regains focus.
 
 ### Timing counters
 

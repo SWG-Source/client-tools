@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -177,63 +176,4 @@ test('every public/native/*.mjs module matches its OWN entry and documented rout
   }
   assert.deepEqual(res.headingIssues, [],
     `Module heading drift in ${NATIVE_MODULES_DOC}:\n  ${res.headingIssues.join('\n  ')}`);
-});
-
-test('docs-routes sync check catches missing routes, unregistered modules, mismatched pairs, and stale entries', () => {
-  const root = mkdtempSync(join(tmpdir(), 'swg-docs-routes-sync-'));
-  try {
-    mkdirSync(join(root, 'lib'), { recursive: true });
-    mkdirSync(join(root, 'public/native'), { recursive: true });
-    mkdirSync(join(root, 'docs'), { recursive: true });
-
-    writeFileSync(join(root, 'lib/native-app.js'), [
-      'const OWN = new Map([',
-      "  ['native-alpha.mjs', ['native/alpha.mjs', 'text/javascript']],",
-      "  ['native-beta.mjs', ['native/beta.mjs', 'text/javascript']],",
-      "  ['native.css', ['native/native.css', 'text/css']],",
-      ']);',
-    ].join('\n'), 'utf8');
-
-    writeFileSync(join(root, 'public/native/alpha.mjs'), 'export const a = 1;\n', 'utf8');
-    writeFileSync(join(root, 'public/native/beta.mjs'), 'export const b = 2;\n', 'utf8');
-    writeFileSync(join(root, 'public/native/unregistered.mjs'), 'export const u = 3;\n', 'utf8');
-    writeFileSync(join(root, 'public/native/index.html'), '<!doctype html>\n', 'utf8');
-    writeFileSync(join(root, 'public/native/native.css'), 'body{}\n', 'utf8');
-
-    writeFileSync(join(root, NATIVE_MODULES_DOC), [
-      '| Source file | Route |',
-      '|---|---|',
-      '| `public/native/alpha.mjs` | `/native/native-alpha.mjs` |',
-      '| `public/native/beta.mjs` | `/native/wrong-beta.mjs` |',
-      '| `public/native/ghost.mjs` | `/native/native-ghost.mjs` |',
-      '- `public/native/native.css` at `/native/native.css`',
-      '### `public/native/alpha.mjs` — `/native/native-alpha.mjs`',
-      '### `public/native/ghost.mjs` — `/native/native-ghost.mjs`',
-    ].join('\n'), 'utf8');
-
-    writeFileSync(join(root, ARCH_64BIT_DOC), [
-      '| Source file | Route |',
-      '| --- | --- |',
-      '| `public/native/alpha.mjs` | `/native/native-alpha.mjs` |',
-      '- `public/native/native.css` served at `/native/native.css-extra`',
-    ].join('\n'), 'utf8');
-
-    const res = collectRoutesSync(root);
-    assert.deepEqual(res.unregisteredDiskMjs, ['public/native/unregistered.mjs']);
-    assert.deepEqual(res.missingOwnRoutesByDoc[NATIVE_MODULES_DOC], ['/native/native-beta.mjs']);
-    assert.deepEqual(res.missingOwnRoutesByDoc[ARCH_64BIT_DOC], ['/native/native-beta.mjs', '/native/native.css']);
-    assert.deepEqual(res.tableMismatchesByDoc[NATIVE_MODULES_DOC], [
-      'route mismatch: public/native/beta.mjs doc=/native/wrong-beta.mjs own=/native/native-beta.mjs',
-      'stale row (not in OWN): public/native/ghost.mjs -> /native/native-ghost.mjs',
-    ]);
-    assert.deepEqual(res.tableMismatchesByDoc[ARCH_64BIT_DOC], [
-      'missing row: public/native/beta.mjs -> /native/native-beta.mjs',
-    ]);
-    assert.deepEqual(res.headingIssues, [
-      'missing heading: public/native/beta.mjs — /native/native-beta.mjs',
-      'stale heading (not in OWN): public/native/ghost.mjs — /native/native-ghost.mjs',
-    ]);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
 });

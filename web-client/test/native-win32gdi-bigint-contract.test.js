@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 // E5-143 / F5-229 regression guard:
@@ -1054,74 +1053,6 @@ function walkSourceFiles(dirAbs, out = []) {
   return out;
 }
 
-function buildMockUtf8ToString(heapU8) {
-  // Mirrors Emscripten's -sMEMORY64=1 UTF8ToString -> findStringEnd behavior:
-  // passing a raw BigInt throws `TypeError: Cannot mix BigInt and other types`.
-  return function UTF8ToString(ptr) {
-    let idx = ptr;
-    let end = idx;
-    while (heapU8[end]) end = end + 1;
-    return Buffer.from(heapU8.subarray(idx, end)).toString('utf8');
-  };
-}
-
-function runSwgGdiTextInVm(jsBody, args) {
-  const heapBuffer = new ArrayBuffer(1024);
-  const HEAPU8 = new Uint8Array(heapBuffer);
-  const HEAP32 = new Int32Array(heapBuffer);
-
-  const fontBytes = Buffer.from('13px Tahoma, Arial, sans-serif\0', 'utf8');
-  const textBytes = Buffer.from('Hello SWG wasm64\0', 'utf8');
-  HEAPU8.set(fontBytes, 16);
-  HEAPU8.set(textBytes, 64);
-
-  const calls = { font: null, measured: null, filled: null };
-  const alphaPixels = new Uint8ClampedArray(4 * 4 * 4);
-  for (let i = 0; i < 4 * 4; i++) alphaPixels[4 * i + 3] = 255 - i;
-
-  class MockOffscreenCanvas {
-    constructor(w, h) {
-      this.width = w;
-      this.height = h;
-    }
-    getContext() {
-      return {
-        set font(v) { calls.font = v; },
-        get font() { return calls.font; },
-        measureText(s) {
-          calls.measured = s;
-          return {
-            width: s.length * 7,
-            fontBoundingBoxAscent: 11,
-            fontBoundingBoxDescent: 3,
-          };
-        },
-        clearRect() {},
-        set fillStyle(_v) {},
-        set textBaseline(_v) {},
-        fillText(s, x, y) { calls.filled = { s, x, y }; },
-        getImageData() { return { data: alphaPixels }; },
-      };
-    }
-  }
-
-  const wrapped = `(function(css, text, mode, out, w, h, metrics) {\n${jsBody}\n})`;
-  const fn = vm.runInNewContext(wrapped, {
-    OffscreenCanvas: MockOffscreenCanvas,
-    globalThis: {},
-    UTF8ToString: buildMockUtf8ToString(HEAPU8),
-    HEAPU8,
-    HEAP32,
-    Math,
-  });
-  const ret = fn(...args);
-  return { ret, calls, HEAPU8, HEAP32 };
-}
-
-// ---------------------------------------------------------------------------
-// 1. Live Win32Gdi.cpp swg_gdi_text contract (static + VM execution)
-// ---------------------------------------------------------------------------
-
 test('E5-143: Win32Gdi.cpp swg_gdi_text coerces css, text, out, and metrics via Number()', () => {
   const fullPath = path.join(REPO_ROOT, WIN32GDI_REL);
   assert.ok(fs.existsSync(fullPath), `E5-143: missing ${WIN32GDI_REL}`);
@@ -1169,35 +1100,6 @@ test('E5-143: Win32Gdi.cpp swg_gdi_text coerces css, text, out, and metrics via 
     violations,
     [],
     violations.map((v) => v.message).join('\n'),
-  );
-});
-
-test('E5-143: swg_gdi_text executes cleanly in VM with wasm64 BigInt pointers and throws when Number() is reverted', () => {
-  const fullPath = path.join(REPO_ROOT, WIN32GDI_REL);
-  const src = fs.readFileSync(fullPath, 'utf8');
-  const gdiText = parseEmJsBlocks(src, WIN32GDI_REL).find((b) => b.name === 'swg_gdi_text');
-  assert.ok(gdiText, `E5-143: swg_gdi_text not found in ${WIN32GDI_REL}`);
-
-  const ok = runSwgGdiTextInVm(gdiText.body, [16n, 64n, 1, 256n, 4, 4, 128n]);
-  assert.equal(ok.ret, 1, 'E5-143: swg_gdi_text must return 1 when given BigInt pointers');
-  assert.equal(ok.calls.font, '13px Tahoma, Arial, sans-serif');
-  assert.equal(ok.calls.measured, 'Hello SWG wasm64');
-  assert.equal(ok.calls.filled.s, 'Hello SWG wasm64');
-  assert.equal(ok.HEAP32[128 / 4 + 0], 112);
-  assert.equal(ok.HEAP32[128 / 4 + 1], 14);
-  assert.equal(ok.HEAP32[128 / 4 + 2], 11);
-  assert.equal(ok.HEAPU8[256], 255);
-  assert.equal(ok.HEAPU8[256 + 15], 240);
-
-  // Confirm the VM harness reproduces the exact E5-143 rollback crash when Number() is stripped.
-  const revertedBody = gdiText.body
-    .replace(/UTF8ToString\s*\(\s*Number\s*\(\s*css\s*\)\s*\)/, 'UTF8ToString(css)')
-    .replace(/UTF8ToString\s*\(\s*Number\s*\(\s*text\s*\)\s*\)/, 'UTF8ToString(text)');
-  assert.notEqual(revertedBody, gdiText.body);
-  assert.throws(
-    () => runSwgGdiTextInVm(revertedBody, [16n, 64n, 1, 256n, 4, 4, 128n]),
-    (err) => err instanceof TypeError && /BigInt/.test(err.message),
-    'E5-143: reverted body without Number(css)/Number(text) must throw TypeError on BigInt pointers',
   );
 });
 

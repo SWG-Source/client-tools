@@ -793,8 +793,7 @@ export class ParityWorldSession {
   }
 
   /**
-   * Route an already-decoded parity message object (e.g. from
-   * protocol-simulator or a custom harness) into the matching store(s).
+   * Route an already-decoded parity message into the matching stores.
    */
   ingestDecoded(decoded, options) {
     this.#stats.received += 1;

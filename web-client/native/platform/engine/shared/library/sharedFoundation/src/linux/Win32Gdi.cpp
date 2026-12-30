@@ -34,8 +34,7 @@
 //   calls fail with ERROR_NOT_SUPPORTED as before. DrawText handles DT_CALCRECT, DT_SINGLELINE,
 //   DT_WORDBREAK, DT_LEFT/CENTER/RIGHT, DT_TOP/VCENTER/BOTTOM, DT_NOCLIP, DT_NOPREFIX ('&' removal; the
 //   prefix underline is not drawn) and DT_EXPANDTABS; ellipsis flags are ignored.
-// Not reachable in the client after lgLcdInit fails, so no drawing call runs during a game session;
-// the drawing code is covered by app/tests/gdi_test.cpp only.
+// No drawing call runs during a game session after lgLcdInit fails.
 //
 // ======================================================================
 

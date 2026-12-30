@@ -17,7 +17,7 @@ The game processes window messages before polling devices. It holds text until D
 <details>
 <summary><strong>Click and text events</strong></summary>
 
-The [DirectInput wrapper](../../native/platform/engine/client/library/clientDirectInput/src/linux/DirectInput.cpp#L1-L3) and [window wrapper](../../native/platform/engine/shared/library/sharedFoundation/src/linux/Os.cpp#L1-L5) compile the Windows implementations into WebAssembly. The [keyboard listener](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L448-L467) translates `KeyboardEvent.code` through the [key and button map](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L49-L97), while the [Win32 listener](../../native/platform/wasm/win32/js/library_swg_win32.js#L619-L641) handles text separately. The [French keyboard test](../../native/app/tests/input_lane_test.cpp#L419-L428) checks the combined character.
+The [DirectInput wrapper](../../native/platform/engine/client/library/clientDirectInput/src/linux/DirectInput.cpp#L1-L3) and [window wrapper](../../native/platform/engine/shared/library/sharedFoundation/src/linux/Os.cpp#L1-L5) compile the Windows implementations into WebAssembly. The [keyboard listener](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L448-L467) translates `KeyboardEvent.code` through the [key and button map](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L49-L97), while the [Win32 listener](../../native/platform/wasm/win32/js/library_swg_win32.js#L619-L641) handles text separately.
 
 The [game loop](../../native/source/engine/client/library/clientGame/src/shared/core/Game.cpp#L1125-L1267) passes text through the [character queue](../../native/source/engine/client/library/clientDirectInput/src/win32/DirectInput.cpp#L317-L348) before the [merge in DirectInput](../../native/source/engine/client/library/clientDirectInput/src/win32/DirectInput.cpp#L2068-L2104).
 
@@ -45,7 +45,7 @@ Some short frames fall between mouse reports. The Web Client keeps up to 50 ms o
 <summary><strong>Scale factor and 50 ms limit</strong></summary>
 
 - Compare the [free cursor](../../native/platform/engine/shared/library/sharedFoundation/src/linux/Win32User.cpp#L3976-L3996) with [locked motion](../../native/platform/engine/shared/library/sharedFoundation/src/linux/Win32User.cpp#L4011-L4047), [DirectInput counts](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L470-L492) and the [UI cursor](../../native/source/engine/client/library/clientObject/src/shared/graphics/MouseCursor.cpp#L112-L152).
-- Inspect the [DPI and page zoom estimate](../../native/platform/wasm/win32/js/library_swg_win32.js#L527-L586) and the [half-count test](../../native/app/tests/input_lane_test.cpp#L350-L355).
+- Inspect the [DPI and page zoom estimate](../../native/platform/wasm/win32/js/library_swg_win32.js#L527-L586).
 - [GroundScene converts motion to angles](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L1843-L1867). Pitch uses viewport height and a factor of 0.4. The [smoothing code](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L1858-L1890) applies the [short-frame limit](../../native/source/engine/shared/library/sharedFoundation/src/shared/FrameRule.h#L72-L82).
 
 </details>
@@ -61,7 +61,7 @@ Some short frames fall between mouse reports. The Web Client keeps up to 50 ms o
 <details>
 <summary><strong>Escape key behavior</strong></summary>
 
-The [pointer lock test](../../native/app/tests/input_lane_test.cpp#L162-L191) checks acceleration settings. The [Escape handler](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L335-L368) skips the replacement press if focus changes, the game releases the pointer, the browser already delivered the key or a shortcut modifier is held.
+The [Escape handler](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L335-L368) skips the replacement press if focus changes, the game releases the pointer, the browser already delivered the key or a shortcut modifier is held.
 
 Once [foreground devices lose acquisition](../../native/platform/engine/client/library/clientDirectInput/src/linux/dinput_web.cpp#L1544-L1559), [DirectInput queues a reset](../../native/source/engine/client/library/clientDirectInput/src/win32/DirectInput.cpp#L2056-L2066) when the game regains access. [CuiIoWin](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiIoWin.cpp#L985-L998) releases mouse look and capture, and [UIManager](../../native/source/external/3rd/library/ui/src/win32/UIManager.cpp#L2186-L2199) clears the drag and pending menus.
 
@@ -76,7 +76,7 @@ DirectInput ignores browser repeats because the game generates its own from held
 <details>
 <summary><strong>Simultaneous key repeats</strong></summary>
 
-[InputMap](../../native/source/engine/shared/library/sharedInputMap/src/shared/InputMap.cpp#L1018-L1044) generates repeats and [CuiIoWin](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiIoWin.cpp#L1086-L1111) handles each command. The [UI regression test](../../native/app/tests/cui_input_test.cpp#L130-L180) checks both keys, isolates double-clicks and verifies that a held alternate menu releases at its own coordinates.
+[InputMap](../../native/source/engine/shared/library/sharedInputMap/src/shared/InputMap.cpp#L1018-L1044) generates repeats and [CuiIoWin](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiIoWin.cpp#L1086-L1111) handles each command.
 
 </details>
 
@@ -102,7 +102,7 @@ From stop 4, a **+240 wheel report** moves the camera two stops to 2. An explici
 
 The [wheel converter](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L285-L296) uses a nonzero `wheelDeltaY` when available. Otherwise it reverses the sign of `deltaY` and counts 40 units per line, 120 per page or 120 per 100 pixels. A single report can carry up to 32,767 notches in either direction.
 
-Trace the [signed remainder](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L508-L536) through [widget scrolling](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiIoWin.cpp#L754-L768) and [ground controls](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L1759-L1796). Compare the [wheel tests](../../native/app/tests/input_lane_test.cpp#L465-L509) with the [zoom command rule](../../native/source/engine/client/library/clientGame/src/shared/camera/CameraZoom.h#L6-L18).
+Trace the [signed remainder](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L508-L536) through [widget scrolling](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiIoWin.cpp#L754-L768) and [ground controls](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L1759-L1796). For the camera path, see the [zoom command rule](../../native/source/engine/client/library/clientGame/src/shared/camera/CameraZoom.h#L6-L18).
 
 </details>
 
@@ -148,35 +148,7 @@ The [Graphics option](../../native/source/game/client/library/swgClientUserInter
 
 ## Input tests
 
-Run the camera and UI checks offline from `web-client/` with Python 3 and a C++ compiler. Neither check requires game files.
-
-```sh
-out=$(mktemp -d)
-c++ -std=c++14 native/app/tests/camera_transition_test.cpp -o "$out/camera"
-"$out/camera"
-bash native/app/tests/cui_input_test.sh
-```
-
-The expected output includes `Camera transition checks passed 25` and three `PASS` lines. The test simulates 60, 90, 120 and 240 Hz with a fixed target, 20% zoom speed and no collision. At all four rates, the camera closes **73.79%** of the gap in 100 ms.
-
-After [building the Web Client from source](../../native/README.md), set `EMSDK` to the activated SDK directory and run the Memory64 input suite.
-
-```sh
-export SWG_PORT_ROOT="$PWD/native"
-export SWG_SRC_TREE=$(awk '/ frozen: / {print $1}' native/build64/web-freeze.log)
-bash native/app/tests/input_lane_test.sh
-```
-
-Look for `0 failures` in the final line.
-
-<details>
-<summary><strong>Test coverage</strong></summary>
-
-The [zoom, yaw and collision test](../../native/app/tests/camera_transition_test.cpp) compares update rates, slow frames and disabled adjustment. The [UI fixture](../../native/app/tests/cui_input_test.sh) compiles the input handlers with a simulated page and command queue. The [Memory64 input suite](../../native/app/tests/input_lane_test.sh) runs under Node.js with simulated browser events.
-
-</details>
-
-**Try it in the ground scene**
+In a [connected ground scene](../TESTING-AND-BENCH.md#in-game-tests), verify the character’s movement on the server. Keep the camera target and zoom speed fixed when comparing frame rates.
 
 1. Scroll a list that has room to move and check that the camera stays still. Move the pointer over the world and scroll again to zoom.
 2. Press <kbd>Esc</kbd> under pointer lock and check that the pointer releases and the game responds once.

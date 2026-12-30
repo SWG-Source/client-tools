@@ -2,13 +2,13 @@
 
 The launcher identifies archives from the game configuration and the file names in each table of contents (TOC). The gateway then checks each selected archive before the game can read it.
 
-In a test folder with **64 TRE archives**, selection read **804 bytes** of the TOC and opened no TREs. The earlier implementation opened TREs 70 times during that step.
+In a historical measurement with **64 generated TRE archives**, selection read **804 bytes** of the TOC and opened no TREs. The earlier implementation opened TREs 70 times during that step.
 
 [Selection time](#folder-selection-time) · [Archive reads](#archive-reads) · [Memory use](#block-cache) · [Archive diagnostics](#archive-diagnostics)
 
 ## Folder selection time
 
-Median selection time fell from **84.046 ms to 0.810 ms** on this fixture. The launcher scanned the directory once and read the configuration and TOC prefix once each. The Web Client opens meshes and textures when the game requests them.
+Median selection time fell from **84.046 ms to 0.810 ms** in that measurement. The launcher scanned the directory once and read the configuration and TOC prefix once each. The Web Client opens meshes and textures when the game requests them.
 
 The saving was specific to startup. A separate test found no clear change in the latency of a 4 KiB transfer.
 
@@ -39,40 +39,11 @@ An untimed run before warm-up counted synchronous file operations on the Node.js
 
 </details>
 
-### Startup benchmark
-
-Run the [startup benchmark](../../tools/bench-classic-start.mjs) from `web-client/` with Node.js 24 or newer. It generates a temporary folder and needs no game installation, gateway, browser or Git history.
-
-```sh
-node tools/bench-classic-start.mjs
-```
-
-<details>
-<summary><strong>Benchmark options</strong></summary>
-
-Add `--json` for individual samples. To compare revisions, set `BASELINE` to a trusted checkout with compatible `GameFiles` and `buildCatalog` exports. The benchmark runs its JavaScript.
-
-```sh
-node tools/bench-classic-start.mjs --baseline "$BASELINE" --iterations 15 --json
-```
-
-Compare the file counts before interpreting the timings. The [regression tests](../../test/bench-classic-start.test.js) check those counts independently of machine speed.
-
-```sh
-node --test test/bench-classic-start.test.js test/native-live-admission.test.js test/r2-files-08-stable-archive-ids.test.js
-```
-
-The fixture builds a 1,628,409-byte TOC for 64 small TRE archives. Six entries exercise the earlier selection checks. Another 32,768 texture names share one small image per archive, keeping the index large and the texture data small.
-
-Each sample creates a fresh `GameFiles` instance, times `status()` and `status(true)` separately, then closes the instance. A third timer covers `buildCatalog` with a previously discovered archive list and no reference hashes.
-
-The timings exclude loose-file discovery for the full catalog, WebAssembly startup, profile restoration and scene loading.
-
-</details>
+The historical comparison used a 1,628,409-byte TOC and 64 small TRE archives. The timings exclude loose-file discovery for the full catalog, WebAssembly startup, profile restoration and scene loading. For the client you are playing, compare [launch telemetry](#archive-diagnostics) with the time to enter the world.
 
 ## Archive discovery
 
-**Selection** follows `client.cfg` and its local includes. The fixture’s 36-byte TOC header and 64 null-terminated names of 12 bytes each account for all 804 bytes. Direct TRE entries can require index searches. A missing TOC can trigger a search for the startup table in the remaining files.
+**Selection** follows `client.cfg` and its local includes. In that comparison, a 36-byte TOC header and 64 null-terminated names of 12 bytes each account for all 804 bytes. Direct TRE entries can require index searches. A missing TOC can trigger a search for the startup table in the remaining files.
 
 **Admission** opens each archive once per live catalog build. The browser registers the resulting file IDs with the game, leaving the archives in the selected folder.
 
@@ -234,22 +205,11 @@ On an eligible setup, `?opfs=1` uses existing copies. Both `?opfs=import` and `?
 
 **At launch**, inspect `globalThis.__swgBootTelemetry` in the browser console. Compare `configMs`, `manifestMs`, `archiveBindMs` and `profileMs` to distinguish configuration and catalog delays from file registration and profile restoration.
 
-**During a transfer**, use the [local transfer checks](../NATIVE.md#local-transfer-tests) to isolate the gateway. The following benchmark times 4 KiB requests over the local connection.
-
-<details>
-<summary><strong>4 KiB transfer test</strong></summary>
-
-```sh
-npm run native:bench -- --iterations 500 --warmup 100 --archive-bytes 4096 --json
-```
-
-The median of eight per-run medians was 0.123 ms before the change and 0.120 ms after. The versions alternated order each round. Results overlapped, with no clear change in steady request latency.
-
-</details>
+**During a transfer**, use the [archive coverage report](../NATIVE.md#local-transfer-tests) from the live session to distinguish requested bytes from bytes actually served.
 
 **During play**, compare the first visit to a location with a return visit. On a miss, the caller may wait for worker scheduling, HTTP transfer or disk access. A cache hit can still leave decompression, object creation and graphics uploads on the path to the next frame.
 
-Neither benchmark measures frame time or time to a playable scene.
+Measure frame time and time to a playable scene separately.
 
 ---
 

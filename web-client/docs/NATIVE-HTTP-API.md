@@ -329,12 +329,7 @@ An embedded gateway using a pinned catalog takes the manifest’s optional `sha2
 
 ## API tests
 
-Check the [gateway](../server.js), [native routes](../lib/native-app.js) and [relay](../lib/udp-relay.js) with synthetic status, schema and range fixtures.
-
-```sh
-node --test test/native-status.test.js \
-  test/native-api-schemas.test.js test/native-archive-ranges.test.js
-```
+During a [live game session](TESTING-AND-BENCH.md#in-game-tests), check the [gateway](../server.js), [native routes](../lib/native-app.js) and [relay](../lib/udp-relay.js) against the active installation and galaxy. Use the browser’s Network panel to locate an unsuccessful request. Confirm the resulting action in the world through the server before reporting success.
 
 ---
 

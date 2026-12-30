@@ -191,12 +191,12 @@ All **18** `.mjs` modules, two stylesheets and the shared host page have reserve
 <details>
 <summary><strong>Module paths, routes, byte counts and exports</strong></summary>
 
-The [module reference](NATIVE-MODULES.md) lists exports and tests. Use `globalThis.__swgBootTelemetry` and `globalThis.__swgScreenSnapshot` for diagnostics. Add `?perf=1` to record frame data.
+The [module reference](NATIVE-MODULES.md) lists exports and routes. Use `globalThis.__swgBootTelemetry` and `globalThis.__swgScreenSnapshot` for diagnostics. Add `?perf=1` to record frame data.
 
 | Source file | Route | Size | Exports | Role & wiring |
 | --- | --- | ---: | ---: | --- |
 | `public/native/audio-zones.mjs` | `/native/native-audio-zones.mjs` | 13,275 B | 6 | Audio parameters and footstep surfaces. Standalone. |
-| `public/native/boot.mjs` | `/native/native-boot.mjs` | 121,715 B | 10 | Host entry, launch, filesystem, relay and diagnostics. |
+| `public/native/boot.mjs` | `/native/native-boot.mjs` | 121,198 B | 10 | Host entry, launch, filesystem, relay and diagnostics. |
 | `public/native/frustum-hiz-cull.mjs` | `/native/native-frustum-hiz-cull.mjs` | 55,724 B | 39 | Frustum, depth pyramid and sort keys. Standalone. |
 | `public/native/haptics.mjs` | `/native/native-haptics.mjs` | 11,167 B | 2 | Gamepad rumble through `Module.SWGHAPTICS`. |
 | `public/native/stock.mjs` | `/native/native-stock.mjs` | 19,111 B | 3 | Stock settings and profile filters shared with Node. |
@@ -251,7 +251,7 @@ Before editing native code, check whether a platform implementation or patch rep
 
 ### Source comparison rules
 
-Edit both copies of mirrored files together. The [mirror tests](../test/native-audio-mirror-parity.test.js) cover 21 audio and movie files. All 21 currently match byte for byte.
+Edit both copies of mirrored files together. The 21 mirrored audio and movie files are listed below.
 
 <details>
 <summary><strong>Platform replacements</strong></summary>
@@ -273,9 +273,7 @@ Edit both copies of mirrored files together. The [mirror tests](../test/native-a
 
 For a slow launch, [choose a check](TOOLS-CLI-REFERENCE.md) based on where the delay occurs.
 
-- [`node tools/bench-classic-start.mjs`](../tools/bench-classic-start.mjs) times folder selection, rechecks and archive validation using generated files.
-- `npm run native:bench` measures synthetic HTTP requests and archive reads.
-- `--native-coverage <watch.json>` tracks reads for selected archive keys on a matching pinned manifest. The [coverage report](NATIVE.md#local-transfer-tests) summarizes transfers at shutdown.
+The `--native-coverage <watch.json>` option tracks reads for selected archive keys on a matching pinned manifest. The [coverage report](NATIVE.md#local-transfer-tests) summarizes transfers at shutdown.
 
 ### `package.json` scripts
 
@@ -287,10 +285,8 @@ For a slow launch, [choose a check](TOOLS-CLI-REFERENCE.md) based on where the d
 | `npm run build:web` | `node native/build-web.mjs` | Compile | Compile and verify the program pair. |
 | `npm run web` | `node server.js --native-app native-app` | Server | Serve the compiled client on loopback. |
 | `npm run web:multi` | `node server.js --shared-gpu --native-app native-app-multi` | Server | Serve the shared host at `/native/multi.html`. |
-| `npm test` | `node --test --import ./test/real-tmpdir.mjs --test-isolation=process --test-concurrency=6 test/*.test.js` | Synthetic tests | Run repository tests. |
 | `npm run pins` | `node tools/generate-native-pins.mjs` | Writes sidecars | Generate or validate archive pins. |
 | `npm run native:diag` | `node tools/native-diag.mjs` | Read-only loopback | Read status and UDP counters. |
-| `npm run native:bench` | `node tools/native-bench.mjs` | Synthetic loopback | Measure local HTTP and archive reads. |
 | `npm run native:modules` | `node tools/native-modules-check.mjs --strict` | Read-only | Audit all `18` `public/native/*.mjs` modules and `validateGraphV3()` / `validateGraphV4()`. |
 | `npm run native:graph` | `node tools/native-render-graph-summary.mjs --check` | Read-only | Check the v4 registry. |
 | `npm run native:summary` | `node tools/native-repo-summary.mjs --check` | Read-only | Count files and check routes, links and mirrors. |
@@ -300,9 +296,9 @@ For a slow launch, [choose a check](TOOLS-CLI-REFERENCE.md) based on where the d
 ## Contributor checklist
 
 1. Keep generated modules, game data, credentials and local settings out of commits.
-2. Register new browser modules in `OWN` and update route tests and both module tables. Run `npm run native:modules`.
-3. Change both copies of mirrored sources together and run `node --test test/native-audio-mirror-parity.test.js`.
-4. Run `npm test`. After native changes, rebuild with `npm run build:web` and check generated callbacks with `npm run native:modules -- --glue native-app/SwgClient.mjs`. See the [testing guide](TESTING-AND-BENCH.md) for runtime checks.
+2. Register new browser modules in `OWN` and update both module tables.
+3. Change both copies of mirrored sources together.
+4. After native changes, rebuild with `npm run build:web`. [Verify the affected action in the game](TESTING-AND-BENCH.md#in-game-tests) and record the response from the galaxy.
 
 ---
 

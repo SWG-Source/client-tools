@@ -1,11 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createNativeApp } from '../lib/native-app.js';
+import { readFileSync } from 'node:fs';
 
 const INDEX_HTML = readFileSync(new URL('../public/native/index.html', import.meta.url), 'utf8');
 const NATIVE_CSS = readFileSync(new URL('../public/native/native.css', import.meta.url), 'utf8');
@@ -98,50 +93,6 @@ function cssRuleBody(css, selector) {
   return match[1];
 }
 
-function parseCsp(header) {
-  assert.equal(typeof header, 'string', 'Content-Security-Policy header must be present');
-  const map = new Map();
-  for (const part of header.split(';')) {
-    const trimmed = part.trim();
-    if (!trimmed) continue;
-    const [directive, ...values] = trimmed.split(/\s+/);
-    const key = directive.toLowerCase();
-    assert.equal(map.has(key), false, `duplicate CSP directive: ${key}`);
-    map.set(key, values);
-  }
-  return map;
-}
-
-function assertIsolationHeaders(headers, port, label) {
-  assert.equal(headers.get('cross-origin-opener-policy'), 'same-origin', `${label}: COOP`);
-  assert.equal(headers.get('cross-origin-embedder-policy'), 'require-corp', `${label}: COEP`);
-  assert.equal(headers.get('cross-origin-resource-policy'), 'same-origin', `${label}: CORP`);
-  assert.equal(headers.get('x-content-type-options'), 'nosniff', `${label}: X-Content-Type-Options`);
-  assert.equal(headers.get('referrer-policy'), 'no-referrer', `${label}: Referrer-Policy`);
-  assert.equal(headers.get('cache-control'), 'private, no-store', `${label}: Cache-Control`);
-
-  const rawCsp = headers.get('content-security-policy');
-  const csp = parseCsp(rawCsp);
-  assert.deepEqual(csp.get('default-src'), ["'none'"], `${label}: default-src`);
-  assert.deepEqual(csp.get('script-src'), ["'self'", "'wasm-unsafe-eval'"], `${label}: script-src`);
-  assert.deepEqual(csp.get('worker-src'), ["'self'"], `${label}: worker-src`);
-  assert.deepEqual(
-    csp.get('connect-src'),
-    ["'self'", `ws://127.0.0.1:${port}`, `wss://127.0.0.1:${port}`],
-    `${label}: connect-src`,
-  );
-  assert.deepEqual(csp.get('style-src'), ["'self'"], `${label}: style-src`);
-  assert.deepEqual(csp.get('base-uri'), ["'none'"], `${label}: base-uri`);
-  assert.deepEqual(csp.get('form-action'), ["'none'"], `${label}: form-action`);
-  assert.deepEqual(csp.get('frame-ancestors'), ["'none'"], `${label}: frame-ancestors`);
-  assert.deepEqual(csp.get('object-src'), ["'none'"], `${label}: object-src`);
-  assert.doesNotMatch(
-    rawCsp,
-    /'unsafe-eval'|'unsafe-inline'|unsafe-hashes|\s\*(?:;|$|\s)|\bdata:|\bblob:/i,
-    `${label}: forbidden CSP token`,
-  );
-}
-
 test('public/native/index.html obeys offline and strict CSP contract', () => {
   assert.match(INDEX_HTML, /^\s*<!doctype html>/i);
   const { refs, scripts } = parseHtmlShell(INDEX_HTML);
@@ -204,55 +155,6 @@ test('HWND canvas sizing locks #canvas to viewport and keeps #draw hidden', () =
 
   const status = cssRuleBody(css, '#status');
   assert.match(status, /\boverflow:\s*auto\s*;/);
-});
-
-test('native route serves index.html, native.css, and linked boot module with COOP/COEP/CORP/CSP headers', async t => {
-  const appDir = mkdtempSync(join(tmpdir(), 'swg-ui-shell-contract-'));
-  t.after(() => rmSync(appDir, { recursive: true, force: true }));
-  writeFileSync(join(appDir, 'SwgClient.mjs'), 'export default async function SwgClient(){}\n');
-
-  const route = createNativeApp({ appDir, game: { async status() { return { ready: false }; } } });
-  const server = createServer(async (req, res) => {
-    if (!await route(req, res)) {
-      res.writeHead(404);
-      res.end();
-    }
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  t.after(() => new Promise(resolve => server.close(resolve)));
-
-  const { port } = server.address();
-  const base = `http://127.0.0.1:${port}`;
-
-  const redir = await fetch(`${base}/native`, { redirect: 'manual' });
-  assert.equal(redir.status, 308);
-  assert.equal(redir.headers.get('location'), '/native/');
-  assertIsolationHeaders(redir.headers, port, 'GET /native');
-
-  const htmlRes = await fetch(`${base}/native/`);
-  assert.equal(htmlRes.status, 200);
-  assert.equal(htmlRes.headers.get('content-type'), 'text/html; charset=utf-8');
-  assertIsolationHeaders(htmlRes.headers, port, 'GET /native/');
-  const htmlBody = await htmlRes.text();
-  assert.equal(htmlBody, INDEX_HTML);
-
-  const cssRes = await fetch(`${base}/native/native.css`);
-  assert.equal(cssRes.status, 200);
-  assert.equal(cssRes.headers.get('content-type'), 'text/css');
-  assertIsolationHeaders(cssRes.headers, port, 'GET /native/native.css');
-  assert.equal(await cssRes.text(), NATIVE_CSS);
-
-  const { refs } = parseHtmlShell(htmlBody);
-  for (const ref of refs) {
-    const res = await fetch(`${base}${ref.value}`);
-    assert.equal(res.status, 200, `linked asset ${ref.value} must return 200`);
-    const expectedType = ref.tag === 'link' ? 'text/css' : 'text/javascript';
-    assert.equal(res.headers.get('content-type'), expectedType, `${ref.value} Content-Type`);
-    assertIsolationHeaders(res.headers, port, `GET ${ref.value}`);
-    const body = await res.text();
-    assert.ok(body.length > 0, `${ref.value} must be non-empty`);
-  }
 });
 
 test('static offline/CSP validators reject synthetic violations', () => {

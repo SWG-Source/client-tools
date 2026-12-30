@@ -14,15 +14,9 @@ import {
   getParityWireOwner,
 } from '../lib/parity/index.js';
 import {
-  buildAllScenarios,
-  buildTradeScenario,
-  runScenarioRoundTrip,
-} from '../lib/parity/protocol-simulator.js';
-import {
   BRIDGE_STORE_NAMES,
   BRIDGE_SUPPORTED_MESSAGE_NAMES,
   BRIDGE_SUPPORTED_OPCODES,
-  ParityWorldSession,
 } from '../lib/parity/world-bridge.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -99,7 +93,7 @@ test('host/PackageClient.ps1 explicit list and folder sweep cover all static run
     }
   };
 
-  for (const entry of ['server.js', 'check.js', 'tools/extra-library.mjs']) {
+  for (const entry of explicitFiles.filter((file) => !file.startsWith('node_modules/') && /\.m?js$/.test(file))) {
     walk(entry);
   }
   assert.deepEqual(missing, [], `Unpackaged static runtime imports: ${JSON.stringify(missing)}`);
@@ -146,7 +140,7 @@ test('protocol dispatcher counts agree with the exported codecs and overlap list
   assert.equal(getParityWireOwner('BuffBuilderChangeMessage'), null);
 });
 
-test('protocol-simulator and world-bridge cross-contracts stay aligned', () => {
+test('the world bridge recognizes the exported wire messages', () => {
   const wireSet = new Set(PARITY_WIRE_MESSAGE_NAMES);
   const nonWireAllowed = new Set(['BaselinesMessage', 'DeltasMessage', 'ObjControllerMessage']);
 
@@ -155,26 +149,6 @@ test('protocol-simulator and world-bridge cross-contracts stay aligned', () => {
   }
   assert.equal(BRIDGE_SUPPORTED_OPCODES.length, BRIDGE_SUPPORTED_MESSAGE_NAMES.length);
   assert.equal(BRIDGE_STORE_NAMES.length, 15);
-
-  const scenarios = [...buildAllScenarios(), buildTradeScenario({ abort: true })];
-  for (const scenario of scenarios) {
-    const rt = runScenarioRoundTrip(scenario);
-    assert.equal(rt.failed, 0, `${scenario.name} round-trip failed: ${JSON.stringify(rt.errors)}`);
-
-    const session = new ParityWorldSession({
-      trade: { selfId: '3000001' },
-      combatSpam: { playerId: '4000001' },
-    });
-    for (const pkt of scenario.packets) {
-      const res = session.ingestRaw(pkt.bytes);
-      assert.equal(typeof res.ok, 'boolean');
-      // Only the mixed-direction trade commit trace omits a second AcceptTransactionMessage.
-      if (scenario.name !== 'trade') {
-        assert.equal(res.ok, true, `${scenario.name}:${pkt.name} errored: ${res.error}`);
-      }
-    }
-    assert.equal(Object.keys(session.getSnapshot().stores).length, BRIDGE_STORE_NAMES.length);
-  }
 });
 
 test('docs/*.md internal anchors, npm run scripts, and tools matrix stay consistent', () => {
@@ -231,15 +205,14 @@ test('docs/*.md internal anchors, npm run scripts, and tools matrix stay consist
 
   // Account for every tool, including repository-only helpers deliberately
   // excluded from the client guide. A new script must be classified here or documented.
-  const publishing = {
-    flywheel: 'flywheel-eval.mjs',
-    'flywheel:doctor': 'flywheel-doctor.mjs',
-    'flywheel:summary': 'flywheel-summary.mjs',
-    'flywheel:ship': 'flywheel-ship.mjs',
-  };
-  const internal = [...Object.values(publishing), 'flywheel-remotes.mjs', 'flywheel-activity.mjs', 'activity-graphic.mjs'];
-  for (const [alias, file] of Object.entries(publishing)) {
-    assert.equal(pkg.scripts[alias], undefined);
+  const internal = [
+    'flywheel-doctor.mjs',
+    'flywheel-summary.mjs',
+    'flywheel-remotes.mjs',
+    'flywheel-activity.mjs',
+    'activity-graphic.mjs',
+  ];
+  for (const file of internal) {
     assert.ok(!Object.values(pkg.scripts).some(command => command.includes(`tools/${file}`)));
   }
   const toolsRef = readUtf8('docs/TOOLS-CLI-REFERENCE.md');

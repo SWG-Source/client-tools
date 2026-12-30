@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run-engine-tests.sh [name...]: build the r3_*_test.cpp programs (floating point, locks, reports) as wasm64 with the
-# client's flags and archives, the same link line as run-wasm64.sh, and run them under node.
+# client's flags and archives, and run them under node.
 # LIBDIR defaults to build/current64. Logs: logs/wasm64-tests/<name>.{out,build.log}. Exit 0 = all pass.
 set -u
 export SWG_WASM64=1
