@@ -62,12 +62,23 @@ function requireEd25519(key, type) {
 }
 
 export function readPublicKey(path) {
-  const pem = readText(path, MAX_PEM).replaceAll('\r\n', '\n').trim();
+  return parsePublicKey(readText(path, MAX_PEM));
+}
+
+export function parsePublicKey(value) {
+  if (typeof value !== 'string' || Buffer.byteLength(value) > MAX_PEM)
+    throw new Error('Expected an Ed25519 public key.');
+  const pem = value.replaceAll('\r\n', '\n').trim();
   // createPublicKey can also derive a public key from a private PEM. Refuse
   // such input here so the server never needs a copy of the signing key.
   if (!/^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+\n-----END PUBLIC KEY-----$/.test(pem))
     throw new Error('Supply only the public key in SPKI PEM format.');
   return requireEd25519(createPublicKey(pem), 'public');
+}
+
+export function readSigningKey(path) {
+  const pem = readText(external(path), MAX_PEM, true);
+  return requireEd25519(createPrivateKey(pem), 'private');
 }
 
 export function fingerprint(publicKey) {
@@ -95,8 +106,12 @@ export function readCatalog(path = BUNDLED) {
   return validateCatalog(parseData(readText(path, MAX_BYTES)));
 }
 
+export function readDocument(path) {
+  return parseData(readText(path, MAX_BYTES));
+}
+
 export function readEnvelope(path, publicKey) {
-  const envelope = parseData(readText(path, MAX_BYTES));
+  const envelope = readDocument(path);
   verifyEnvelope(envelope, publicKey);
   return envelope;
 }
@@ -156,8 +171,7 @@ function main([command, ...args]) {
   const opts = parseHostOptions(args, ['catalog', 'private-key', 'out', 'previous']);
   if (!opts.catalog || !opts['private-key'] || !opts.out) throw new Error(usage);
   const catalog = readCatalog(opts.catalog);
-  const pem = readText(external(opts['private-key']), MAX_PEM, true);
-  const privateKey = requireEd25519(createPrivateKey(pem), 'private');
+  const privateKey = readSigningKey(opts['private-key']);
   const publicKey = createPublicKey(privateKey);
   // A newer client can ship an updated bundle. Match the gateway's checks
   // against both its baseline and any already accepted publication.

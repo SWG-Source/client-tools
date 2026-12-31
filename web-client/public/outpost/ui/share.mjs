@@ -357,6 +357,13 @@ function openView({ icon, art, esc, state }) {
     </div>`;
 }
 
+// Keep one file in this tab. The ordinary Open flow rechecks its exact
+// history, dependencies and collisions before offering any import.
+export function reviewFile(ctx, bytes) {
+  inspections.set(ctx.root, parseData(decoder.decode(bytes)));
+  ctx.go('open');
+}
+
 function reportFor(ctx, data) {
   requireValue(data && typeof data === 'object' && !Array.isArray(data), 'Choose a JAFFM Outpost project, collection or setup.');
   if (data.format === 'outpost-github-intake/1') {

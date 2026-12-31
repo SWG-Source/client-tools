@@ -123,6 +123,8 @@ function home(ctx) {
         <h2>Found a mod on GitHub?</h2>
         <p>Paste a link or a release post. See the exact commit, published files and clues that a server operator needs to help.</p>
         <div class="actions">${link('import','Check a repository')}${link('galaxies','Galaxy projects','lnk')}</div>
+        <a class="lnk" href="https://github.com/SWG-Source/mods/blob/outpost-registry/docs/Submissions.md"
+          target="_blank" rel="noopener noreferrer">Submit a project or collection ${icon('arrow')}</a>
       </div>
       <div class="box stack">
         <div class="eyebrow">${icon('book')} Developer resources</div>

@@ -1,5 +1,6 @@
 // Standalone catalog with an optional community database. Never load the game gateway or its data.
 import { createServer } from 'node:http';
+import { checkFileIndex } from '../registry-files.mjs';
 import { readPlayer } from './player.mjs';
 import { readPreviews } from './preview.mjs';
 import { readCaptures } from './captures.mjs';
@@ -10,10 +11,10 @@ import pkg from '../../package.json' with { type: 'json' };
 import { stable, validateUpgrade } from '../../public/outpost/model.mjs';
 import { checkUpdates } from '../../public/outpost/updates.mjs';
 import { serveSite } from '../site.mjs';
-import { fingerprint, parseHostOptions, readCatalog, readEnvelope, readPublicKey } from './sign.mjs';
+import { fingerprint, parseHostOptions, readCatalog, readDocument, readEnvelope, readPublicKey } from './sign.mjs';
 
 const HOST = '127.0.0.1';
-const usage = `node outpost/host/serve.mjs [--port 8790] [--catalog SIGNED.json --public-key PUBLIC.pem]
+const usage = `node outpost/host/serve.mjs [--port 8790] [--catalog SIGNED.json --public-key PUBLIC.pem [--files INDEX.json]]
   [--community DATABASE --origin ORIGIN] [--player-files DIRECTORY] [--local-previews DIRECTORY]
   [--local-ship KIT [--ship-props DIRECTORY] [--ship-posters DIRECTORY]]
   [--local-captures DIRECTORY]
@@ -54,7 +55,7 @@ async function shipGallery(opts, catalog) {
 }
 
 async function snapshot(opts) {
-  if (Boolean(opts.catalog) !== Boolean(opts['public-key'])) throw new Error(usage);
+  if (Boolean(opts.catalog) !== Boolean(opts['public-key']) || (opts.files && !opts.catalog)) throw new Error(usage);
   const key = opts.catalog ? readPublicKey(opts['public-key']) : null;
   const envelope = key ? readEnvelope(opts.catalog, key) : null;
   const bundled = readCatalog();
@@ -67,6 +68,8 @@ async function snapshot(opts) {
       throw new Error(`Catalog ${catalog.sequence} is incompatible with bundled sequence ${bundled.sequence}. ${error.message} Publish an updated catalog or use the bundled one.`);
     }
   }
+  const files = opts.files ? readDocument(opts.files) : null;
+  if (opts.files) checkFileIndex(files, key, catalog);
   const player = opts['player-files'] ? await readPlayer(opts['player-files'], catalog) : null;
   const ship = await shipGallery(opts, catalog);
   const captures = opts['local-captures'] ? readCaptures(opts['local-captures'], catalog) : null;
@@ -97,6 +100,7 @@ async function snapshot(opts) {
     sequence: catalog.sequence,
     fingerprint: key ? fingerprint(key) : null,
     state: JSON.stringify(state),
+    files: files ? stable(files) : null,
     feed: envelope ? stable(envelope) : null
   });
 }
@@ -134,6 +138,8 @@ async function handle(req, res, data) {
   if (path === '/outpost/api/state') return reply(req, res, 200, data.state, 'application/json');
   if (path === '/outpost/v1/catalog.json' && data.feed)
     return reply(req, res, 200, data.feed, 'application/json');
+  if (path === '/outpost/v1/files.json' && data.files)
+    return reply(req, res, 200, data.files, 'application/json');
   if (path.startsWith('/outpost/api/') || path.startsWith('/outpost/v1/'))
     return reply(req, res, 404, 'Not found.');
   if (path === '/dds.js' || path === '/outpost' || path.startsWith('/outpost/')) {
@@ -144,7 +150,7 @@ async function handle(req, res, data) {
 
 async function main(args) {
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(usage);
-  const opts = parseHostOptions(args, ['port', 'catalog', 'public-key', 'community', 'origin', 'player-files',
+  const opts = parseHostOptions(args, ['port', 'catalog', 'public-key', 'files', 'community', 'origin', 'player-files',
     'local-previews', 'local-ship', 'ship-props', 'ship-posters', 'local-captures']);
   const port = opts.port ?? '8790';
   if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535)

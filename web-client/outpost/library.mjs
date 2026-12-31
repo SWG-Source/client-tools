@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import pkg from '../package.json' with { type: 'json' };
 import { createActivation } from './activation.mjs';
-import { createFeed } from './feed.mjs';
+import { createSubscriptions } from './subscriptions.mjs';
 import { openStorage, requireState, UserError } from './storage.mjs';
 import { checkUpdates } from '../public/outpost/updates.mjs';
 import { resolveProfile } from '../public/outpost/resolve.mjs';
@@ -192,10 +192,10 @@ function mergeCatalog(published, state, strict) {
 export function openLibrary({ mode, appDir, context, folder }) {
   const store = openStorage(appDir);
   const token = randomBytes(32).toString('hex');
-  const feed = createFeed();
+  const registries = createSubscriptions();
 
   function display(state, strict = false) {
-    const catalog = feed.catalog(state.feed);
+    const catalog = registries.primary(state).catalog(state.feed);
     if (!state.projects.length && !state.collections.length)
       return { catalog, unavailable: [], deferred: [] };
     return mergeCatalog(catalog, state, strict);
@@ -225,7 +225,7 @@ export function openLibrary({ mode, appDir, context, folder }) {
   let checking, transientFailure;
   const failure = message => ({ checkedAt: new Date().toISOString(), error: message.slice(0, 500) });
   function feedInfo(state) {
-    const info = feed.describe(state.feed);
+    const info = registries.primary(state).describe(state.feed);
     const issue = transientFailure ?? state.mergeFailure;
     if (!issue) return info;
     return { ...info, status: 'offline', checkedAt: issue.checkedAt,
@@ -233,7 +233,7 @@ export function openLibrary({ mode, appDir, context, folder }) {
   }
   function refreshed(current, next) {
     const candidate = { ...current, feed: next };
-    const published = feed.catalog(next);
+    const published = registries.primary(current).catalog(next);
     const retain = group => {
       const lookup = new Map(published[group].map(item => [item.id, item]));
       return current[group].filter(item => !sameHistory(item, lookup.get(item.id), group));
@@ -262,9 +262,9 @@ export function openLibrary({ mode, appDir, context, folder }) {
   let pendingRepair;
   async function previewRepair(revision) {
     const before = read();
-    requireState(before.revision === revision && feed.describe(before.state.feed).repairable,
+    requireState(before.revision === revision && registries.primary(before.state).describe(before.state.feed).repairable,
       'Refresh the library before repairing this catalog.');
-    const next = await feed.check(before.state.feed, true);
+    const next = await registries.primary(before.state).check(before.state.feed, true);
     requireState(!next.failure, 'The replacement catalog could not be verified. Check the publisher and try again.');
     const candidate = refreshed(before.state, next);
     const { catalog, catalogWarning } = display(candidate, true);
@@ -296,7 +296,7 @@ export function openLibrary({ mode, appDir, context, folder }) {
     requireState(reviewed && reviewed.revision === revision && reviewed.id === id,
       'This repair preview has expired. Preview the replacement catalog again.');
     store.write(dir, (saved, current) => {
-      requireState(current === revision && saved && feed.describe(saved.feed).repairable,
+      requireState(current === revision && saved && registries.primary(saved).describe(saved.feed).repairable,
         'Your library changed. Refresh before reviewing a replacement.');
       const candidate = refreshed(saved, reviewed.next);
       display(candidate, true);
@@ -309,13 +309,14 @@ export function openLibrary({ mode, appDir, context, folder }) {
   function check() {
     checking ??= (async () => {
       const { state } = read();
+      const feed = registries.primary(state);
       const next = await feed.check(state.feed);
       if (next === state.feed) return;
       const dir = await folder();
       store.write(dir, saved => {
         const current = saved ?? initial();
         requireState(current.schema === 1, 'This library needs a newer Web Client.');
-        if (stable(current.feed) !== stable(state.feed)) return;
+        if (registries.primary(current) !== feed || stable(current.feed) !== stable(state.feed)) return;
         if (next.failure) {
           current.feed = next;
           delete current.mergeFailure;
@@ -350,7 +351,7 @@ export function openLibrary({ mode, appDir, context, folder }) {
     const info = feedInfo(state);
     // On the splash screen we only wait for the local cache. With an explicit
     // subscription, at most one background refresh is attempted every six hours.
-    if (info.configured && (!info.checkedAt || Date.now() - Date.parse(info.checkedAt) > 21600000))
+    if (!registries.paused(state) && info.configured && (!info.checkedAt || Date.now() - Date.parse(info.checkedAt) > 21600000))
       check().catch(() => {});
     const launch = state.launches[mode];
     return {
@@ -366,6 +367,7 @@ export function openLibrary({ mode, appDir, context, folder }) {
     const ctx = await context();
     const { revision, state } = read();
     const input = updateInput(state);
+    const info = feedInfo(state);
     return {
       ...input, mode: 'local', token, revision, selected: state.selected,
       saved: state.saved, following: state.following, updates: checkUpdates(input),
@@ -384,14 +386,23 @@ export function openLibrary({ mode, appDir, context, folder }) {
         })),
       localBytes: Buffer.byteLength(JSON.stringify([...state.projects, ...state.collections])) - 2,
       catalogBytes: Buffer.byteLength(JSON.stringify(input.catalog)),
-      communityURL: feed.communityURL,
-      feed: feedInfo(state), boot: activation.describe(state, ctx),
+      ...registries.view(state, info),
+      communityURL: registries.primary(state).communityURL,
+      feed: info, boot: activation.describe(state, ctx),
     };
   }
 
   async function act({ action, payload, revision }) {
     requireState(payload && typeof payload === 'object' && !Array.isArray(payload) &&
       Number.isSafeInteger(revision) && typeof action === 'string', 'Choose a JAFFM Outpost action.');
+    if (action.startsWith('registry')) {
+      const before = read();
+      requireState(revision === before.revision, 'Your library changed. Refresh Registries and try again.');
+      const apply = await registries.change(before.state, action, payload);
+      if (apply) edit(revision, await folder(), false, apply);
+      if (!apply || action === 'registryConnect') await check();
+      return view();
+    }
     if (action === 'previewRepair') return previewRepair(revision);
     if (action === 'repairFeed') return repairFeed(revision, payload.id);
     if (action === 'check') {
@@ -453,5 +464,15 @@ export function openLibrary({ mode, appDir, context, folder }) {
     return view();
   }
 
-  return { hooks: activation.hooks, token, summary, view, act };
+  function preview({ descriptor }) {
+    return registries.preview(read().state, descriptor);
+  }
+
+  async function download(request, signal) {
+    const { revision, state } = read();
+    requireState(request.revision === revision, 'Refresh Registries before downloading a file.');
+    return registries.download(state, request, signal);
+  }
+
+  return { hooks: activation.hooks, token, summary, view, act, preview, download };
 }

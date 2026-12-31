@@ -6,6 +6,8 @@ Use a dedicated OS account on the host. Give it read access to the UI and, for s
 
 Use a separate local host for [model comparisons](Previews.md), the [Razor Crest gallery](Galaxy-files.md#explore-the-ship-in-3d) and [HUD captures](Hosting.md#show-hud-captures-locally). They can share one private catalog. The ship viewer uses the Web Client’s pinned Three.js dependency. Never add `--local-previews`, `--local-ship` or `--local-captures` to a proxied or public instance.
 
+For a ready-to-use catalog, open [Mod registries](Registries.md). For a publisher workflow that pins creator exports to exact GitHub commits, follow [Publish a reviewed registry](https://github.com/SWG-Source/mods/blob/outpost-registry/docs/Publishing.md).
+
 ## Browse the bundled catalog
 
 ```sh
@@ -19,6 +21,7 @@ Open `http://127.0.0.1:8790/outpost/`. To choose another port, pass `--port 8791
 | `/outpost/` and its UI assets, plus `/dds.js` | Catalog browser and local editing tools |
 | `/outpost/api/state` | The public catalog, release information and an empty library with launch disabled |
 | `/outpost/v1/catalog.json` | Signed update envelope, available only when both startup files are supplied |
+| `/outpost/v1/files.json` | Optional signed file index supplied with `--files`, verified against the same key and catalog |
 
 The default service accepts GET and HEAD. Neither mode accepts profile writes, mod uploads or signing operations over HTTP. Drafts, [bookmarks and follows](Getting-started.md#keep-track-of-a-listing) stay in the browser. Applying a profile requires the local Web Client.
 
@@ -155,6 +158,8 @@ The gateway requests an uncompressed response with HTTP status 200 and a ten-sec
 
 ## Connect a local Web Client
 
+Players can use **Mods → Registries** for the built-in publisher and public GitHub connections. For an operator-managed primary catalog, use the settings below. Explicit gateway settings take precedence over the built-in publisher. Keep separate library directories for primary publishers with different keys.
+
 On the player's machine, place the trusted public PEM in a local file. Set `OUTPOST_PUBLIC` here to the directory containing that **public** file. To compare its fingerprint with the publisher's record, run this command from `web-client/`.
 
 ```sh
@@ -167,6 +172,10 @@ If the fingerprints match, set both variables in the environment used to launch 
 export SWG_OUTPOST_CATALOG_URL='https://mods.example.org/outpost/v1/catalog.json'
 export SWG_OUTPOST_PUBLIC_KEY="$OUTPOST_PUBLIC/public.pem"
 ```
+
+If the publisher offers [verified downloads](Verified-files.md), add `--files PATH_TO_SIGNED_INDEX` to the standalone host command and set `SWG_OUTPOST_FILE_INDEX_URL` on the player gateway to the index URL on the same origin. Keep this setting unset for a catalog without a file index.
+
+To provide additional publishers, set `SWG_OUTPOST_REGISTRIES` to a local JSON file containing an array of up to eight trusted connection documents. Each contains `format` set to `outpost-registry/1`, `id`, `name`, `catalog`, `publicKey` in SPKI PEM format, and optionally `files` and `community`. Use distinct IDs and keys. Keep the two signed JSON files in the same URL directory. Confirm each public key independently before enabling it. Additional catalogs stay separate and refresh only on request. Restart the gateway after changing its settings.
 
 For a catalog on the same machine, the local URL is `http://127.0.0.1:8790/outpost/v1/catalog.json`. Remote catalogs require HTTPS. Open Updates in local JAFFM Outpost to check the feed. A published version is an offer. Players review their own pins and build Web Client source locally.
 

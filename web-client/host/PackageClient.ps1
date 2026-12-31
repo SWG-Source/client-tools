@@ -117,6 +117,7 @@ foreach ($name in @(
     'tools/launcher.mjs','tools/generate-native-pins.mjs',
     'tools/check-native-presentation.mjs',
     'outpost/gateway.mjs','outpost/coverage.mjs','outpost/library.mjs','outpost/activation.mjs',
+    'outpost/default-registry.json','outpost/registry.mjs','outpost/registry-files.mjs','outpost/subscriptions.mjs',
     'outpost/feed.mjs','outpost/host/sign.mjs','outpost/site.mjs','outpost/storage.mjs',
     'public/outpost/catalog.json','public/outpost/client.mjs','public/outpost/resources/kit-index.json',
     'public/outpost/model.mjs','public/outpost/parse.mjs','public/outpost/resolve.mjs',

@@ -1,6 +1,8 @@
 // Guide IDs are also the complete list of files the reader may request.
 const guides = [
   ['Getting-started', 'Getting started', 'Choose your first mods, review your setup and switch back to the original client display.', 'layers', 'collections', 'Browse collections'],
+  ['Registries', 'Mod registries', 'Connect to SWG Source or add a trusted publisher. Review a file before you import it.', 'layers', 'registries', 'Manage registries'],
+  ['Verified-files', 'Verified files', 'Check file origins and resolve download problems.', 'download', 'registries', 'Review files'],
   ['Galaxy-files', 'Galaxy files', 'Check which files a project needs and what your galaxy operator provides.', 'ship', 'galaxies', 'Galaxy requirements'],
   ['Community', 'Community rankings', 'See how ratings, endorsements and downloads shape Trending.', 'star', 'trending', 'View Trending'],
   ['Paintings', 'In-game paintings', 'Fit your own artwork to a supported frame and package it for a profile.', 'image', 'tools/painting', 'Open Painting Studio'],
@@ -18,7 +20,9 @@ const lookup = id => guides.find(page => page.id === id);
 const file = page => 'guides/' + page.id + '.md';
 const routes = new Set([...guides.flatMap(p => [p.tool, 'guides/' + p.id]), 'discover', 'open', 'palette', 'tools', 'updates', 'new', 'library', 'guides', 'feature/razor-crest-pob']);
 const related = new Map([
-  ['Getting-started', ['Galaxy-files', 'Community']],
+  ['Getting-started', ['Registries', 'Galaxy-files', 'Community']],
+  ['Registries', ['Verified-files', 'Galaxy-files', 'Hosting']],
+  ['Verified-files', ['Registries', 'Interfaces']],
   ['Galaxy-files', ['Getting-started', 'Community']],
   ['Community', ['Galaxy-files', 'Hosting']],
   ['Hosting', ['Community', 'Galaxy-files', 'Previews']],
@@ -30,7 +34,7 @@ function directory({ icon, art, esc }, missing) {
   const groups = [
     ['Artwork and archives', ['Paintings', 'Textures', 'Archives', 'Previews']],
     ['Game resources', ['Datatables', 'Strings', 'IFF']],
-    ['Projects and publishing', ['Interfaces', 'Toolbox', 'Hosting']],
+    ['Projects and publishing', ['Interfaces', 'Toolbox', 'Verified-files', 'Hosting']],
   ];
   const entry = id => {
     const page = lookup(id);
@@ -48,7 +52,7 @@ function directory({ icon, art, esc }, missing) {
       <span class="row">Read the guide ${icon('arrow')}</span>
     </a>
     <nav class="guide-groups guide-players" aria-label="Player guides">
-      ${entry('Galaxy-files')}${entry('Community')}
+      ${entry('Registries')}${entry('Galaxy-files')}${entry('Community')}
     </nav>
     <div class="guide-groups">${groups.map(([title, ids]) => `
       <section><h2>${title}</h2>${ids.map(entry).join('')}</section>`).join('')}</div>`;
@@ -64,7 +68,7 @@ export function renderGuides(ctx) {
     </nav>
     <div class="guide-reader">
       <aside>
-        ${link(page.tool, page.button, 'btn primary')}
+        ${page.tool === 'registries' && ctx.state.mode !== 'local' ? link('discover', 'Browse mods', 'btn primary') : link(page.tool, page.button, 'btn primary')}
         ${id === 'Interfaces' ? link('palette', 'Edit interface colors') : ''}
         <details hidden><summary>On this page</summary><nav aria-label="On this page"></nav></details>
         <a class="lnk" download href="${file(page)}">${icon('download')} Download Markdown</a>
@@ -79,7 +83,9 @@ export function renderGuides(ctx) {
 // The ship guide cites an operator launcher and a specific kit revision.
 // References to engine code remain readable paths in a source checkout.
 function reference(href, label, esc, sources) {
-  if (href === 'https://swgoldflurry.com/getting-started#download-launcher' ||
+  if (href === 'https://github.com/SWG-Source/mods/blob/outpost-registry/docs/Submissions.md' ||
+      href === 'https://github.com/SWG-Source/mods/blob/outpost-registry/docs/Publishing.md' ||
+      href === 'https://swgoldflurry.com/getting-started#download-launcher' ||
       /^https:\/\/github\.com\/edgewoodnm\/razor-crest-pob\/(?:tree\/[a-f0-9]{40}|blob\/[a-f0-9]{40}\/LICENSE)$/.test(href))
     return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
   if (href.startsWith('https://')) return `${label} (<code>${esc(href)}</code>)`;

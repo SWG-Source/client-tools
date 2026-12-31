@@ -68,6 +68,23 @@ export function createOutpost(options) {
           'The game files changed during the check. Finish patching and try again.');
         return json(200, result);
       }
+      if (req.method === 'POST' && ['/outpost/api/download', '/outpost/api/registry-preview'].includes(req.url)) {
+        if (!authorized(req, origin, library.token))
+          return json(403, { error: 'Reload Mods before checking this publisher.' });
+        const data = await action(req);
+        if (req.url.endsWith('/registry-preview')) return json(200, library.preview(data));
+        const transfer = new AbortController();
+        res.once('close', () => transfer.abort());
+        const { filename, bytes } = await library.download(data, transfer.signal);
+        if (res.destroyed) return;
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8', 'Content-Length': bytes.length,
+          'Content-Disposition': 'attachment; filename="' + filename + '"',
+          'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer'
+        });
+        return res.end(bytes);
+      }
       if (req.method === 'POST' && req.url === '/outpost/api/action') {
         if (!authorized(req, origin, library.token))
           return json(403, { error: 'Reload this page after restarting the gateway.' });

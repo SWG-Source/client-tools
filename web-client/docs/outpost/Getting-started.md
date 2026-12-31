@@ -18,6 +18,8 @@ Open the gateway address in Chrome or Edge. On the start page, choose your patch
 
 If you opened a public catalog, you can browse, edit files and download a collection there. To play it, open the downloaded file in **Mods** on your own Web Client. Both catalogs need the same releases. The public site has no access to your local profiles or game.
 
+Once Mods opens, choose **Registries** to connect to [SWG Source](Registries.md) or add your galaxy’s publisher. You can also start with the bundled collections. Connecting does not install a file or change a profile.
+
 ## Keep track of a listing
 
 On a hosted catalog, **Save** adds a bookmark to **Library → Saved**. **Follow** tracks changes in **Library → Following**. Use either or both. Under **Updates**, choose **Refresh catalog** to check for changes, then **Mark as read** after reviewing a notice. In **New mods**, **Mark all as seen** clears the new listing count without clearing follow notices.

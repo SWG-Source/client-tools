@@ -8,7 +8,7 @@ Run the npm build and launch commands from `web-client/` in your current checkou
 
 - **Setup** — [Requirements](docs/GETTING-STARTED.md) · [Web Client build](native/README.md) · [Sign-in](docs/PLAYING.md#server-and-sign-in)
 - **Play** — [Controls and 4K settings](docs/PLAYING.md#controls-and-settings) · [Multiple clients](docs/MULTI.md) · [Troubleshooting](docs/PLAYING.md#troubleshooting)
-- **Mods** — [JAFFM Outpost](docs/outpost/Getting-started.md) · [Creator tools](docs/outpost/Toolbox.md) · [Mod interfaces](docs/outpost/Interfaces.md) · [Host a catalog](docs/outpost/Hosting.md)
+- **Mods** — [JAFFM Outpost](docs/outpost/Getting-started.md) · [Registries](docs/outpost/Registries.md) · [Creator tools](docs/outpost/Toolbox.md) · [Mod interfaces](docs/outpost/Interfaces.md) · [Host a catalog](docs/outpost/Hosting.md)
 - **Performance** — [4K frame times](docs/performance/4k-performance.md) · [Multiple clients](docs/performance/multi-performance.md) · [CPU and memory](docs/performance/cpu-and-memory.md)
 - **Development** — [Architecture](docs/ARCHITECTURE-64BIT.md) · [Changes from Windows](docs/performance/changes.md) · [In-game testing](docs/TESTING-AND-BENCH.md)
 

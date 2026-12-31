@@ -9,16 +9,18 @@ import {
 
 const manifestAt = (project, version) => project?.releases.find(row => row.manifest.version === version)?.manifest;
 
-function feedStatus({ state: { feed, mode, catalog, repair }, esc }) {
+function feedStatus({ state: { feed, mode, catalog, repair, registries }, esc }) {
   if (mode === 'catalog') {
     return `<div class="small wrap">Catalog ${catalog.sequence} · Published <time datetime="${esc(catalog.publishedAt)}">${esc(new Date(catalog.publishedAt).toLocaleString())}</time></div>`;
   }
   const when = feed.checkedAt
     ? ` · Last check <time datetime="${esc(feed.checkedAt)}">${esc(new Date(feed.checkedAt).toLocaleString())}</time>`
     : '';
-  if (feed.status === 'offline') {
-    return `<div class="callout attn full wrap" role="status">Couldn’t refresh the catalog.
-      ${feed.error ? esc(feed.error) : ''}${when}
+  const publisher = registries?.[0];
+  const name = publisher ? esc(publisher.name) : 'the remote catalog';
+  if (feed.status === 'offline' || publisher?.status === 'offline' || publisher?.error) {
+    return `<div class="callout attn full wrap" role="status">Couldn’t refresh ${name}.
+      ${esc(feed.error || publisher?.error)}${when}
       ${feed.repairable ? `<p>Preview a verified replacement from the configured publisher. The damaged catalog’s history cannot be compared. Review earlier pins before applying a profile again.</p>
         ${repair ? `<section class="stack">
           <h3 tabindex="-1" data-repair-summary>Verified catalog ${repair.sequence} · ${esc(new Date(repair.publishedAt).toLocaleString())}</h3>
@@ -34,10 +36,10 @@ function feedStatus({ state: { feed, mode, catalog, repair }, esc }) {
         </section>` : '<button class="smallbtn" data-preview-repair>Preview catalog repair</button>'}` : ''}
       <a href="#library/imports">Review local imports</a></div>`;
   }
-  const label = !feed.configured || feed.status === 'bundled'
-    ? 'Bundled catalog · No remote feed configured'
-    : feed.status === 'unchecked' ? 'Remote catalog has not been checked yet' : 'Remote catalog';
-  return `<div class="small wrap">${label}${when}</div>`;
+  const label = !feed.configured ? 'Bundled catalog' :
+    (publisher ? name : 'Remote catalog') + (feed.status === 'unchecked' || feed.status === 'bundled' ? ' · Awaiting first check' : '');
+  return `<div class="small wrap">${label}${publisher?.paused ? ' · Automatic checks paused' : ''}${when}
+    ${publisher?.fileError ? '<a href="#registries">Check file availability</a>' : ''}</div>`;
 }
 
 function sourceNotice({ state, esc, icon }) {
@@ -273,6 +275,8 @@ export function renderUpdates(ctx) {
   const { state: { updates, mode }, link, icon } = ctx;
   const isNew = ctx.route === 'new';
   const hosted = mode === 'catalog';
+  const registry = !hosted && ctx.state.registries?.[0];
+  const connected = !registry || ctx.state.feed.configured;
   const count = updates.newMods.length + updates.newCollections.length;
   const description = isNew
     ? hosted ? 'Mods and collections appear by first release date. Previews and galaxy projects have their own section.'
@@ -284,9 +288,10 @@ export function renderUpdates(ctx) {
       <h1>${isNew ? hosted ? 'New in the catalog' : 'New mods and collections' : 'Updates'}</h1>
       <div class="actions">
         ${isNew ? link('updates', 'Updates') : link('new', hosted ? 'Newest listings' : `New listings · ${count}`)}
-        <button type="button" class="btn primary" data-update-check>
+        ${registry ? link('registries', 'Registries', connected ? 'btn soft' : 'btn primary') : ''}
+        ${connected ? `<button type="button" class="btn primary" data-update-check>
           ${icon('refresh')} ${hosted ? 'Refresh catalog' : 'Check for updates'}
-        </button>
+        </button>` : ''}
       </div>
     </div>
     <p>${description}</p>
@@ -383,16 +388,20 @@ export function bindUpdates(ctx) {
       if (!root.contains(button)) return;
       ctx.render();
       if (action === 'previewRepair') root.querySelector('[data-repair-summary]')?.focus();
-      else root.querySelector('[data-update-check]')?.focus({ preventScroll: true });
+      else root.querySelector('[data-update-check], .lead a[href="#registries"].primary')?.focus({ preventScroll: true });
       if (action === 'seen') ctx.notify('Marked as seen. The listings are still here.');
-      else if (ctx.state.feed.status !== 'offline') ctx.notify('Catalog checked.');
+      else if (action === 'check' || action === 'repairFeed') {
+        const registry = ctx.state.registries?.[0];
+        if (ctx.state.feed.status !== 'offline' && registry?.status !== 'offline' && !registry?.error)
+          ctx.notify(registry?.fileError ? 'Catalog checked. Open Registries to review a file issue.' : 'Catalog checked.');
+      }
     } catch (reason) {
       button.replaceChildren(...label);
       controls.forEach(control => { control.disabled = false; });
       report(reason);
     }
   }
-  check.addEventListener('click', () => run('check', check));
+  check?.addEventListener('click', () => run('check', check));
   const preview = root.querySelector('[data-preview-repair]');
   preview?.addEventListener('click', () => run('previewRepair', preview));
   root.querySelector('[data-cancel-repair]')?.addEventListener('click', () => {
@@ -409,5 +418,5 @@ export function bindUpdates(ctx) {
       catch (reason) { report(reason); }
     });
   });
-  if (checkOnOpen) void run('check', check);
+  if (checkOnOpen && check) void run('check', check);
 }

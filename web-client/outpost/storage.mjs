@@ -82,7 +82,7 @@ export function openStorage(appDir) {
       const result = run(current, revision);
       if (result !== undefined) {
         const body = JSON.stringify(result);
-        requireState(Buffer.byteLength(body) <= maxDocument, 'The library is full. Export and remove unused imports or profiles first.');
+        requireState(Buffer.byteLength(body) <= maxDocument, 'The library is full. Clear unused registry copies or remove an extra publisher. Back up imports and profiles before removing them.');
         db.prepare('INSERT OR REPLACE INTO library(id,rev,body) VALUES (1,?,?)').run(revision + 1, body);
       }
       db.exec('COMMIT');

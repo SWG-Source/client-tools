@@ -5,6 +5,7 @@ import { renderCollections, bindCollections } from './ui/collections.mjs';
 import { renderCompose, bindCompose } from './ui/compose.mjs';
 import { renderShare, bindShare } from './ui/share.mjs';
 import { renderUpdates, bindUpdates } from './ui/updates.mjs';
+import { renderRegistries, bindRegistries } from './ui/registries.mjs';
 import { renderLibrary, bindLibrary } from './ui/library.mjs';
 import { createBrowserShelf, refreshShelfButtons } from './ui/browser-shelf.mjs';
 import { renderPalette, bindPalette } from './ui/palette.mjs';
@@ -143,7 +144,7 @@ const ctx = {
 const groups = [
   ['discover', ['discover', 'project', 'preview', 'feature', 'new', 'trending']],
   ['collections', ['collections', 'collection', 'open']],
-  ['library', ['library', 'share', 'review', 'updates']],
+  ['library', ['library', 'share', 'review', 'updates', 'registries']],
   ['galaxies', ['galaxies']],
   ['tools', ['tools', 'studio', 'compose', 'palette', 'import', 'guides', 'hud']],
 ];
@@ -183,6 +184,7 @@ function navigation() {
       ${ctx.state.community || ctx.state.communityURL ? `<a href="#trending">${icon('star')} Trending</a>` : ''}
       <a href="#new">${icon('spark')} New mods ${count(fresh)}</a>
       <a href="#updates">${icon('refresh')} Updates ${count(total)}</a>
+      ${mine && ctx.state.registries?.length ? `<a href="#registries">${icon('layers')} Registries</a>` : ''}
       <a class="mode" href="#guides">${icon('book')} Guides</a>
     </nav>`;
   for (const a of bar.querySelectorAll('a[href^="#"]'))
@@ -219,6 +221,7 @@ group('share open', renderShare, bindShare);
 group('compose', renderCompose, bindCompose);
 group('library review', renderLibrary, bindLibrary);
 group('new updates', renderUpdates, bindUpdates);
+group('registries', renderRegistries, bindRegistries);
 group('tools studio import', renderStudio, bindStudio);
 group('hud', renderHud, bindHud);
 group('guides', renderGuides, bindGuides);
