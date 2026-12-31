@@ -1,6 +1,6 @@
 # Playing and settings
 
-[Game files](#game-files) · [Server and sign-in](#server-and-sign-in) · [Controls and settings](#controls-and-settings) · [4K](#4k-resolution) · [Saved profiles](#saved-profiles) · [Troubleshooting](#troubleshooting)
+[Game files](#game-files) · [Server and sign-in](#server-and-sign-in) · [Controls and settings](#controls-and-settings) · [Lighting](#lighting) · [4K](#4k-resolution) · [Saved profiles](#saved-profiles) · [Troubleshooting](#troubleshooting)
 
 For several characters in the same tab, see [Multiple clients](MULTI.md). Those sessions use temporary settings.
 
@@ -92,6 +92,22 @@ Click in the world and try your movement and inventory keys. If letters appear i
 - **Crowded areas** — If movement looks choppy, try reducing view distance in **Graphics**.
 
 To return to character selection, enter `/ui action gameMenuActivate` in chat and choose **Disconnect**. When you finish playing, log out before closing the tab. Stop the gateway with <kbd>Ctrl</kbd> + <kbd>C</kbd> in the terminal.
+
+### Lighting
+
+On the gateway sign-in page, open **Lighting** after selecting your game folder. Each effect starts **off**. The browser remembers your choices for this gateway address and port. They apply at the next launch, including new [MULTI](MULTI.md) clients. An open game keeps its current settings.
+
+| Setting | Where to look |
+| --- | --- |
+| Cascaded shadows | Sunlit ground near an opaque building or other static object. Shadows fade out by 120 meters. If the game’s volumetric mesh shadows are enabled, switch them off to see cascades. Character shadows can stay on. |
+| Ambient occlusion | The corner where a wall meets the floor, or the base of a crate against the ground. |
+| Indoor reflections | Reflective surfaces inside a room with a valid environment map. Move sideways to see how the reflection changes. |
+| Atmospheric haze | Distant terrain in an outdoor view. Color and density depend on the planet and the light. |
+| Water highlights | Sunlight on a lake or river that uses the supported water material. |
+
+At 4K, shadows, occlusion and haze share one additional depth buffer per client. If frame time increases, try switching off **Ambient occlusion** first. Clear all five boxes to return to the original lighting. No changes to the game folder are required.
+
+If the controls are present but none of the effects appear, [rebuild the Web Client](../native/README.md) and reopen the gateway. See [lighting diagnostics](performance/rendering.md#lighting) for material and scene requirements.
 
 ### Frame limit
 

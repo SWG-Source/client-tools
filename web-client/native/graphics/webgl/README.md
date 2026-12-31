@@ -26,6 +26,21 @@ If installed, `glslangValidator` checks both generated shaders. A successful run
 
 [Test script](tests/classic_vertex_test.sh) · [Test cases](tests/classic_vertex_test.cpp) · [Vertex translator](translator/Vertex.cpp) · [Material passes](draw/Shaders.inc)
 
+## Lighting tests
+
+Run these checks from `web-client/` with Node.js 24 or newer, Bash, a C++17 compiler and Mesa’s EGL and GLES 3 development libraries. The tests use synthetic geometry and shader inputs. They need no game installation or server.
+
+```bash
+node --test --import ./test/real-tmpdir.mjs test/web-lighting.test.js
+for test in web_shadow_cascades web_shadow_atlas web_lighting web_probe_bounds web_material; do
+  bash "native/graphics/webgl/tests/${test}_test.sh" || break
+done
+```
+
+The launcher test covers all 32 combinations in single-client and MULTI startup. The cascade and probe tests check camera and room transforms. The GLES tests read back atlas depth and scene color, exercise material fallback, and verify that the next draw inherits the original GL state. The atlas test deliberately forces one link failure to check recovery.
+
+For [in-game verification](../../../docs/performance/rendering.md#lighting), rebuild the program and compare the same camera position across launches. A saved setting by itself cannot confirm that a material was eligible.
+
 ## Optional sky gradient dithering
 
 At dawn or dusk, an 8-bit sky gradient can show visible bands. To try a fine, stable pattern between color steps, add this entry to the active client configuration before starting the Web Client.

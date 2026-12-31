@@ -6,7 +6,7 @@ A crate hidden behind a wall can fail the visibility test before the game issues
 
 At 3840 × 2160, displaying the worker’s canvas directly avoids a **31.64 MiB** readback per frame. At 60 FPS that readback alone would move **1.85 GiB/s** before the page copied any rows.
 
-[Graphics interface](#graphics-interface) · [Shader translation](#shader-translation) ·
+[Graphics interface](#graphics-interface) · [Lighting](#lighting) · [Shader translation](#shader-translation) ·
 [Uploads](#gpu-uploads) · [Presentation](#frame-presentation) ·
 [Verification](#renderer-tests)
 
@@ -106,6 +106,39 @@ The [desktop interface](https://github.com/SWG-Source/client-tools/blob/ea41440e
 The [interface renderer](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiLayerRenderer.cpp#L118-L141) flushes before it would exceed [16 batches or 16,384 vertices](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiLayerBatcher.h#L36-L48). [`[ClientUserInterface] joinSheets`](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiLayerRenderer.cpp#L221-L230) enables this grouping by default.
 
 </details>
+
+## Lighting
+
+The [sign-in controls](../PLAYING.md#lighting) select five optional WebGL 2 effects. The [shader capability](../../native/graphics/webgl/draw/Api.inc) stays at 2.0 so the game continues to select compatible material binaries. The Web Client uses the managers’ CPU calculations and supplies its own GLSL ES 3.00 programs, textures and uniforms. The desktop render targets and shader registers are separate.
+
+In the game page’s developer console, run `__swgLightingSnapshot()`. In MULTI, select the frame for the character you want to inspect. The result might look like this after an outdoor scene.
+
+```js
+{ requested: ["shadows", "reflections", "haze"], seen: ["shadows", "haze"] }
+```
+
+`requested` lists the startup settings. `seen` records which programs the renderer has used since launch. An indoor reflection appears in that list only after a compatible material binds in a room. A program can run without changing a visible pixel. Compare the same view with the effect off and on to check the image.
+
+### World pass
+
+[GroundScene](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp) brackets the world draw, ending before labels and the HUD. The [frame data](../../native/source/engine/client/library/clientGame/src/shared/scene/WebWorldLighting.h) comes from the active perspective camera and environment. Loading screens, structure placement, letterboxed scenes and space skip this path. An indoor or underwater camera permits only occlusion and room reflections. With the camera outside, the depth pass also covers rooms visible through doorways. Transparent surfaces without depth writes can inherit shading from the surface behind them.
+
+| Effect | Input and limits |
+| --- | --- |
+| Cascaded shadows | The [caster list](../../native/source/engine/client/library/clientGame/src/shared/scene/WebShadowCasters.h) uses loaded, opaque, shadow-casting static triangles at the current level of detail. Four 1,024 × 1,024 tiles cover up to 120 m. Each tile filters nine depth samples without crossing the tile boundary. Hidden and fading meshes are excluded. In-game volumetric mesh shadows take priority over cascades. Animated bodies retain the game’s shadow path. |
+| Ambient occlusion | Sixteen screen-space samples use a 1.2 m radius. The shader estimates normals from the nearer depth neighbors at each edge. Occlusion fades between 85 and 160 m. Offscreen geometry contributes nothing. |
+| Atmospheric haze | The renderer combines height, distance, planet settings and the direction and color of the main light. The sky, clear depth and existing material fog keep their own rendering paths. |
+
+The [receiver](../../native/graphics/webgl/draw/WebLightingPass.inc) copies depth once for all three effects. It reconstructs view-space depth from the camera projection, then blends the result over the scene without reading back color. A 3,840 × 2,160 depth-stencil texture occupies **31.64 MiB** at four bytes per pixel. The [shadow atlas](../../native/graphics/webgl/draw/WebShadowAtlas.inc) adds 4,194,304 depth texels. These targets belong to each client, including in MULTI. With all three effects off, the renderer allocates neither target.
+
+### Material selection
+
+The [material selector](../../native/graphics/webgl/draw/WebMaterials.inc) checks the shader pair, sampler layout and bound textures on each eligible draw. It keeps the original program available if a variant fails to link or the material does not match.
+
+- **Indoor reflections** use the active cell’s existing `ENVM` cubemap. [Box projection](../../native/source/engine/client/library/clientGraphics/src/shared/NextGen/ReflectionProbeManager.cpp) corrects the lookup direction using the room bounds. The renderer restores the parent room’s bounds on portal exit. It captures no new cubemaps.
+- **Water highlights** use the main light and four animated wave slopes in the [water shader](../../native/graphics/webgl/program/WebMaterials.h). A water draw must supply the expected surface texture, two normal stages and an environment map. Lava and unsupported materials keep their authored shaders.
+
+[Lighting tests](../../native/graphics/webgl/README.md#lighting-tests) · [Frame measurements](measurements.md)
 
 ## Shader translation
 
