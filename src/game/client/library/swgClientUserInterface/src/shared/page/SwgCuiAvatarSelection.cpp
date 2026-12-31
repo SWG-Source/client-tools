@@ -143,7 +143,7 @@ namespace
 //----------------------------------------------------------------------
 
 #ifdef _WIN64
-namespace KuatPreview { bool enabled(); int size(); const wchar_t *name(int); }
+namespace KuatPreview { bool world(); bool enabled(); int size(); const wchar_t *name(int); }
 #endif
 SwgCuiAvatarSelection::SwgCuiAvatarSelection (UIPage & page) :
 CuiMediator              ("SwgCuiAvatarSelection", page),
@@ -679,7 +679,12 @@ void SwgCuiAvatarSelection::OnButtonPressed(UIWidget *Context)
 		}
 		else
 		{
-			if (CuiLoginManager::getSessionIdKey () && !ConfigClientGame::getEnableAdminLogin())
+			// Returning to the browser login mediator immediately starts another sign-in.
+			bool exitToDesktop = CuiLoginManager::getSessionIdKey () && !ConfigClientGame::getEnableAdminLogin();
+#ifdef _WIN64
+			exitToDesktop = exitToDesktop || KuatPreview::world() || KuatPreview::enabled();
+#endif
+			if (exitToDesktop)
 			{
 				deactivate ();
 				CuiManager::terminateIoWin ();

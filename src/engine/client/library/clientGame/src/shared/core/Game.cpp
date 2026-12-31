@@ -1473,7 +1473,8 @@ bool Game::playProfessionMovie( const char * professionName )
 {
 	char tmp[512];
 	snprintf(tmp, sizeof(tmp)-1, s_professionMovieFormatString, professionName );
-	return playCutScene(tmp, false);
+	// Preview Movie is an explicit request even when automatic cinematics are disabled.
+	return _startCutScene(tmp, false, true);
 }
 
 //-----------------------------------------------------------------
@@ -1521,9 +1522,9 @@ bool Game::isPlayingCutScene()
 
 //-----------------------------------------------------------------
 
-bool Game::_startCutScene(const char *fileName, bool doReplayCheck)
+bool Game::_startCutScene(const char *fileName, bool doReplayCheck, bool explicitPreview)
 {
-	if (ConfigClientGame::getDisableCutScenes())
+	if (!explicitPreview && ConfigClientGame::getDisableCutScenes())
 	{
 		return false;
 	}

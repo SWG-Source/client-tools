@@ -272,7 +272,7 @@ private:
 	static void                 _getCutSceneFromTerrainFilename(char *o_name, const char *terrainFileName, const Vector &startPosition);
 	static void                 _startScene();
 	static void                 _endCutScene();
-	static bool                 _startCutScene(const char *fileName, bool doReplayCheck);
+	static bool                 _startCutScene(const char *fileName, bool doReplayCheck, bool explicitPreview = false);
 
 	static Scene*               ms_scene;
 	static bool                 ms_singlePlayer;

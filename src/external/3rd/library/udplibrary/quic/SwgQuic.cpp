@@ -416,6 +416,16 @@ public:
                 QuicAddrSetFamily(&remote, QUIC_ADDRESS_FAMILY_INET);
                 check(InetPtonA(AF_INET, ip, &remote.Ipv4.sin_addr) == 1, "remote IPv4");
                 networkPort = world ? 45463 : 45453;
+                if (auto* value = std::getenv(world ? "SWG_QUIC_WORLD_PORT" : "SWG_QUIC_LOGIN_PORT")) {
+                    unsigned number = 0;
+                    for (; *value; ++value) {
+                        check(*value >= '0' && *value <= '9', "invalid QUIC port");
+                        number = number * 10 + unsigned(*value - '0');
+                        check(number <= 65535, "invalid QUIC port");
+                    }
+                    check(number > 0, "invalid QUIC port");
+                    networkPort = uint16_t(number);
+                }
                 QuicAddrSetPort(&remote, networkPort);
                 requireStatus(api->SetParam(p.handle, QUIC_PARAM_CONN_REMOTE_ADDRESS,
                     sizeof(remote), &remote), "remote address");
