@@ -13,3 +13,7 @@ python tools/build-vs2026/build.py --x64 --native-scene --client-only
 ```
 
 Exit that shell before ordinary builds. Stage src/compile/x64/SwgClient/Release/SwgClient_r.exe in a private game directory alongside SwgQuicNative.dll, build/native/bin/x64/msquic.dll from DEP and the trusted public quic-ca.crt. Publish the accounts repository's Swg.LoginProbe under account-login/ as a Windows executable. This build starts the local Keycloak test automatically. Use the server's isolated native profile. The HUD reports world QUIC round-trip milliseconds and estimated cumulative outgoing packet loss, with -- for unavailable samples.
+
+## Remote development galaxy
+
+Set SWG_QUIC_IPV4 to the isolated Docker host's LAN IPv4 address for this process and install its public game CA as quic-remote-ca.crt next to the executable. The test uses UDP 45453 and 45463 with the TLS name swg-test.invalid. The Keycloak helper remains on the workstation. See tests/transport/docker/README.md in the server repository. Unset SWG_QUIC_IPV4 to return to local mode.
