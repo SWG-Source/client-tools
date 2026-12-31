@@ -23,8 +23,8 @@ const shipSrc = join(repoRoot, 'tools', 'flywheel-ship.mjs');
 const evalSrc = join(repoRoot, 'tools', 'flywheel-eval.mjs');
 const remotesSrc = join(repoRoot, 'tools', 'flywheel-remotes.mjs');
 
-const VALID_FORK_URL = 'https://github.com/Akilleez-QA/swg-web-client.git';
-const VALID_ORIGIN_URL = 'https://github.com/Cekis/swg-web-client.git';
+const VALID_FORK_URL = 'https://git.invalid/Archive-Team/sample-project.git';
+const VALID_ORIGIN_URL = 'https://git.invalid/Central/sample-project.git';
 
 const CPU_ENV = {
   ...process.env,
@@ -354,7 +354,7 @@ function createEvalHarness(t, testFiles) {
 
 test('flywheel-ship stays fail-closed on origin case/whitespace and fork URL variations plus pushInsteadOf', t => {
   const hOrigin = createShipHarness(t);
-  for (const bad of ['NO_PUSH', 'No_Push', ' no_push', 'no_push ', 'no_push\t', 'https://github.com/Cekis/swg-web-client.git']) {
+  for (const bad of ['NO_PUSH', 'No_Push', ' no_push', 'no_push ', 'no_push\t', 'https://git.invalid/Central/sample-project.git']) {
     hOrigin.git(hOrigin.repo, ['remote', 'set-url', '--push', 'origin', bad]);
     const res = hOrigin.runShip([], { useShim: false });
     assert.notEqual(res.status, 0, `expected origin=${JSON.stringify(bad)} to be rejected`);
@@ -364,13 +364,13 @@ test('flywheel-ship stays fail-closed on origin case/whitespace and fork URL var
 
   const hFork = createShipHarness(t);
   for (const bad of [
-    'https://github.com/Akilleez-QA/swg-web-client.git ',
-    ' https://github.com/Akilleez-QA/swg-web-client.git',
-    'https://user:token@github.com/Akilleez-QA/swg-web-client.git',
-    'https://github.com/akilleez-qa/swg-web-client.git',
-    'https://github.com/Akilleez-QA/swg-web-client.git/',
-    'https://github.com/Akilleez-QA/swg-web-client.git?ref=main',
-    'https://github.com/Akilleez-QA/swg-web-client.git#frag',
+    'https://git.invalid/Archive-Team/sample-project.git ',
+    ' https://git.invalid/Archive-Team/sample-project.git',
+    'https://user:token@git.invalid/Archive-Team/sample-project.git',
+    'https://git.invalid/archive-team/sample-project.git',
+    'https://git.invalid/Archive-Team/sample-project.git/',
+    'https://git.invalid/Archive-Team/sample-project.git?ref=main',
+    'https://git.invalid/Archive-Team/sample-project.git#frag',
   ]) {
     hFork.git(hFork.repo, ['remote', 'set-url', '--push', 'fork', bad]);
     const res = hFork.runShip([], { useShim: false });
@@ -380,25 +380,25 @@ test('flywheel-ship stays fail-closed on origin case/whitespace and fork URL var
 
   // url.<evil>.pushInsteadOf rewriting fork is caught by git remote get-url --push --all.
   const hInstead = createShipHarness(t);
-  hInstead.git(hInstead.repo, ['config', 'url.https://evil.invalid/.pushInsteadOf', 'https://github.com/Akilleez-QA/']);
+  hInstead.git(hInstead.repo, ['config', 'url.https://evil.invalid/.pushInsteadOf', 'https://git.invalid/Archive-Team/']);
   const insteadRes = hInstead.runShip([], { useShim: false });
   assert.notEqual(insteadRes.status, 0);
   assert.match(insteadRes.stderr, /ABORT: fork push URL is missing or unexpected/);
   assert.doesNotMatch(insteadRes.stderr, /evil\.invalid/);
 });
 
-test('flywheel-ship succeeds when checked out directly on local/akilleez-flywheel', t => {
-  const h = createShipHarness(t, { branch: 'local/akilleez-flywheel' });
+test('flywheel-ship succeeds when checked out directly on local/flywheel', t => {
+  const h = createShipHarness(t, { branch: 'local/flywheel' });
   writeFileSync(join(h.repo, 'work.txt'), 'from flywheel branch\n', 'utf8');
   h.git(h.repo, ['add', 'work.txt']);
-  const res = h.runShip(['-m', 'commit on local/akilleez-flywheel']);
+  const res = h.runShip(['-m', 'commit on local/flywheel']);
   assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
   const head = h.git(h.repo, ['rev-parse', 'HEAD']).stdout.trim();
   assert.equal(h.git(h.bareFork, ['rev-parse', 'refs/heads/main']).stdout.trim(), head);
   assert.equal(h.git(h.bareOrigin, ['rev-parse', 'refs/heads/main']).stdout.trim(), h.initialHead);
 });
 
-test('flywheel-ship does not move local/akilleez-flywheel when TOCTOU guard or push fails', t => {
+test('flywheel-ship does not move local/flywheel when TOCTOU guard or push fails', t => {
   const hHook = createShipHarness(t, {
     evalSource: 'import { appendFileSync } from "node:fs"; appendFileSync(process.env.SWG_FUZZ_EVAL_LOG, "{}\\n"); console.log("PASS");\n',
     preReceiveHook: '#!/bin/sh\necho "protected branch hook declined" >&2\nexit 1\n',
@@ -410,10 +410,10 @@ test('flywheel-ship does not move local/akilleez-flywheel when TOCTOU guard or p
   // Pre-receive `remote rejected` is NOT a fast-forward race: must stop on attempt 1.
   assert.equal(hHook.readLines(hHook.evalLog).length, 1);
   assert.equal(hHook.readLines(hHook.gitLog).filter(c => c.args[0] === 'push').length, 1);
-  assert.equal(hHook.git(hHook.repo, ['rev-parse', '--verify', 'refs/heads/local/akilleez-flywheel'], true).status !== 0, true);
+  assert.equal(hHook.git(hHook.repo, ['rev-parse', '--verify', 'refs/heads/local/flywheel'], true).status !== 0, true);
   assert.equal(hHook.git(hHook.bareFork, ['rev-parse', 'refs/heads/main']).stdout.trim(), hHook.initialHead);
 
-  // TOCTOU tamper during eval must not move local/akilleez-flywheel.
+  // TOCTOU tamper during eval must not move local/flywheel.
   const hToctou = createShipHarness(t, {
     evalSource: `import { execFileSync } from 'node:child_process';
 execFileSync(${JSON.stringify(REAL_GIT)}, ['-C', process.cwd(), 'remote', 'set-url', '--push', 'origin', '${VALID_ORIGIN_URL}']);
@@ -425,7 +425,7 @@ console.log('PASS');
   const rToctou = hToctou.runShip(['-m', 'tampered during eval']);
   assert.notEqual(rToctou.status, 0);
   assert.match(rToctou.stderr, /ABORT: origin push URL is unexpected/);
-  assert.equal(hToctou.git(hToctou.repo, ['rev-parse', '--verify', 'refs/heads/local/akilleez-flywheel'], true).status !== 0, true);
+  assert.equal(hToctou.git(hToctou.repo, ['rev-parse', '--verify', 'refs/heads/local/flywheel'], true).status !== 0, true);
   assert.equal(hToctou.readLines(hToctou.gitLog).filter(c => c.args[0] === 'push').length, 0);
 });
 

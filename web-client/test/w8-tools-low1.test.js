@@ -22,7 +22,7 @@ import {
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SUMMARY_SCRIPT = join(REPO_ROOT, 'tools', 'flywheel-summary.mjs');
 const SHIP_SCRIPT = join(REPO_ROOT, 'tools', 'flywheel-ship.mjs');
-const VALID_FORK_URL = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_FORK_URL = 'https://git.invalid/Archive-Team/sample-project.git';
 
 const CPU_ENV = {
   ...process.env,

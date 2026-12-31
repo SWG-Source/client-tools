@@ -2,10 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-// Inspect all effective push targets, including secondary pushurls. A normal
-// clone of the fork is valid whether its remote is called origin or fork.
+// The standalone tests use a reserved domain. No live repository is a destination.
 // Only return classifications. Remote URLs may contain local or private data.
-const destination = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)Akilleez-QA\/swg-web-client(?:\.git)?\/?$/i;
+const destination = /^(?:https:\/\/git\.invalid\/|git@git\.invalid:|ssh:\/\/git@git\.invalid\/)Archive-Team\/sample-project(?:\.git)?\/?$/i;
 const GIT_REDIRECT_VARS = [
   'GIT_DIR',
   'GIT_WORK_TREE',
@@ -61,9 +60,9 @@ function decodeSafe(s) {
   return out;
 }
 
-const PROTECTED_ORIGIN_RE = /github\.com\.?(?::\d*)?(?:\/+|:)cekis(?:\/|$|[?#])/i;
+const PROTECTED_ORIGIN_RE = /git\.invalid\.?(?::\d*)?(?:\/+|:)central(?:\/|$|[?#])/i;
 const BROAD_OR_SPECIFIC_URL_PREFIX_RE = /^(?:[a-z][a-z0-9+.-]*:\/\/|[a-z][a-z0-9+.-]*(?::\/?)?$|[^@:/]+@[^:/]+(?::|$))/i;
-const VALID_FORK_BASE_RE = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)akilleez-qa(?:\/|$)/i;
+const VALID_FORK_BASE_RE = /^(?:https:\/\/git\.invalid\/|git@git\.invalid:|ssh:\/\/git@git\.invalid\/)archive-team(?:\/|$)/i;
 
 function matchesProtectedOrigin(raw) {
   const text = String(raw ?? '').trim();
@@ -97,7 +96,7 @@ function isProtectedUrlRewrite(base, value, protectedUrls) {
   return false;
 }
 
-function isAkilleezBase(base) {
+function isAllowedBase(base) {
   const decoded = decodeSafe(String(base ?? '').trim()).trim().toLowerCase();
   return VALID_FORK_BASE_RE.test(decoded);
 }
@@ -117,7 +116,7 @@ function hasUnsafeForkRewrite(rules, forkTargets) {
         if (!normVal) continue;
         if (!normTarget.startsWith(normVal) && !normVal.startsWith(normTarget)) continue;
         if (!BROAD_OR_SPECIFIC_URL_PREFIX_RE.test(rawVal) && normVal !== normTarget) continue;
-        if (isAkilleezBase(rule.base)) {
+        if (isAllowedBase(rule.base)) {
           if (normVal.length > bestGoodLen) bestGoodLen = normVal.length;
         } else {
           if (normVal.length > bestBadLen) bestBadLen = normVal.length;

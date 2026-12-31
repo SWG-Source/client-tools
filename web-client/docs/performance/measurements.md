@@ -34,7 +34,7 @@ The route check failed, so the three samples may cover different scenery. The re
 <details>
 <summary><strong>Test conditions and limits</strong></summary>
 
-- SWG Web Client [`d448a82c`](https://github.com/Cekis/swg-web-client/commit/d448a82cc0a887f9769c5d3d1b74a48e179bbb53), Linux, Chromium 159.0.8154.112 running headless, GeForce RTX 4080, shared Memory64, a 3840 × 2160 canvas at device scale 1 and a 60 FPS game limit.
+- SWG Web Client build `d448a82cc0a887f9769c5d3d1b74a48e179bbb53`, Linux, Chromium 159.0.8154.112 running headless, GeForce RTX 4080, shared Memory64, a 3840 × 2160 canvas at device scale 1 and a 60 FPS game limit.
 - Each row covers a separate window in one live session on Tatooine. Dividing completed frames by elapsed wall time gives the mean FPS. For <kbd>W</kbd>, 470 ÷ 8 gives 58.75 FPS before rounding. The chart rounds run lengths to whole seconds.
 - This capture retained individual intervals. For percentile fraction `p`, it used the sorted value at zero-based index `floor(p × count)`. The [ordinary recorder](#recording-format) uses a different ranking rule and summarizes shorter windows.
 - The capture recorded speed and frame counters but no camera position or orientation. It cannot establish a matched-view speedup or a sustained minimum FPS.

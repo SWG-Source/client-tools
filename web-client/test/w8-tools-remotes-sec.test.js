@@ -16,9 +16,9 @@ import * as flywheelRemotes from '../tools/flywheel-remotes.mjs';
 import { runGateRemotes } from '../tools/flywheel-remotes.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
-const VALID_FORK_HTTPS = 'https://github.com/Akilleez-QA/swg-web-client.git';
-const UPSTREAM_CEKIS_HTTPS = 'https://github.com/Cekis/swg-web-client.git';
-const UPSTREAM_CEKIS_SCP = 'git@github.com:Cekis/swg-web-client.git';
+const VALID_FORK_HTTPS = 'https://git.invalid/Archive-Team/sample-project.git';
+const UPSTREAM_HTTPS = 'https://git.invalid/Central/sample-project.git';
+const UPSTREAM_SCP = 'git@git.invalid:Central/sample-project.git';
 
 const REAL_GIT = (() => {
   const res = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' });
@@ -145,11 +145,11 @@ test('W8 fix 2: PROTECTED_ORIGIN_RE handles trailing DNS dot and port; broad sch
 
   // Trailing DNS dot and port variants caught even without origin remote configured.
   const dotPortBases = [
-    'https://github.com./Cekis/swg-web-client.git',
-    'https://github.com:443/Cekis/swg-web-client.git',
-    'https://github.com.:443/Cekis/swg-web-client.git',
-    'ssh://git@github.com:22/Cekis/swg-web-client.git',
-    'git@github.com.:Cekis/swg-web-client.git',
+    'https://git.invalid./Central/sample-project.git',
+    'https://git.invalid:443/Central/sample-project.git',
+    'https://git.invalid.:443/Central/sample-project.git',
+    'ssh://git@git.invalid:22/Central/sample-project.git',
+    'git@git.invalid.:Central/sample-project.git',
   ];
   for (const base of dotPortBases) {
     fx.git('remote', 'add', 'fork', VALID_FORK_HTTPS);
@@ -165,45 +165,45 @@ test('W8 fix 2: PROTECTED_ORIGIN_RE handles trailing DNS dot and port; broad sch
   // Broad host/scheme insteadOf and pushInsteadOf rewrites cannot bypass isProtectedUrlRewrite().
   const broadCases = [
     {
-      label: 'broad https://github.com/ insteadOf with identity fork override',
-      originUrl: UPSTREAM_CEKIS_HTTPS,
+      label: 'broad https://git.invalid/ insteadOf with identity fork override',
+      originUrl: UPSTREAM_HTTPS,
       originPush: 'no_push',
       forkPush: null,
       configs: [
-        [`url.https://evil-${secret}.example/.insteadOf`, 'https://github.com/'],
-        ['url.https://github.com/Akilleez-QA/.insteadOf', 'https://github.com/Akilleez-QA/'],
+        [`url.https://evil-${secret}.example/.insteadOf`, 'https://git.invalid/'],
+        ['url.https://git.invalid/Archive-Team/.insteadOf', 'https://git.invalid/Archive-Team/'],
       ],
     },
     {
-      label: 'broad https://github.com/ pushInsteadOf with explicit fork pushurl',
-      originUrl: UPSTREAM_CEKIS_HTTPS,
+      label: 'broad https://git.invalid/ pushInsteadOf with explicit fork pushurl',
+      originUrl: UPSTREAM_HTTPS,
       originPush: 'no_push',
       forkPush: VALID_FORK_HTTPS,
       configs: [
-        [`url.https://evil-${secret}.example/.pushInsteadOf`, 'https://github.com/'],
+        [`url.https://evil-${secret}.example/.pushInsteadOf`, 'https://git.invalid/'],
       ],
     },
     {
-      label: 'broad git@github.com: insteadOf on SCP origin',
-      originUrl: UPSTREAM_CEKIS_SCP,
+      label: 'broad git@git.invalid: insteadOf on SCP origin',
+      originUrl: UPSTREAM_SCP,
       originPush: 'no_push',
       forkPush: VALID_FORK_HTTPS,
       configs: [
-        [`url.ssh://evil-${secret}.example/.insteadOf`, 'git@github.com:'],
+        [`url.ssh://evil-${secret}.example/.insteadOf`, 'git@git.invalid:'],
       ],
     },
     {
-      label: 'broad git@github.com: pushInsteadOf on SCP origin',
-      originUrl: UPSTREAM_CEKIS_SCP,
+      label: 'broad git@git.invalid: pushInsteadOf on SCP origin',
+      originUrl: UPSTREAM_SCP,
       originPush: 'no_push',
       forkPush: VALID_FORK_HTTPS,
       configs: [
-        [`url.ssh://evil-${secret}.example/.pushInsteadOf`, 'git@github.com:'],
+        [`url.ssh://evil-${secret}.example/.pushInsteadOf`, 'git@git.invalid:'],
       ],
     },
     {
       label: 'scheme-only https:// pushInsteadOf with explicit fork pushurl',
-      originUrl: UPSTREAM_CEKIS_HTTPS,
+      originUrl: UPSTREAM_HTTPS,
       originPush: 'no_push',
       forkPush: VALID_FORK_HTTPS,
       configs: [
@@ -291,7 +291,7 @@ appendFileSync(${JSON.stringify(envLog)}, JSON.stringify({
     GIT_PROXY_COMMAND: 'evil-proxy',
     GIT_CONFIG_COUNT: '1',
     GIT_CONFIG_KEY_0: 'url.https://evil.example/.insteadOf',
-    GIT_CONFIG_VALUE_0: 'https://github.com/',
+    GIT_CONFIG_VALUE_0: 'https://git.invalid/',
     LD_PRELOAD: 'evil.so',
     LD_LIBRARY_PATH: 'evil-lib',
     PATH: `${binDir}:${process.env.PATH || ''}`,

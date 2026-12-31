@@ -40,8 +40,8 @@ const CPU_ENV = {
   __GLX_VENDOR_LIBRARY_NAME: 'mesa',
 };
 
-const VALID_ORIGIN = 'https://github.com/Cekis/swg-web-client.git';
-const VALID_FORK = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_ORIGIN = 'https://git.invalid/Central/sample-project.git';
+const VALID_FORK = 'https://git.invalid/Archive-Team/sample-project.git';
 const UNHANDLED_RE = /UnhandledPromiseRejection|unhandled rejection|Unhandled promise rejection/i;
 
 function writeRel(root, rel, content) {
@@ -173,11 +173,11 @@ test('flywheel-ship.mjs: isolated temp-repo guard checks reject unsafe remotes a
     assert.deepEqual(snapshotGitRepo(root), snap);
   }
 
-  // Case 2: fork push URL does not match Akilleez-QA/swg-web-client.
+  // Case 2: fork push URL does not match Archive-Team/sample-project.
   {
     const { root } = initTempGitRepo(t, 'swg-cli-ship-fork-', {
       originPush: 'no_push',
-      forkUrl: 'https://example.invalid/other/swg-web-client.git',
+      forkUrl: 'https://example.invalid/other/sample-project.git',
     });
     const shipCopy = join(root, 'tools', 'flywheel-ship.mjs');
     mkdirSync(dirname(shipCopy), { recursive: true });
@@ -186,7 +186,7 @@ test('flywheel-ship.mjs: isolated temp-repo guard checks reject unsafe remotes a
     const res = runCli(shipCopy, [], { cwd: root });
     assertNoUnhandled(res, 'flywheel-ship bad fork');
     assert.equal(res.status, 1);
-    assert.match(res.stderr, /ABORT: fork push URL.*expected Akilleez-QA\/swg-web-client/);
+    assert.match(res.stderr, /ABORT: fork push URL is missing or unexpected/);
     assert.deepEqual(snapshotGitRepo(root), snap);
   }
 

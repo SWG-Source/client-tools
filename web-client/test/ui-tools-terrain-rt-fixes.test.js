@@ -24,8 +24,8 @@ import { loadSurface } from '../lib/terrain/surface.js';
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SHIP_SCRIPT = join(REPO_ROOT, 'tools', 'flywheel-ship.mjs');
 
-const VALID_FORK = 'https://github.com/Akilleez-QA/swg-web-client.git';
-const UPSTREAM_ORIGIN = 'https://github.com/Cekis/swg-web-client.git';
+const VALID_FORK = 'https://git.invalid/Archive-Team/sample-project.git';
+const UPSTREAM_ORIGIN = 'https://git.invalid/Central/sample-project.git';
 
 function createMockDom() {
   let activeElement = null;
@@ -392,7 +392,7 @@ test('RT-25-01: flywheel guards reject url.*.insteadOf and pushInsteadOf targeti
   const ship1 = spawnSync(process.execPath, [join(repo, 'tools', 'flywheel-ship.mjs')], { cwd: repo, encoding: 'utf8', env });
   assert.notEqual(ship1.status, 0);
   assert.match(ship1.stderr, /ABORT:/);
-  assert.doesNotMatch(ship1.stderr, /cekis/i);
+  assert.doesNotMatch(ship1.stderr, /central/i);
 
   // Explicit fork pushurl bypass attempt: pushInsteadOf targeting origin is still blocked by rewrite guard.
   git('remote', 'set-url', '--push', 'fork', VALID_FORK);
@@ -401,17 +401,17 @@ test('RT-25-01: flywheel guards reject url.*.insteadOf and pushInsteadOf targeti
   const ship1b = spawnSync(process.execPath, [join(repo, 'tools', 'flywheel-ship.mjs')], { cwd: repo, encoding: 'utf8', env });
   assert.notEqual(ship1b.status, 0);
   assert.match(ship1b.stderr, /git url rewrite targets protected origin URL/);
-  assert.doesNotMatch(ship1b.stderr, /cekis/i);
+  assert.doesNotMatch(ship1b.stderr, /central/i);
 
   // Reset and test insteadOf rewriting protected origin prefix to another host.
   git('config', '--unset-all', `url.${UPSTREAM_ORIGIN}.pushInsteadOf`);
-  git('config', 'url.https://evil.example/.insteadOf', 'https://github.com/Cekis/');
+  git('config', 'url.https://evil.example/.insteadOf', 'https://git.invalid/Central/');
   assert.equal(runGateRemotes(repo).ok, false);
   assert.equal(checkOriginRemote(repo).ok, false);
   const ship2 = spawnSync(process.execPath, [join(repo, 'tools', 'flywheel-ship.mjs')], { cwd: repo, encoding: 'utf8', env });
   assert.notEqual(ship2.status, 0);
   assert.match(ship2.stderr, /git url rewrite targets protected origin URL/);
-  assert.doesNotMatch(ship2.stderr, /evil\.example|cekis/i);
+  assert.doesNotMatch(ship2.stderr, /evil\.example|central/i);
 });
 
 // ---------------------------------------------------------------------------

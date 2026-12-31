@@ -39,8 +39,8 @@ const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const doctorScript = join(repoRoot, 'tools', 'flywheel-doctor.mjs');
 const summaryScript = join(repoRoot, 'tools', 'flywheel-summary.mjs');
 
-const VALID_ORIGIN = 'https://github.com/Cekis/swg-web-client.git';
-const VALID_FORK = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_ORIGIN = 'https://git.invalid/Central/sample-project.git';
+const VALID_FORK = 'https://git.invalid/Archive-Team/sample-project.git';
 const UNHANDLED_RE = /UnhandledPromiseRejection|unhandled rejection|Unhandled promise rejection/i;
 
 const CPU_ENV = {
@@ -636,12 +636,12 @@ test('Poison origin, fork, and extra remote URLs never leak synthetic tokens or 
     const pw = `SYN_PASS_${(rng() * 0xffffffff >>> 0).toString(16).padStart(8, '0')}`;
     const usr = `SYN_USER_${i}`;
     const vectors = [
-      { label: 'https userinfo origin', originPush: `https://${usr}:${pw}@github.com/Cekis/swg-web-client.git`, forkPush: null, extra: null },
-      { label: 'https userinfo fork', originPush: 'no_push', forkPush: `https://${usr}:${pw}@github.com/Akilleez-QA/swg-web-client.git`, extra: null },
-      { label: 'ssh userinfo fork', originPush: 'no_push', forkPush: `ssh://${usr}:${pw}@github.com/Akilleez-QA/swg-web-client.git`, extra: null },
-      { label: 'scp token fork', originPush: 'no_push', forkPush: `${tok}@github.com:Akilleez-QA/swg-web-client.git`, extra: null },
-      { label: 'query token fork', originPush: 'no_push', forkPush: `https://github.com/Akilleez-QA/swg-web-client.git?token=${tok}`, extra: null },
-      { label: 'fragment token fork', originPush: 'no_push', forkPush: `https://github.com/Akilleez-QA/swg-web-client.git#${tok}`, extra: null },
+      { label: 'https userinfo origin', originPush: `https://${usr}:${pw}@git.invalid/Central/sample-project.git`, forkPush: null, extra: null },
+      { label: 'https userinfo fork', originPush: 'no_push', forkPush: `https://${usr}:${pw}@git.invalid/Archive-Team/sample-project.git`, extra: null },
+      { label: 'ssh userinfo fork', originPush: 'no_push', forkPush: `ssh://${usr}:${pw}@git.invalid/Archive-Team/sample-project.git`, extra: null },
+      { label: 'scp token fork', originPush: 'no_push', forkPush: `${tok}@git.invalid:Archive-Team/sample-project.git`, extra: null },
+      { label: 'query token fork', originPush: 'no_push', forkPush: `https://git.invalid/Archive-Team/sample-project.git?token=${tok}`, extra: null },
+      { label: 'fragment token fork', originPush: 'no_push', forkPush: `https://git.invalid/Archive-Team/sample-project.git#${tok}`, extra: null },
       { label: 'path token origin', originPush: `https://example.invalid/${tok}/${pw}/repo.git`, forkPush: null, extra: null },
       { label: 'secondary pushurl origin', originPush: 'no_push', addOriginPush: `https://${usr}:${pw}@example.invalid/${tok}.git`, forkPush: null, extra: null },
       { label: 'secondary pushurl fork', originPush: 'no_push', forkPush: VALID_FORK, addForkPush: `https://${usr}:${pw}@example.invalid/${tok}.git`, extra: null },

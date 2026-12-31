@@ -35,7 +35,7 @@ import { percentile, summarizeSamples } from '../tools/native-bench.mjs';
 import { nativeCoverage } from '../lib/native-coverage.js';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
-const VALID_FORK_URL = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_FORK_URL = 'https://git.invalid/Archive-Team/sample-project.git';
 
 const CPU_ENV = {
   ...process.env,
@@ -234,7 +234,7 @@ test('flywheel-summary rejects unsafe --limit integers and rejects FIFO, directo
   }
 });
 
-test('flywheel-ship rejects trailing CR push URL and avoids partial push when local/akilleez-flywheel is locked in a linked worktree', t => {
+test('flywheel-ship rejects trailing CR push URL and avoids partial push when local/flywheel is locked in a linked worktree', t => {
   const dir = makeTempDir(t, 'f5-483-ship-');
   const bare = join(dir, 'fork.git');
   const repo = join(dir, 'repo');
@@ -301,9 +301,9 @@ process.exit(r.status ?? 1);
   assert.match(crRes.stderr, /fork push URL is missing or unexpected/);
   realGit(repo, ['config', 'remote.fork.pushurl', VALID_FORK_URL]);
 
-  // 2. Linked worktree holding local/akilleez-flywheel must not prevent fork/main from updating.
-  realGit(repo, ['branch', 'local/akilleez-flywheel']);
-  realGit(repo, ['worktree', 'add', '-q', wt2, 'local/akilleez-flywheel']);
+  // 2. Linked worktree holding local/flywheel must not prevent fork/main from updating.
+  realGit(repo, ['branch', 'local/flywheel']);
+  realGit(repo, ['worktree', 'add', '-q', wt2, 'local/flywheel']);
   writeFileSync(join(repo, 'change.txt'), 'ship me\n', 'utf8');
   realGit(repo, ['add', 'change.txt']);
   const shipRes = spawnSync(process.execPath, ['tools/flywheel-ship.mjs', '-m', 'update both refs'], {

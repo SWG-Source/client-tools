@@ -14,6 +14,7 @@
 
 class Iff;
 class PathGraph;
+class PathSearchNode;
 
 // ======================================================================
 
@@ -97,6 +98,9 @@ protected:
 
 	mutable int  m_userId;
 	mutable int  m_marks[4];
+	friend class PathSearchNode;
+	friend class PathSearch;
+	mutable PathSearchNode *m_searchNode;
 };
 
 // ----------------------------------------------------------------------
@@ -230,6 +234,7 @@ inline void PathNode::clearMarks ( void ) const
 	m_marks[1] = -1;
 	m_marks[2] = -1;
 	m_marks[3] = -1;
+	m_searchNode = 0;
 }
 
 // ======================================================================

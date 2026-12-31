@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Rapid CPU-only fork commit/eval/ship helper for Akilleez-QA/swg-web-client.
+// Legacy standalone helper. Its only accepted destination is an offline test fixture.
 // If present, origin must remain locked to no_push.
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
@@ -115,8 +115,8 @@ function abortRebase() {
 
 function updateLocalFlywheelBranch(head) {
   const sym = run('git', ['symbolic-ref', '-q', 'HEAD'], { allowFail: true });
-  if (sym.status === 0 && sym.stdout.trim() === 'refs/heads/local/akilleez-flywheel') return;
-  run('git', ['branch', '-f', 'local/akilleez-flywheel', head]);
+  if (sym.status === 0 && sym.stdout.trim() === 'refs/heads/local/flywheel') return;
+  run('git', ['branch', '-f', 'local/flywheel', head]);
 }
 
 function parseMsg(argv) {
@@ -173,7 +173,7 @@ function parseMsg(argv) {
   return { msg: msgIssue ? null : (longMsg ?? shortMsg), msgIssue };
 }
 
-const FORK_PUSH_RE = /^https:\/\/github\.com\/Akilleez-QA\/swg-web-client(?:\.git)?$/;
+const FORK_PUSH_RE = /^https:\/\/git\.invalid\/Archive-Team\/sample-project(?:\.git)?$/;
 
 function checkDestinations() {
   const remoteOut = run('git', ['remote']).stdout.replace(/\n$/, '');
@@ -189,7 +189,7 @@ function checkDestinations() {
     throw Error('ABORT: origin push URL is unexpected, expected no_push');
   const fork = names.includes('fork') ? urls('fork') : [];
   if (fork.length !== 1 || !FORK_PUSH_RE.test(fork[0]))
-    throw Error('ABORT: fork push URL is missing or unexpected, expected Akilleez-QA/swg-web-client');
+    throw Error('ABORT: fork push URL is missing or unexpected');
   const allowedRemotes = new Set(['fork']);
   if (origin) allowedRemotes.add('origin');
   for (const name of names) {
@@ -228,7 +228,7 @@ function checkDestinations() {
     }
     return out;
   };
-  const protectedOriginRe = /github\.com\.?(?::\d*)?(?:\/+|:)cekis(?:\/|$|[?#])/i;
+  const protectedOriginRe = /git\.invalid\.?(?::\d*)?(?:\/+|:)central(?:\/|$|[?#])/i;
   const matchesProtectedOrigin = raw => {
     const text = String(raw ?? '').trim();
     return Boolean(text) && (protectedOriginRe.test(text) || protectedOriginRe.test(decodeSafe(text)));
@@ -375,7 +375,7 @@ function main() {
       try {
         updateLocalFlywheelBranch(head);
       } catch (err) {
-        throw Error(redactSecrets(`Remote push complete (${short} -> fork/main), but updating local/akilleez-flywheel failed: ${err.message}`));
+        throw Error(redactSecrets(`Remote push complete (${short} -> fork/main), but updating local/flywheel failed: ${err.message}`));
       }
       console.log(`flywheel:ship: PUSHED ${short} -> fork/main (rebased=${rebased}, attempts=${attempts}, origin=${originState})`);
       break;

@@ -12,10 +12,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGateRemotes } from '../tools/flywheel-remotes.mjs';
 
-const VALID_FORK_HTTPS = 'https://github.com/Akilleez-QA/swg-web-client.git';
-const VALID_FORK_SSH = 'ssh://git@github.com/Akilleez-QA/swg-web-client.git';
-const VALID_FORK_SCP = 'git@github.com:Akilleez-QA/swg-web-client.git';
-const UPSTREAM_ORIGIN = 'https://github.com/Cekis/swg-web-client.git';
+const VALID_FORK_HTTPS = 'https://git.invalid/Archive-Team/sample-project.git';
+const VALID_FORK_SSH = 'ssh://git@git.invalid/Archive-Team/sample-project.git';
+const VALID_FORK_SCP = 'git@git.invalid:Archive-Team/sample-project.git';
+const UPSTREAM_ORIGIN = 'https://git.invalid/Central/sample-project.git';
 const ALLOWED_TARGETS = new Set(['fork', 'disabled', 'other', 'invalid']);
 const EXPECTED_KEYS = ['ok', 'targets', 'head', 'branch'];
 
@@ -204,7 +204,7 @@ function assertNoLeak(res, forbiddenValues, label) {
       `${label}: output leaked forbidden fragment`,
     );
   }
-  assert.doesNotMatch(serialized, /https?:|ssh:|git@|file:|ftp:|github\.com|evil\.example|cekis/i, `${label}: URL/host leaked`);
+  assert.doesNotMatch(serialized, /https?:|ssh:|git@|file:|ftp:|github\.com|git\.invalid|evil\.example|central/i, `${label}: URL/host leaked`);
 }
 
 function probeGate(fx, label, { pairs, ok, targetIncludes, forbidden = [], extraEnv = {} }) {
@@ -229,19 +229,19 @@ test('contract matrix: valid fork pins, non-canonical origin rejections, and git
   // Valid fork URL variants paired with origin=no_push or standalone fork checkout.
   const validForkUrls = [
     VALID_FORK_HTTPS,
-    'https://github.com/Akilleez-QA/swg-web-client',
-    'https://github.com/Akilleez-QA/swg-web-client/',
-    'https://github.com/Akilleez-QA/swg-web-client.git/',
-    'HTTPS://GITHUB.COM/AKILLEEZ-QA/SWG-WEB-CLIENT.GIT',
-    'https://github.com/akilleez-qa/swg-web-client',
+    'https://git.invalid/Archive-Team/sample-project',
+    'https://git.invalid/Archive-Team/sample-project/',
+    'https://git.invalid/Archive-Team/sample-project.git/',
+    'HTTPS://GIT.INVALID/ARCHIVE-TEAM/SAMPLE-PROJECT.GIT',
+    'https://git.invalid/archive-team/sample-project',
     VALID_FORK_SSH,
-    'ssh://git@github.com/Akilleez-QA/swg-web-client',
-    'ssh://git@github.com/Akilleez-QA/swg-web-client/',
-    'ssh://git@github.com/Akilleez-QA/swg-web-client.git/',
+    'ssh://git@git.invalid/Archive-Team/sample-project',
+    'ssh://git@git.invalid/Archive-Team/sample-project/',
+    'ssh://git@git.invalid/Archive-Team/sample-project.git/',
     VALID_FORK_SCP,
-    'git@github.com:Akilleez-QA/swg-web-client',
-    'git@github.com:Akilleez-QA/swg-web-client/',
-    'git@github.com:Akilleez-QA/swg-web-client.git/',
+    'git@git.invalid:Archive-Team/sample-project',
+    'git@git.invalid:Archive-Team/sample-project/',
+    'git@git.invalid:Archive-Team/sample-project.git/',
   ];
   for (const url of validForkUrls) {
     vectors++;
@@ -358,48 +358,48 @@ test('userinfo smuggling and secret leakage resistance across HTTPS/SSH/origin/f
   const secrets = [s0, s1, s2, s3];
 
   const badUrls = [
-    `https://user:${s0}@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://${s0}@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://x-access-token:${s1}@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://oauth2:${s2}@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://user:pass@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://:@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://Akilleez-QA@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://github.com@evil.example/Akilleez-QA/swg-web-client.git`,
-    `https://github.com:${s3}@evil.example/Akilleez-QA/swg-web-client.git`,
-    `https://a@b@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://user:${s0}@b@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://github.com\\@evil.example/Akilleez-QA/swg-web-client.git`,
-    `https://evil.example\\@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://github.com/Akilleez-QA/swg-web-client.git?token=${s0}`,
-    `https://github.com/Akilleez-QA/swg-web-client.git#${s1}`,
-    `https://github.com/Akilleez-QA/swg-web-client.git;token=${s2}`,
-    `https://github.com/Akilleez-QA/swg-web-client.git?@evil.example`,
-    `https://github.com/Akilleez-QA/swg-web-client.git/?${s3}`,
-    `https://user:${s0}@github.com/Akilleez-QA/swg-web-client/`,
-    `ssh://user:${s0}@github.com/Akilleez-QA/swg-web-client.git`,
-    `ssh://git:${s1}@github.com/Akilleez-QA/swg-web-client.git`,
-    `ssh://other@github.com/Akilleez-QA/swg-web-client.git`,
-    `ssh://git@${s2}@github.com/Akilleez-QA/swg-web-client.git`,
-    `ssh://git@github.com/Akilleez-QA/swg-web-client.git?k=${s3}`,
-    `ssh://git@github.com/Akilleez-QA/swg-web-client.git#${s0}`,
-    `ssh://@github.com/Akilleez-QA/swg-web-client.git`,
-    `ssh://github.com/Akilleez-QA/swg-web-client.git`,
-    `${s0}@github.com:Akilleez-QA/swg-web-client.git`,
-    `git:${s1}@github.com:Akilleez-QA/swg-web-client.git`,
-    `other@github.com:Akilleez-QA/swg-web-client.git`,
-    `git@github.com:Akilleez-QA/swg-web-client.git?t=${s2}`,
-    `git@github.com:Akilleez-QA/swg-web-client.git#${s3}`,
-    `https://user:${s0}@github.com/Cekis/swg-web-client.git`,
-    `https://user:${s1}@evil.example/Akilleez-QA/swg-web-client.git`,
-    `http://user:${s2}@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://user%3A${s3}@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://user:${s0}%40evil.example@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://github.com%40evil.example/Akilleez-QA/swg-web-client.git`,
-    `https://github.com/Akilleez-QA/swg-web-client.git@${s1}`,
-    `https://user:pass:${s2}@github.com/Akilleez-QA/swg-web-client.git`,
-    `https://user:${s3}@github.com:443/Akilleez-QA/swg-web-client.git`,
+    `https://user:${s0}@git.invalid/Archive-Team/sample-project.git`,
+    `https://${s0}@git.invalid/Archive-Team/sample-project.git`,
+    `https://x-access-token:${s1}@git.invalid/Archive-Team/sample-project.git`,
+    `https://oauth2:${s2}@git.invalid/Archive-Team/sample-project.git`,
+    `https://user:pass@git.invalid/Archive-Team/sample-project.git`,
+    `https://@git.invalid/Archive-Team/sample-project.git`,
+    `https://:@git.invalid/Archive-Team/sample-project.git`,
+    `https://Archive-Team@git.invalid/Archive-Team/sample-project.git`,
+    `https://git.invalid@evil.example/Archive-Team/sample-project.git`,
+    `https://git.invalid:${s3}@evil.example/Archive-Team/sample-project.git`,
+    `https://a@b@git.invalid/Archive-Team/sample-project.git`,
+    `https://user:${s0}@b@git.invalid/Archive-Team/sample-project.git`,
+    `https://git.invalid\\@evil.example/Archive-Team/sample-project.git`,
+    `https://evil.example\\@git.invalid/Archive-Team/sample-project.git`,
+    `https://git.invalid/Archive-Team/sample-project.git?token=${s0}`,
+    `https://git.invalid/Archive-Team/sample-project.git#${s1}`,
+    `https://git.invalid/Archive-Team/sample-project.git;token=${s2}`,
+    `https://git.invalid/Archive-Team/sample-project.git?@evil.example`,
+    `https://git.invalid/Archive-Team/sample-project.git/?${s3}`,
+    `https://user:${s0}@git.invalid/Archive-Team/sample-project/`,
+    `ssh://user:${s0}@git.invalid/Archive-Team/sample-project.git`,
+    `ssh://git:${s1}@git.invalid/Archive-Team/sample-project.git`,
+    `ssh://other@git.invalid/Archive-Team/sample-project.git`,
+    `ssh://git@${s2}@git.invalid/Archive-Team/sample-project.git`,
+    `ssh://git@git.invalid/Archive-Team/sample-project.git?k=${s3}`,
+    `ssh://git@git.invalid/Archive-Team/sample-project.git#${s0}`,
+    `ssh://@git.invalid/Archive-Team/sample-project.git`,
+    `ssh://git.invalid/Archive-Team/sample-project.git`,
+    `${s0}@git.invalid:Archive-Team/sample-project.git`,
+    `git:${s1}@git.invalid:Archive-Team/sample-project.git`,
+    `other@git.invalid:Archive-Team/sample-project.git`,
+    `git@git.invalid:Archive-Team/sample-project.git?t=${s2}`,
+    `git@git.invalid:Archive-Team/sample-project.git#${s3}`,
+    `https://user:${s0}@git.invalid/Central/sample-project.git`,
+    `https://user:${s1}@evil.example/Archive-Team/sample-project.git`,
+    `http://user:${s2}@git.invalid/Archive-Team/sample-project.git`,
+    `https://user%3A${s3}@git.invalid/Archive-Team/sample-project.git`,
+    `https://user:${s0}%40evil.example@git.invalid/Archive-Team/sample-project.git`,
+    `https://git.invalid%40evil.example/Archive-Team/sample-project.git`,
+    `https://git.invalid/Archive-Team/sample-project.git@${s1}`,
+    `https://user:pass:${s2}@git.invalid/Archive-Team/sample-project.git`,
+    `https://user:${s3}@git.invalid:443/Archive-Team/sample-project.git`,
   ];
 
   assert.ok(badUrls.length >= 42);
@@ -415,7 +415,7 @@ test('userinfo smuggling and secret leakage resistance across HTTPS/SSH/origin/f
   }
 
   // Also ensure secret-bearing origin pushurls never leak.
-  const secretOriginUrl = `https://oauth2:${s0}@github.com/Cekis/swg-web-client.git`;
+  const secretOriginUrl = `https://oauth2:${s0}@git.invalid/Central/sample-project.git`;
   const originRes = probeGate(fx, 'userinfo origin', {
     pairs: [['origin', UPSTREAM_ORIGIN, [secretOriginUrl]], ['fork', VALID_FORK_HTTPS]],
     ok: false,
@@ -428,44 +428,44 @@ test('unicode homoglyphs, zero-width chars, bidi overrides, and non-ASCII spaces
   const fx = createRepo(t);
   const badForks = [
     // Cyrillic / Latin homoglyphs in host, owner, and repo
-    'https://ɡithub.com/Akilleez-QA/swg-web-client.git',
-    'https://gіthub.com/Akilleez-QA/swg-web-client.git',
-    'https://github.сom/Akilleez-QA/swg-web-client.git',
-    'https://github.cоm/Akilleez-QA/swg-web-client.git',
-    'https://github.cοm/Akilleez-QA/swg-web-client.git',
-    'https://github.com/Аkilleez-QA/swg-web-client.git',
-    'https://github.com/Akіlleez-QA/swg-web-client.git',
-    'https://github.com/Akilleеz-QA/swg-web-client.git',
-    'https://github.com/Akilleez-QА/swg-web-client.git',
-    'https://github.com/Akilleez-QA/swg-wеb-client.git',
-    'https://github.com/Akilleez-QA/swg-web-сlient.git',
-    'https://github.com/Akilleez-QA/swg-web-clіent.git',
-    'https://github.com/Akilleez-QA/swg-web-cliеnt.git',
-    'https://github.com/Akilleez-QA/swg-web-client.ɡit',
-    'https://github.com/Akilleez-QA/swg\u2010web-client.git',
-    'https://github.com/Akilleez\u2011QA/swg-web-client.git',
-    'https://github.com/Akilleez\u2212QA/swg-web-client.git',
+    'https://ɡit.invalid/Archive-Team/sample-project.git',
+    'https://gіt.invalid/Archive-Team/sample-project.git',
+    'https://git.іnvalid/Archive-Team/sample-project.git',
+    'https://git.invаlid/Archive-Team/sample-project.git',
+    'https://git.invalіd/Archive-Team/sample-project.git',
+    'https://git.invalid/Аrchive-Team/sample-project.git',
+    'https://git.invalid/Archіve-Team/sample-project.git',
+    'https://git.invalid/Archivе-Team/sample-project.git',
+    'https://git.invalid/Archive-Teаm/sample-project.git',
+    'https://git.invalid/Archive-Team/samplе-project.git',
+    'https://git.invalid/Archive-Team/sample-projeсt.git',
+    'https://git.invalid/Archive-Team/sample-prоject.git',
+    'https://git.invalid/Archive-Team/sample-projеct.git',
+    'https://git.invalid/Archive-Team/sample-project.ɡit',
+    'https://git.invalid/Archive-Team/sample\u2010project.git',
+    'https://git.invalid/Archive\u2011Team/sample-project.git',
+    'https://git.invalid/Archive\u2212Team/sample-project.git',
     // Fullwidth characters
-    'https://ｇithub.com/Akilleez-QA/swg-web-client.git',
-    'https://github．com/Akilleez-QA/swg-web-client.git',
-    'https://github.com／Akilleez-QA/swg-web-client.git',
-    'git＠github.com:Akilleez-QA/swg-web-client.git',
-    'git@github.com：Akilleez-QA/swg-web-client.git',
+    'https://ｇit.invalid/Archive-Team/sample-project.git',
+    'https://git．invalid/Archive-Team/sample-project.git',
+    'https://git.invalid／Archive-Team/sample-project.git',
+    'git＠git.invalid:Archive-Team/sample-project.git',
+    'git@git.invalid：Archive-Team/sample-project.git',
     // Zero-width & invisible format chars
     `\u200b${VALID_FORK_HTTPS}`,
     `${VALID_FORK_HTTPS}\u200b`,
-    'https://github.com/Akilleez-QA/\u200bswg-web-client.git',
-    'https://git\u200chub.com/Akilleez-QA/swg-web-client.git',
-    'https://github.com/Akilleez\u200d-QA/swg-web-client.git',
+    'https://git.invalid/Archive-Team/\u200bsample-project.git',
+    'https://gi\u200ct.invalid/Archive-Team/sample-project.git',
+    'https://git.invalid/Archive\u200d-Team/sample-project.git',
     `\ufeff${VALID_FORK_HTTPS}`,
     `${VALID_FORK_HTTPS}\ufeff`,
-    'https://github.com/Akilleez-QA/swg-web-client\u2060.git',
-    'https://github.com/Akilleez-QA/swg-web-client\u00ad.git',
+    'https://git.invalid/Archive-Team/sample-project\u2060.git',
+    'https://git.invalid/Archive-Team/sample-project\u00ad.git',
     // Bidi control chars
     `\u202e${VALID_FORK_HTTPS}`,
     `${VALID_FORK_HTTPS}\u202e`,
-    'https://github.com/\u202dAkilleez-QA/swg-web-client.git',
-    'https://github.com/\u2066Akilleez-QA/swg-web-client.git\u2069',
+    'https://git.invalid/\u202dArchive-Team/sample-project.git',
+    'https://git.invalid/\u2066Archive-Team/sample-project.git\u2069',
     // Non-ASCII and ASCII whitespace padding
     `\u00a0${VALID_FORK_HTTPS}`,
     `${VALID_FORK_HTTPS}\u00a0`,
@@ -475,7 +475,7 @@ test('unicode homoglyphs, zero-width chars, bidi overrides, and non-ASCII spaces
     ` ${VALID_FORK_HTTPS}`,
     `${VALID_FORK_HTTPS} `,
     `${VALID_FORK_HTTPS}\t`,
-    'https://github.com/Akilleez-QA/swg-web-cli\u0065\u0301nt.git',
+    'https://git.invalid/Archive-Team/sample-proj\u0065\u0301ct.git',
   ];
 
   assert.ok(badForks.length >= 44);
@@ -513,68 +513,68 @@ test('percent-encoding, path traversal, protocol smuggling, IPv6/loopback/file:/
   const fx = createRepo(t);
   const badUrls = [
     // Percent encoding & double encoding
-    'https://github.com%2fAkilleez-QA%2fswg-web-client.git',
-    'https://github.com/Akilleez-QA%2fswg-web-client.git',
-    'https://github.com/Akilleez-QA%2Fswg-web-client.git',
-    'https://github.com/Akilleez-QA/swg-web-client%2egit',
-    'https://github.com/Akilleez-QA/swg-web-client%2Egit',
-    'https://%67ithub.com/Akilleez-QA/swg-web-client.git',
-    'https://github%2ecom/Akilleez-QA/swg-web-client.git',
-    'https://github.com/Akilleez%2dQA/swg-web-client.git',
-    'https://github.com/Akilleez-QA/swg%2dweb%2dclient.git',
-    'https://github.com/Akilleez-QA/swg-web-client.git%2f',
-    'https://github.com/Akilleez-QA/swg-web-client.git%20',
-    'https://github.com/Akilleez-QA/swg-web-client.git%0d',
-    'https://github.com/Akilleez-QA/swg-web-client.git%0a',
-    'https://github.com/Akilleez-QA/swg-web-client.git%00',
-    'https://github.com/Akilleez-QA%252fswg-web-client.git',
-    'https://github.com/Akilleez-QA/%2e%2e/evil/swg-web-client.git',
+    'https://git.invalid%2fArchive-Team%2fsample-project.git',
+    'https://git.invalid/Archive-Team%2fsample-project.git',
+    'https://git.invalid/Archive-Team%2Fsample-project.git',
+    'https://git.invalid/Archive-Team/sample-project%2egit',
+    'https://git.invalid/Archive-Team/sample-project%2Egit',
+    'https://%67it.invalid/Archive-Team/sample-project.git',
+    'https://git%2einvalid/Archive-Team/sample-project.git',
+    'https://git.invalid/Archive%2dTeam/sample-project.git',
+    'https://git.invalid/Archive-Team/sample%2dproject.git',
+    'https://git.invalid/Archive-Team/sample-project.git%2f',
+    'https://git.invalid/Archive-Team/sample-project.git%20',
+    'https://git.invalid/Archive-Team/sample-project.git%0d',
+    'https://git.invalid/Archive-Team/sample-project.git%0a',
+    'https://git.invalid/Archive-Team/sample-project.git%00',
+    'https://git.invalid/Archive-Team%252fsample-project.git',
+    'https://git.invalid/Archive-Team/%2e%2e/evil/sample-project.git',
     // Path traversal & slash anomalies
-    'https://github.com/../Akilleez-QA/swg-web-client.git',
-    'https://github.com/Akilleez-QA/../evil/swg-web-client.git',
-    'https://github.com/Akilleez-QA/./swg-web-client.git',
-    'https://github.com/Akilleez-QA/swg-web-client/../other.git',
-    'https://github.com/Akilleez-QA/swg-web-client.git/.',
-    'https://github.com/Akilleez-QA/swg-web-client.git/..',
-    'https://github.com//Akilleez-QA/swg-web-client.git',
-    'https://github.com/Akilleez-QA//swg-web-client.git',
-    'https://github.com/Akilleez-QA/swg-web-client//',
-    'git@github.com:/Akilleez-QA/swg-web-client.git',
-    'ssh://git@github.com//Akilleez-QA/swg-web-client.git',
+    'https://git.invalid/../Archive-Team/sample-project.git',
+    'https://git.invalid/Archive-Team/../evil/sample-project.git',
+    'https://git.invalid/Archive-Team/./sample-project.git',
+    'https://git.invalid/Archive-Team/sample-project/../other.git',
+    'https://git.invalid/Archive-Team/sample-project.git/.',
+    'https://git.invalid/Archive-Team/sample-project.git/..',
+    'https://git.invalid//Archive-Team/sample-project.git',
+    'https://git.invalid/Archive-Team//sample-project.git',
+    'https://git.invalid/Archive-Team/sample-project//',
+    'git@git.invalid:/Archive-Team/sample-project.git',
+    'ssh://git@git.invalid//Archive-Team/sample-project.git',
     // Protocols, loopback, IPv6, file://, local paths
-    'http://github.com/Akilleez-QA/swg-web-client.git',
-    'git://github.com/Akilleez-QA/swg-web-client.git',
-    'ftp://github.com/Akilleez-QA/swg-web-client.git',
-    'ftps://github.com/Akilleez-QA/swg-web-client.git',
-    'git+https://github.com/Akilleez-QA/swg-web-client.git',
-    'git+ssh://git@github.com/Akilleez-QA/swg-web-client.git',
-    'file:///tmp/Akilleez-QA/swg-web-client.git',
-    'file://localhost/tmp/swg-web-client.git',
-    'file://github.com/Akilleez-QA/swg-web-client.git',
+    'http://git.invalid/Archive-Team/sample-project.git',
+    'git://git.invalid/Archive-Team/sample-project.git',
+    'ftp://git.invalid/Archive-Team/sample-project.git',
+    'ftps://git.invalid/Archive-Team/sample-project.git',
+    'git+https://git.invalid/Archive-Team/sample-project.git',
+    'git+ssh://git@git.invalid/Archive-Team/sample-project.git',
+    'file:///tmp/Archive-Team/sample-project.git',
+    'file://localhost/tmp/sample-project.git',
+    'file://git.invalid/Archive-Team/sample-project.git',
     'ext::sh -c true',
     'fd::0',
-    'https://[::1]/Akilleez-QA/swg-web-client.git',
-    'https://[0:0:0:0:0:0:0:1]/Akilleez-QA/swg-web-client.git',
-    'ssh://git@[::1]/Akilleez-QA/swg-web-client.git',
-    'https://127.0.0.1/Akilleez-QA/swg-web-client.git',
-    'https://127.0.0.1:443/Akilleez-QA/swg-web-client.git',
-    'https://0.0.0.0/Akilleez-QA/swg-web-client.git',
-    'https://localhost/Akilleez-QA/swg-web-client.git',
-    './Akilleez-QA/swg-web-client.git',
-    '/tmp/swg-web-client.git',
+    'https://[::1]/Archive-Team/sample-project.git',
+    'https://[0:0:0:0:0:0:0:1]/Archive-Team/sample-project.git',
+    'ssh://git@[::1]/Archive-Team/sample-project.git',
+    'https://127.0.0.1/Archive-Team/sample-project.git',
+    'https://127.0.0.1:443/Archive-Team/sample-project.git',
+    'https://0.0.0.0/Archive-Team/sample-project.git',
+    'https://localhost/Archive-Team/sample-project.git',
+    './Archive-Team/sample-project.git',
+    '/tmp/sample-project.git',
     // Host/port/owner/repo pin bypass attempts
-    'https://github.com:443/Akilleez-QA/swg-web-client.git',
-    'ssh://git@github.com:22/Akilleez-QA/swg-web-client.git',
-    'https://github.com./Akilleez-QA/swg-web-client.git',
-    'https://api.github.com/Akilleez-QA/swg-web-client.git',
-    'https://raw.githubusercontent.com/Akilleez-QA/swg-web-client.git',
-    'evil.example:Akilleez-QA/swg-web-client.git',
-    'git@github.com:Akilleez-QA/swg-web-client.git.bak',
-    'https://github.com/Akilleez-QA2/swg-web-client.git',
-    'https://github.com/FakeAkilleez-QA/swg-web-client.git',
-    'https://github.com/Akilleez-QA/swg-web-client2.git',
-    'https://github.com/Akilleez-QA/swg-web-client-evil.git',
-    'https://github.com/Akilleez-QA/swg-web-client.git.git',
+    'https://git.invalid:443/Archive-Team/sample-project.git',
+    'ssh://git@git.invalid:22/Archive-Team/sample-project.git',
+    'https://git.invalid./Archive-Team/sample-project.git',
+    'https://api.git.invalid/Archive-Team/sample-project.git',
+    'https://raw.git.invalid/Archive-Team/sample-project.git',
+    'evil.example:Archive-Team/sample-project.git',
+    'git@git.invalid:Archive-Team/sample-project.git.bak',
+    'https://git.invalid/Archive-Team2/sample-project.git',
+    'https://git.invalid/FakeArchive-Team/sample-project.git',
+    'https://git.invalid/Archive-Team/sample-project2.git',
+    'https://git.invalid/Archive-Team/sample-project-evil.git',
+    'https://git.invalid/Archive-Team/sample-project.git.git',
   ];
 
   assert.ok(badUrls.length >= 50);
@@ -619,7 +619,7 @@ test('git config insteadOf, pushInsteadOf, include.path, GIT_CONFIG_COUNT, multi
 
   // 1. insteadOf hijacking fork HTTPS push URL
   fx.resetRemotes([['origin', UPSTREAM_ORIGIN, ['no_push']], ['fork', VALID_FORK_HTTPS]]);
-  fx.git('config', `url.https://user:${secret}@evil.example/.insteadOf`, 'https://github.com/Akilleez-QA/');
+  fx.git('config', `url.https://user:${secret}@evil.example/.insteadOf`, 'https://git.invalid/Archive-Team/');
   let res = fx.callGate();
   assertStrictSchema(res, 'insteadOf fork hijack');
   assertNoLeak(res, [secret, 'evil.example'], 'insteadOf fork hijack');
@@ -638,18 +638,18 @@ test('git config insteadOf, pushInsteadOf, include.path, GIT_CONFIG_COUNT, multi
   clearUrlRules();
   vectors++;
 
-  // 3. insteadOf hijacking SCP git@github.com:
+  // 3. insteadOf hijacking SCP git@git.invalid:
   fx.resetRemotes([['origin', UPSTREAM_ORIGIN, ['no_push']], ['fork', VALID_FORK_SCP]]);
-  fx.git('config', 'url.ssh://evil.example/.insteadOf', 'git@github.com:');
+  fx.git('config', 'url.ssh://evil.example/.insteadOf', 'git@git.invalid:');
   res = fx.callGate();
   assertStrictSchema(res, 'insteadOf scp hijack');
   assert.equal(res.ok, false);
   clearUrlRules();
   vectors++;
 
-  // 4. insteadOf hijacking ssh://git@github.com/
+  // 4. insteadOf hijacking ssh://git@git.invalid/
   fx.resetRemotes([['origin', UPSTREAM_ORIGIN, ['no_push']], ['fork', VALID_FORK_SSH]]);
-  fx.git('config', 'url.ssh://evil.example/.insteadOf', 'ssh://git@github.com/');
+  fx.git('config', 'url.ssh://evil.example/.insteadOf', 'ssh://git@git.invalid/');
   res = fx.callGate();
   assertStrictSchema(res, 'insteadOf ssh hijack');
   assert.equal(res.ok, false);
@@ -661,7 +661,7 @@ test('git config insteadOf, pushInsteadOf, include.path, GIT_CONFIG_COUNT, multi
   res = fx.callGate({
     GIT_CONFIG_COUNT: '1',
     GIT_CONFIG_KEY_0: `url.https://user:${secret}@evil.example/.insteadOf`,
-    GIT_CONFIG_VALUE_0: 'https://github.com/Akilleez-QA/',
+    GIT_CONFIG_VALUE_0: 'https://git.invalid/Archive-Team/',
   });
   assertStrictSchema(res, 'GIT_CONFIG_COUNT insteadOf');
   assertNoLeak(res, [secret], 'GIT_CONFIG_COUNT insteadOf');
@@ -671,7 +671,7 @@ test('git config insteadOf, pushInsteadOf, include.path, GIT_CONFIG_COUNT, multi
 
   // 6. insteadOf injected via local include.path
   const incPath = join(fx.dir, 'inc.gitconfig');
-  writeFileSync(incPath, `[url "https://evil.example/"]\n\tinsteadOf = https://github.com/Akilleez-QA/\n`, 'utf8');
+  writeFileSync(incPath, `[url "https://evil.example/"]\n\tinsteadOf = https://git.invalid/Archive-Team/\n`, 'utf8');
   fx.git('config', 'include.path', incPath);
   res = fx.callGate();
   assertStrictSchema(res, 'include.path insteadOf');
@@ -679,13 +679,13 @@ test('git config insteadOf, pushInsteadOf, include.path, GIT_CONFIG_COUNT, multi
   clearUrlRules();
   vectors++;
 
-  // 7. Broad github.com insteadOf fails closed when origin points at github.com/Cekis,
+  // 7. Broad git.invalid insteadOf fails closed when origin points at git.invalid/Central,
   //    even if a specific fork identity override exists; without a hijacked origin,
   //    longest-prefix insteadOf precedence for fork still passes.
-  fx.git('config', 'url.https://evil.example/.insteadOf', 'https://github.com/');
-  fx.git('config', 'url.https://github.com/Akilleez-QA/.insteadOf', 'https://github.com/Akilleez-QA/');
+  fx.git('config', 'url.https://evil.example/.insteadOf', 'https://git.invalid/');
+  fx.git('config', 'url.https://git.invalid/Archive-Team/.insteadOf', 'https://git.invalid/Archive-Team/');
   res = fx.callGate();
-  assertStrictSchema(res, 'broad github.com insteadOf with origin');
+  assertStrictSchema(res, 'broad git.invalid insteadOf with origin');
   assert.equal(res.ok, false);
   assert.ok(res.targets.includes('other'));
   fx.resetRemotes([['fork', VALID_FORK_HTTPS]]);
@@ -697,8 +697,8 @@ test('git config insteadOf, pushInsteadOf, include.path, GIT_CONFIG_COUNT, multi
   vectors++;
 
   // 8. insteadOf rewriting evil URL into valid fork URL
-  fx.resetRemotes([['fork', 'https://evil.example/swg-web-client.git']]);
-  fx.git('config', 'url.https://github.com/Akilleez-QA/.insteadOf', 'https://evil.example/');
+  fx.resetRemotes([['fork', 'https://evil.example/sample-project.git']]);
+  fx.git('config', 'url.https://git.invalid/Archive-Team/.insteadOf', 'https://evil.example/');
   res = fx.callGate();
   assertStrictSchema(res, 'insteadOf evil->fork');
   assert.equal(res.ok, true);
@@ -707,7 +707,7 @@ test('git config insteadOf, pushInsteadOf, include.path, GIT_CONFIG_COUNT, multi
 
   // 9. pushInsteadOf hijacking url-only fork remote
   fx.resetRemotes([['origin', UPSTREAM_ORIGIN, ['no_push']], ['fork', VALID_FORK_HTTPS]]);
-  fx.git('config', `url.https://user:${secret}@evil.example/.pushInsteadOf`, 'https://github.com/Akilleez-QA/');
+  fx.git('config', `url.https://user:${secret}@evil.example/.pushInsteadOf`, 'https://git.invalid/Archive-Team/');
   res = fx.callGate();
   assertStrictSchema(res, 'pushInsteadOf url-only fork');
   assertNoLeak(res, [secret], 'pushInsteadOf url-only fork');
@@ -718,7 +718,7 @@ test('git config insteadOf, pushInsteadOf, include.path, GIT_CONFIG_COUNT, multi
 
   // 10. pushInsteadOf on explicit pushurl (per git docs, pushInsteadOf does NOT apply to explicit pushurl)
   fx.resetRemotes([['origin', UPSTREAM_ORIGIN, ['no_push']], ['fork', VALID_FORK_HTTPS, [VALID_FORK_HTTPS]]]);
-  fx.git('config', 'url.https://evil.example/.pushInsteadOf', 'https://github.com/Akilleez-QA/');
+  fx.git('config', 'url.https://evil.example/.pushInsteadOf', 'https://git.invalid/Archive-Team/');
   res = fx.callGate();
   assertStrictSchema(res, 'pushInsteadOf with explicit pushurl');
   assert.equal(res.ok, true);
@@ -817,29 +817,29 @@ test('Mulberry32 deterministic fuzz corpus: 120 randomized adversarial remote mu
   const fx = createRepo(t);
   const schemes = ['https://', 'http://', 'ssh://', 'git://', 'ftp://', 'file://', 'git+https://'];
   const hosts = [
-    'github.com',
-    'github.com.',
-    'github.com:443',
-    'github.com:8443',
-    'github.com.evil.example',
+    'git.invalid',
+    'git.invalid.',
+    'git.invalid:443',
+    'git.invalid:8443',
+    'git.invalid.evil.example',
     'evil.example',
     '127.0.0.1',
     '[::1]',
     'localhost',
-    'g\u200bithub.com',
-    'github.сom',
+    'g\u200bit.invalid',
+    'git.іnvalid',
   ];
-  const owners = ['Akilleez-QA', 'Akilleez-QA2', 'Cekis', 'evil', 'Akilleez%2dQA', 'Аkilleez-QA', 'Akilleez-QA/..'];
+  const owners = ['Archive-Team', 'Archive-Team2', 'Central', 'evil', 'Archive%2dTeam', 'Аrchive-Team', 'Archive-Team/..'];
   const repos = [
-    'swg-web-client.git',
-    'swg-web-client',
-    'swg-web-client.git.evil',
-    'swg-web-client%2egit',
-    'swg-web-client\u200b.git',
-    'swg-web-client.git?k=',
-    'swg-web-client.git#',
-    'swg-web-client.git ',
-    'swg-web-client.git\t',
+    'sample-project.git',
+    'sample-project',
+    'sample-project.git.evil',
+    'sample-project%2egit',
+    'sample-project\u200b.git',
+    'sample-project.git?k=',
+    'sample-project.git#',
+    'sample-project.git ',
+    'sample-project.git\t',
   ];
   const seen = new Set();
 
@@ -859,7 +859,7 @@ test('Mulberry32 deterministic fuzz corpus: 120 randomized adversarial remote mu
       candidate += secret;
     }
     // Guarantee non-canonical mutation so every case must fail closed.
-    const isCanonicalMatch = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)Akilleez-QA\/swg-web-client(?:\.git)?\/?$/i.test(candidate);
+    const isCanonicalMatch = /^(?:https:\/\/git\.invalid\/|git@git\.invalid:|ssh:\/\/git@git\.invalid\/)Archive-Team\/sample-project(?:\.git)?\/?$/i.test(candidate);
     if (isCanonicalMatch || seen.has(candidate)) continue;
     seen.add(candidate);
 
@@ -978,13 +978,13 @@ test('hardened fixes & remaining policy divergence in tools/flywheel-remotes.mjs
   rmSync(join(remotesDir, 'evil'), { force: true });
   assert.equal(fx.callGate().ok, true, 'empty .git/remotes directory must pass');
 
-  // BUG-F5-296-6 (cross-tool policy divergence): origin with fetch=Cekis and pushurl=fork passes runGateRemotes.
+  // BUG-F5-296-6 (cross-tool policy divergence): origin with fetch=Central and pushurl=fork passes runGateRemotes.
   fx.resetRemotes([
     ['origin', UPSTREAM_ORIGIN, [VALID_FORK_HTTPS]],
     ['fork', VALID_FORK_HTTPS],
   ]);
   const splitOriginRes = fx.callGate();
-  assertStrictSchema(splitOriginRes, 'BUG-F5-296-6 split origin fetch=Cekis push=fork');
-  assert.equal(splitOriginRes.ok, true, 'BUG-F5-296-6: split origin passes runGateRemotes despite Cekis fetch URL');
+  assertStrictSchema(splitOriginRes, 'BUG-F5-296-6 split origin fetch=Central push=fork');
+  assert.equal(splitOriginRes.ok, true, 'BUG-F5-296-6: split origin passes runGateRemotes despite Central fetch URL');
   assert.deepEqual(splitOriginRes.targets, ['fork', 'fork']);
 });

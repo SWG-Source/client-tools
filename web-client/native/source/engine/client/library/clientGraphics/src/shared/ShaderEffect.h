@@ -17,6 +17,7 @@ class StaticShaderTemplate;
 class VertexBufferFormat;
 
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/PersistentCrcString.h"
+#include "PointerSortKey.h"
 
 // ======================================================================
 
@@ -91,7 +92,7 @@ inline bool ShaderEffect::containsPrecalculatedVertexLighting() const
 
 inline int ShaderEffect::getShaderImplementationSortKey() const
 {
-	return reinterpret_cast<int>(m_implementation);
+	return pointerSortKey(m_implementation);
 }
 
 // ======================================================================

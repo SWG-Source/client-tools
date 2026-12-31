@@ -228,7 +228,7 @@ test('F5-733 CLI smoke checks stay fast on 50k adversarial inputs and check-rele
 
 });
 
-const VALID_FORK_HTTPS = 'https://github.com/Akilleez-QA/swg-web-client.git';
+const VALID_FORK_HTTPS = 'https://git.invalid/Archive-Team/sample-project.git';
 
 function extractFunctions(relPath, fnNames, globals = {}) {
   const src = readFileSync(join(REPO_ROOT, relPath), 'utf8');
@@ -367,11 +367,11 @@ test('OPT-125 flywheel-remotes: linear trailing-slash stripping and targetsByNam
   {
     const { git, check } = makeGitRepo(t);
     git('remote', 'add', 'origin', VALID_FORK_HTTPS);
-    git('config', 'url.git' + '@github.com:Akilleez-QA/.insteadOf', 'https://github.com/Akilleez-QA/');
+    git('config', 'url.git' + '@git.invalid:Archive-Team/.insteadOf', 'https://git.invalid/Archive-Team/');
     assert.equal(check().ok, true);
 
-    git('config', '--remove-section', 'url.git' + '@github.com:Akilleez-QA/');
-    git('config', 'url.https://evil.example/.insteadOf', 'https://github.com/Akilleez-QA/');
+    git('config', '--remove-section', 'url.git' + '@git.invalid:Archive-Team/');
+    git('config', 'url.https://evil.example/.insteadOf', 'https://git.invalid/Archive-Team/');
     const bad = check();
     assert.equal(bad.ok, false);
     assert.ok(bad.targets.includes('other'));
@@ -385,7 +385,7 @@ test('OPT-125 flywheel-remotes: linear trailing-slash stripping and targetsByNam
     git('remote', 'add', 'myfork', VALID_FORK_HTTPS);
     assert.equal(check().ok, true);
 
-    git('config', 'url.https://github.com/Akilleez-QA/.insteadOf', 'https://example.invalid/');
+    git('config', 'url.https://git.invalid/Archive-Team/.insteadOf', 'https://example.invalid/');
     const res = check();
     assert.equal(res.ok, false);
     assert.ok(res.targets.includes('other'));
