@@ -6,6 +6,7 @@
 #include <algorithm>
 #include "Translator.h"
 #include "SamplerModes.h"
+#include "../program/WebMaterials.h"
 // Native Gl_api resource wrappers. Only Direct3d9_ShaderImplementationData
 // needs ShaderImplementation's existing friendship to inspect its passes.
 namespace Web {
@@ -66,6 +67,7 @@ struct PS final:ShaderImplementationPassPixelShaderProgramGraphicsData {
 };
 struct Pair { Pass const*p=nullptr;unsigned long long reads=1;/* 1: not asked, Demand.inc */GLuint id=0;bool attempted=false;
  bool cloud=false;unsigned cubes=0,volumes=0;
+ unsigned materialKey=0;GLuint materialId=0;bool materialKnown=false,materialAttempted=false;
 };
 struct Shader final:StaticShaderGraphicsData {
  StaticShader const*s=nullptr;int key=0;
@@ -92,7 +94,10 @@ public:
   for(auto const&a:passes)Web::Ahead::created(a.p); // R5-MATS-10
  }
  ~Direct3d9_ShaderImplementationData()override{
-  for(auto &a:passes)if(a.id&&Web::g.handle&&!Web::g.lost)swg_program_release(a.id);
+  if(Web::g.handle&&!Web::g.lost)for(auto &a:passes){
+   if(a.id)swg_program_release(a.id);
+   if(a.materialId)swg_program_release(a.materialId);
+  }
  }
  static Web::Pair* get(StaticShader const&s,int pass){
   auto *impl=s.getStaticShaderTemplate().getShaderEffect().getActiveShaderImplementation();
@@ -343,6 +348,7 @@ struct Untested{
  explicit Untested(bool testEnabled){swg_program_untested(on()&&!testEnabled);}
  ~Untested(){swg_program_untested(false);}
 };
+#include "WebMaterials.inc"
 // The program for one shader pair, exactly as a draw asks for it. Ahead.inc uses the same function to start links early.
 static GLuint linkPair(ShaderImplementationPassVertexShader const&v,ShaderImplementationPassPixelShaderProgram const&f,
   VS const&vs,PS const&ps,unsigned cubes,unsigned volumes,bool&isCloud){
@@ -416,6 +422,8 @@ bool setupShader(bool transformed,int uvMap[8],bool points){
  if(pair->reads==1)pair->reads=Demand::findReads(v.m_text,v.m_textLength,ps->data,ps->length);
  Demand::Reading const reading(pair->reads,uvMap,vs->count);
  unsigned cubes=0,volumes=0;
+ unsigned environment=0,waterMaps=0;
+ bool const waterDraw=Lighting::waterDraw();
  if(p.m_pixelShader->m_textureSamplers)for(auto *sam:*p.m_pixelShader->m_textureSamplers){
   Tex*t=nullptr;
   if(!sam||!bindUnit(sam->m_textureIndex,s,*sam,&t,ps,known))return false;
@@ -427,9 +435,16 @@ bool setupShader(bool transformed,int uvMap[8],bool points){
    else if(declared!=GL_TEXTURE_2D)return fail("shader","missing sampler dimension");
    continue;
   }
-  if(t->type==GL_TEXTURE_CUBE_MAP)cubes|=1u<<sam->m_textureIndex;
+  if(t->type==GL_TEXTURE_CUBE_MAP){
+   cubes|=1u<<sam->m_textureIndex;
+   if(sam->m_textureTag==TAG(E,N,V,M)&&t->id&&!t->borrowed&&!t->missing&&!t->render)
+    environment|=1u<<sam->m_textureIndex;
+  }
   else if(t->type==GL_TEXTURE_3D)volumes|=1u<<sam->m_textureIndex;
   else if(t->type!=GL_TEXTURE_2D)return fail("shader","unknown sampler target");
+  else if(waterDraw&&unsigned(sam->m_textureIndex)<3&&t->id&&!t->borrowed&&!t->missing&&!t->render&&
+          sam->m_textureTag==(sam->m_textureIndex?TAG(N,R,M,L):TAG(M,A,I,N)))
+   waterMaps|=1u<<sam->m_textureIndex;
  }
  if(!pair->attempted){
   pair->attempted=true;pair->cubes=cubes;
@@ -443,6 +458,8 @@ bool setupShader(bool transformed,int uvMap[8],bool points){
  swg_program_tests(g.fogEnabled,fog,cmp,ref); // RT-02: Pixel.cpp decodes D3DCMP numbering; engine index+1 already lands on native's swapped Compare[] entry
  swg_program_opacity(1.f);
  swg_program_point(points&&g.pointSprite,points?float(fmin(g.pointMax,fmax(g.pointMin,g.pointSize))):1.f);
+ if(environment&&environment==cubes&&!volumes&&!transformed&&!points&&
+    !(g.streams[0]&&g.streams[0]->bend)&&bindWebMaterial(*pair,s,v,f,*ps,waterMaps))return true;
  GLuint program=pair->id;
  if(Instances::issue){
   bool const eligible=!ClipCloud::enabled&&!points&&!transformed;

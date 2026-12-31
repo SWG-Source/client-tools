@@ -9,6 +9,7 @@
 #include "FrameGate.h"
 #include "sharedFoundation/ConfigFile.h"
 namespace Web {
+namespace Lighting { static void release(bool); }
 void clear(bool,uint32,bool,real,bool,uint32);
 void bindTarget(Tex*,CubeFace,int);
 }
@@ -66,7 +67,7 @@ static void contextLost(){
  resetHiddenCheckpoint();
 #endif
  g.lost=true;g.scene=false;g.shader=nullptr;clearBuffers();g.target=nullptr;
- Primary::release(true);Gamma::release(true);forgetResources();GlState::forget();Layouts::forget();dropPoses(true);callbacks(g.lostList);
+ Lighting::release(true);Primary::release(true);Gamma::release(true);forgetResources();GlState::forget();Layouts::forget();dropPoses(true);callbacks(g.lostList);
 #ifdef SWG_TRANSFER_PRESENT
  gate.forget();
 #endif
@@ -262,6 +263,7 @@ static void updateWindowSettings(Gl_install const*p){
  if(!SetWindowPos(s_window,HWND_NOTOPMOST,x,y,rect.right-rect.left,rect.bottom-rect.top,SWP_NOCOPYBITS|SWP_SHOWWINDOW))fail("install","SetWindowPos failed");
 }
 void remove(){
+ Lighting::release(g.lost||!g.handle);
  Gamma::release(g.lost||!g.handle);
  Primary::release(g.lost||!g.handle);
  clearBuffers();

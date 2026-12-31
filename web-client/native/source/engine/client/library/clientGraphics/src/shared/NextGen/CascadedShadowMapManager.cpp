@@ -18,6 +18,7 @@
 #include "sharedFoundation/Tag.h"
 #include "sharedMath/Transform.h"
 
+#include <cfloat>
 #include <cmath>
 #include <cstring>
 
@@ -278,7 +279,7 @@ bool CascadedShadowMapManager::isInstalled()
 
 bool CascadedShadowMapManager::isSupported()
 {
-	return Graphics::getShaderCapability() >= ShaderCapability(3, 0);
+	return Graphics::getShaderCapability() >= ShaderCapability(3, 0, true);
 }
 
 // ----------------------------------------------------------------------
@@ -429,7 +430,7 @@ void CascadedShadowMapManager::preSceneRender(Camera const * camera, Vector cons
 	if (camera)
 	{
 		updateCameraMatrices(camera);
-		updateCascades(camera, dirToSun);
+		computeCascades(*camera, dirToSun, ms_config, ms_cascades);
 	}
 
 	if (ms_atlasTexture)
@@ -731,39 +732,46 @@ Vector CascadedShadowMapManager::transformPoint4x4(GlMatrix4x4 const & m, Vector
 
 // ----------------------------------------------------------------------
 
-void CascadedShadowMapManager::updateCascades(Camera const * camera, Vector const & lightDirToSun)
+bool CascadedShadowMapManager::computeCascades(Camera const & camera, Vector const & lightDirToSun, Config const & config, CascadeData (&out)[kMaxCascades])
 {
-	float const camNear = ngMaxFloat(camera->getNearPlane(), 0.1f);
-	float const camFar = ngMinFloat(camera->getFarPlane(), ms_config.maxShadowDistance);
-	float splits[kMaxCascades + 1];
-	computePracticalSplits(camNear, camFar, ms_config.cascadeCount, ms_config.splitLambda, splits);
+	float const camNear = ngMaxFloat(camera.getNearPlane(), 0.1f);
+	float const camFar = ngMinFloat(camera.getFarPlane(), config.maxShadowDistance);
+	float const fullDist = camera.getFarPlane() - camera.getNearPlane();
+	float const directionLength2 = lightDirToSun.magnitudeSquared();
+	int const tileRes = config.atlasSize / 2;
+	if (tileRes <= 2 || config.cascadeCount < 1 || config.cascadeCount > kMaxCascades ||
+		!(fullDist > kEpsilon && fullDist <= FLT_MAX && camFar > camNear) ||
+		!(config.splitLambda >= 0.f && config.splitLambda <= 1.f) ||
+		!(directionLength2 > kEpsilon && directionLength2 <= FLT_MAX))
+		return false;
 
-	int const tileRes = ms_config.atlasSize / 2;
+	float splits[kMaxCascades + 1];
+	computePracticalSplits(camNear, camFar, config.cascadeCount, config.splitLambda, splits);
 	float const tileResF = static_cast<float>(tileRes);
 
-	// Use world-space camera frustum rays to build each slice's 8 corners
-	Vector const camPos = camera->getPosition_w();
+	// Fit in camera space so the radius stays constant when the camera moves
+	// around a planet. Form the light axes independently of the world position.
+	GlMatrix4x4 lightAxes;
+	computeLookAtMatrixLH(Vector::zero, -lightDirToSun, Vector::unitY, lightAxes);
 	Vector const nearCorners[4] =
 	{
-		camera->getFrustumVertex_w(Camera::FV_NearUpperLeft),
-		camera->getFrustumVertex_w(Camera::FV_NearUpperRight),
-		camera->getFrustumVertex_w(Camera::FV_NearLowerRight),
-		camera->getFrustumVertex_w(Camera::FV_NearLowerLeft)
+		camera.getFrustumVertex(Camera::FV_NearUpperLeft),
+		camera.getFrustumVertex(Camera::FV_NearUpperRight),
+		camera.getFrustumVertex(Camera::FV_NearLowerRight),
+		camera.getFrustumVertex(Camera::FV_NearLowerLeft)
 	};
 	Vector const farCorners[4] =
 	{
-		camera->getFrustumVertex_w(Camera::FV_FarUpperLeft),
-		camera->getFrustumVertex_w(Camera::FV_FarUpperRight),
-		camera->getFrustumVertex_w(Camera::FV_FarLowerRight),
-		camera->getFrustumVertex_w(Camera::FV_FarLowerLeft)
+		camera.getFrustumVertex(Camera::FV_FarUpperLeft),
+		camera.getFrustumVertex(Camera::FV_FarUpperRight),
+		camera.getFrustumVertex(Camera::FV_FarLowerRight),
+		camera.getFrustumVertex(Camera::FV_FarLowerLeft)
 	};
 
-	float const fullDist = ngMaxFloat(camera->getFarPlane() - camera->getNearPlane(), kEpsilon);
-
-	for (int c = 0; c < ms_config.cascadeCount; ++c)
+	for (int c = 0; c < config.cascadeCount; ++c)
 	{
-		float const tNear = ngClampFloat((splits[c] - camera->getNearPlane()) / fullDist, 0.0f, 1.0f);
-		float const tFar  = ngClampFloat((splits[c + 1] - camera->getNearPlane()) / fullDist, 0.0f, 1.0f);
+		float const tNear = ngClampFloat((splits[c] - camera.getNearPlane()) / fullDist, 0.0f, 1.0f);
+		float const tFar  = ngClampFloat((splits[c + 1] - camera.getNearPlane()) / fullDist, 0.0f, 1.0f);
 
 		Vector corners[8];
 		Vector center = Vector::zero;
@@ -775,7 +783,7 @@ void CascadedShadowMapManager::updateCascades(Camera const * camera, Vector cons
 		}
 		center *= (1.0f / 8.0f);
 
-		// Bounding sphere radius stabilizes rotation invariance (zero shimmering)
+		// A sphere keeps the slice width independent of camera rotation.
 		float radius = 0.0f;
 		for (int i = 0; i < 8; ++i)
 		{
@@ -783,35 +791,27 @@ void CascadedShadowMapManager::updateCascades(Camera const * camera, Vector cons
 			if (d > radius)
 				radius = d;
 		}
-		// Snap radius to 1/16m increments to avoid sub-texel breathing
-		radius = std::ceil(radius * 16.0f) / 16.0f;
-
+		if (!(radius > kEpsilon && radius <= FLT_MAX))
+			return false;
+		// Leave one texel around the fitted sphere for the snapped translation.
+		radius = std::ceil(radius * 16.0f) / 16.0f * tileResF / (tileResF - 2.0f);
 		float const texelWorldSize = (radius * 2.0f) / tileResF;
 
-		// Build light view matrix centered at sphere center
-		float const pullback = radius + 120.0f; // capture tall casters behind frustum slice
-		Vector const lightEye = center + lightDirToSun * pullback;
-		GlMatrix4x4 lightView;
-		computeLookAtMatrixLH(lightEye, center, Vector::unitY, lightView);
-
-		// Texel-snap light origin in light space to eliminate shadow swimming
-		Vector const originLS = transformPoint4x4(lightView, Vector::zero);
-		float const snapX = std::floor(originLS.x / texelWorldSize) * texelWorldSize - originLS.x;
-		float const snapY = std::floor(originLS.y / texelWorldSize) * texelWorldSize - originLS.y;
-		lightView.matrix[3][0] += snapX;
-		lightView.matrix[3][1] += snapY;
-
-		// Re-project center in snapped light view to keep ortho tightly symmetric
-		Vector const centerLS = transformPoint4x4(lightView, center);
-		float const left   = centerLS.x - radius;
-		float const right  = centerLS.x + radius;
-		float const bottom = centerLS.y - radius;
-		float const top    = centerLS.y + radius;
+		Vector const centerWorld = camera.getTransform_o2w().rotateTranslate_l2p(center);
+		Vector const centerLS = transformPoint4x4(lightAxes, centerWorld);
+		if (!(centerLS.magnitudeSquared() <= FLT_MAX))
+			return false;
+		float const pullback = radius + 120.0f;
+		GlMatrix4x4 lightView = lightAxes;
+		lightView.matrix[3][0] = -std::floor(centerLS.x / texelWorldSize + 0.5f) * texelWorldSize;
+		lightView.matrix[3][1] = -std::floor(centerLS.y / texelWorldSize + 0.5f) * texelWorldSize;
+		lightView.matrix[3][2] = pullback - centerLS.z;
 		float const zNear  = 0.5f;
 		float const zFar   = pullback + radius + 60.0f;
 
 		GlMatrix4x4 lightProj;
-		computeOrthoMatrixD3D9(left, right, bottom, top, zNear, zFar, lightProj);
+		// Recentring the projection on the unsnapped center would cancel the snap.
+		computeOrthoMatrixD3D9(-radius, radius, -radius, radius, zNear, zFar, lightProj);
 
 		GlMatrix4x4 viewProj;
 		multiplyMatrix4x4(lightView, lightProj, viewProj);
@@ -819,7 +819,7 @@ void CascadedShadowMapManager::updateCascades(Camera const * camera, Vector cons
 		// Map clip [-1,1]x[-1,1]x[0,1] -> atlas tile UV with D3D9 half-texel offset
 		float const offsetU = static_cast<float>(c & 1) * 0.5f;
 		float const offsetV = static_cast<float>((c >> 1) & 1) * 0.5f;
-		float const halfTexel = 0.5f / static_cast<float>(ms_config.atlasSize);
+		float const halfTexel = 0.5f / static_cast<float>(config.atlasSize);
 
 		GlMatrix4x4 clipToAtlas;
 		std::memset(&clipToAtlas, 0, sizeof(clipToAtlas));
@@ -830,7 +830,7 @@ void CascadedShadowMapManager::updateCascades(Camera const * camera, Vector cons
 		clipToAtlas.matrix[3][1] = offsetV + 0.25f + halfTexel;
 		clipToAtlas.matrix[3][3] = 1.0f;
 
-		CascadeData & dst = ms_cascades[c];
+		CascadeData & dst = out[c];
 		dst.lightView = lightView;
 		dst.lightProj = lightProj;
 		dst.lightViewProj = viewProj;
@@ -839,15 +839,14 @@ void CascadedShadowMapManager::updateCascades(Camera const * camera, Vector cons
 		dst.splitFar = splits[c + 1];
 		dst.texelWorldSize = texelWorldSize;
 		dst.biasScale = 1.0f + static_cast<float>(c) * 0.45f;
-		dst.normalBias = ms_config.normalBias * (1.0f + static_cast<float>(c) * 0.6f);
+		dst.normalBias = config.normalBias * (1.0f + static_cast<float>(c) * 0.6f);
 		dst.atlasOffsetU = offsetU;
 		dst.atlasOffsetV = offsetV;
 		dst.atlasScaleU = 0.5f;
 		dst.atlasScaleV = 0.5f;
 	}
 
-	// Keep camera reference used even if cascadeCount==0
-	(void)camPos;
+	return true;
 }
 
 // ----------------------------------------------------------------------

@@ -27,10 +27,11 @@ struct Timer{
 // Everything a translated pair depends on. The two programs are compared byte for byte.
 struct Key{
  const void*v;size_t nv;const void*p;size_t np;
- unsigned cubes,volumes;bool cloud,untested,skyNoise;
+ unsigned cubes,volumes;bool cloud,untested,skyNoise;unsigned material;
  bool same(Key const&o)const{
   return nv==o.nv&&np==o.np&&cubes==o.cubes&&volumes==o.volumes&&
-   cloud==o.cloud&&untested==o.untested&&skyNoise==o.skyNoise&&!memcmp(p,o.p,np)&&!memcmp(v,o.v,nv);
+   cloud==o.cloud&&untested==o.untested&&skyNoise==o.skyNoise&&material==o.material&&
+   !memcmp(p,o.p,np)&&!memcmp(v,o.v,nv);
  }
 };
 struct Entry{

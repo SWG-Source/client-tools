@@ -8,6 +8,7 @@ static_assert(sizeof(void*)==8, "64-bit client required");
 #include "SharedScene.h"
 #endif
 #include "Common.h"
+#include "clientGraphics/WebLighting.h"
 #include "NullStage.h"
 #include "ABI.inc"
 #include "ClipCloud.h"
@@ -45,6 +46,9 @@ static_assert(sizeof(void*)==8, "64-bit client required");
 #include "Gamma.inc"
 #include "State.inc"
 #include "Known.inc"
+#include "WebLighting.inc"
+#include "WebShadowAtlas.inc"
+#include "WebLightingPass.inc"
 #include "Shaders.inc"
 #include "Fixed.inc"
 #include "Instances.inc"

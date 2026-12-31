@@ -137,6 +137,9 @@ public:
 	static void uploadCompositePixelConstants();
 
 	// Pure math helpers (public so unit tests & bridges can call directly)
+	// Computes camera-space splits and row-vector light transforms without touching
+	// the device, the desktop atlas or the manager's installed state.
+	static bool computeCascades(Camera const & camera, Vector const & lightDirToSun, Config const & config, CascadeData (&out)[kMaxCascades]);
 	static void computePracticalSplits(float nearPlane, float farPlane, int cascadeCount, float lambda, float outSplits[kMaxCascades + 1]);
 	static void computeOrthoMatrixD3D9(float left, float right, float bottom, float top, float zNear, float zFar, GlMatrix4x4 & outProj);
 	static void computeLookAtMatrixLH(Vector const & eye, Vector const & target, Vector const & upHint, GlMatrix4x4 & outView);
@@ -145,7 +148,6 @@ public:
 
 private:
 
-	static void updateCascades(Camera const * camera, Vector const & lightDirToLight);
 	static void deviceLost();
 	static void deviceRestored();
 	static void allocateResources();

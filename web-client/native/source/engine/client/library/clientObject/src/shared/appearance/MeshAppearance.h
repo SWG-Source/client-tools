@@ -35,6 +35,9 @@ public:
 	virtual ~MeshAppearance();
 
 	virtual bool                isLoaded() const;
+#if defined(PLATFORM_WASM)
+	bool                        canCastWebShadow() const;
+#endif
 
 	virtual void                addToWorld();
 	virtual void                removeFromWorld();
@@ -79,6 +82,7 @@ private:
 
 	const MeshAppearanceTemplate *getMeshAppearanceTemplate() const;
 	void                          create();
+	bool                         usesAlphaFade() const { return m_obeyOpaqueAlpha || m_obeyAlphaAlpha; }
 	virtual DPVS::Object         *getDpvsObject() const;
 
 protected:

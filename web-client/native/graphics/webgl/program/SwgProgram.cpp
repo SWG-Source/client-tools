@@ -16,6 +16,7 @@ static_assert(sizeof(void*)==8, "64-bit client required");
 #endif
 #include "CloudProgram.h"
 #include "SkyGradient.h"
+#include "WebMaterials.h"
 #if defined(SWG_SHARED_GPU) && SWG_SHARED_GPU
 #include "SharedGlCommands.h"
 #endif
@@ -24,6 +25,7 @@ namespace {
 struct Program {
  GLuint id;
  GLint v,p,raster,fog,alpha,opacity,sampler[16];
+ GLint material;int materialRows; // lazy, only for specialized world passes
  int vsCount,psCount;
  Program *next;
  int refs; // R5-MATS-10: passes that use it, plus one while the ahead list keeps it. 0 is one user, as before.
@@ -129,9 +131,9 @@ static void dropTest(SwgGLSL&ps){
  if(!end||memchr(at,'\n',size_t(end-at))||strstr(end+1,from)){++kept;sayUntested();return;}
  memset(at,' ',size_t(end-at)+sizeof to-1);++freed;sayUntested();
 }
-static GLuint swgLinkInternal(const char* vn,const void* v,size_t nv,const char* pn,const void* p,size_t np,bool cloud,bool skyNoise=false){
+static GLuint swgLinkInternal(const char* vn,const void* v,size_t nv,const char* pn,const void* p,size_t np,bool cloud,bool skyNoise=false,unsigned material=0){
  error[0]=0;
- Ahead::Key key={v,nv,p,np,samplerCubes,samplerVolumes,cloud,untested,skyNoise};
+ Ahead::Key key={v,nv,p,np,samplerCubes,samplerVolumes,cloud,untested,skyNoise,material};
  if(Ahead::on){
   if(Ahead::Entry*e=Ahead::find(key)){
    if(Ahead::starting)return !e->failed;
@@ -148,6 +150,7 @@ static GLuint swgLinkInternal(const char* vn,const void* v,size_t nv,const char*
  if(!(cloud?CEdge::vertex(vs,(const unsigned char*)v,nv):swg_convert_vs(vs,(const unsigned char*)v,nv))){fail("VS %.180s: %s",vn?vn:"?",vs.error);return 0;}
  if(!swg_convert_ps(ps,(const unsigned char*)p,np)){fail("PS %.180s: %s",pn?pn:"?",ps.error);return 0;}
  if(skyNoise&&!SkyGradient::apply(ps))return 0;
+ if(material&&!WebMaterials::apply(vs,ps,material))return 0;
  for(int i=0;i<16;i++){
   if(ps.samplers[i]&&(((ps.volumes>>i&1)&&ps.samplers[i]!=4)||((ps.cubes>>i&1)&&ps.samplers[i]!=3))){
    fail("sampler dimension mismatch at s%d",i);return 0;
@@ -174,7 +177,7 @@ static GLuint swgLinkInternal(const char* vn,const void* v,size_t nv,const char*
  unsigned samplers=0;for(int i=0;i<16;i++)if(ps.samplers[i])samplers|=1u<<i;
  Program*r=makeProgram(id,samplers);
  if(!r)return 0;
- Bend::remember(*r,key);
+ if(!material)Bend::remember(*r,key);
  r->next=head;head=r;
  if(keepSources&&!cloud){r->vText=strndup(vs.bytes,vs.used);r->pText=strndup(ps.bytes,ps.used);}
  return id;
@@ -318,4 +321,20 @@ extern "C" GLuint swg_cloud_link(char const*vn,const void*v,size_t nv,char const
 }
 extern "C" GLuint swg_program_link(const char* vn,const void* v,size_t nv,const char* pn,const void* p,size_t np){
  return swgLinkInternal(vn,v,nv,pn,p,np,false);
+}
+extern "C" GLuint swg_material_link(char const*vn,void const*v,size_t nv,char const*pn,void const*p,size_t np,unsigned material){
+ if(!material||Ahead::starting||samplerVolumes||samplerCubes!=(1u<<(material&15)))return 0;
+ return swgLinkInternal(vn,v,nv,pn,p,np,false,false,material);
+}
+extern "C" bool swg_material_bind(GLuint id,float const*v,float const*p,float const*data,int rows){
+ Program*r=find(id);
+ if(!r||!data||(rows!=3&&rows!=8))return false;
+ if(!r->materialRows){
+  r->material=glGetUniformLocation(id,"swgMaterial[0]");
+  // Cache the linked layout even if the first request used the wrong one.
+  r->materialRows=r->material<0?-1:active(id,"swgMaterial",8);
+ }
+ if(r->materialRows!=rows||!swg_program_bind(id,v,68,p,32))return false;
+ glUniform4fv(r->material,rows,data);
+ return true;
 }

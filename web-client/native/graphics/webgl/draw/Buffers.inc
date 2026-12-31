@@ -264,6 +264,9 @@ public:
     &static_cast<StaticVB*>(static_cast<StaticVertexBuffer const&>(v).m_graphicsData)->b:
     &static_cast<DynamicVB*>(static_cast<DynamicVertexBuffer const&>(v).m_graphicsData)->b;
  }
+ static Web::Buffer *index(StaticIndexBuffer const&i){
+  return &static_cast<Web::StaticIB*>(i.m_graphicsData)->b;
+ }
  static void setIndexBuffer(HardwareIndexBuffer const&i){
   using namespace Web;
   bindBuffer(g.indices,i.getType()==HardwareIndexBuffer::T_static?

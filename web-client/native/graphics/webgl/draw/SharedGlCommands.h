@@ -269,6 +269,7 @@ SWG_GPU_QUEUE(glLinkProgram);
 SWG_GPU_QUEUE(glPixelStorei);
 SWG_GPU_QUEUE(glPolygonOffset);
 SWG_GPU_QUEUE(glReadBuffer);
+SWG_GPU_WAIT(glDrawBuffers);
 SWG_GPU_QUEUE(glRenderbufferStorage);
 SWG_GPU_QUEUE(glRenderbufferStorageMultisample);
 SWG_GPU_QUEUE(glSamplerParameterf);
@@ -446,6 +447,7 @@ SWG_GPU_WAIT(emscripten_webgl_make_context_current);
 #define glPixelStorei SwgSharedCommands::call_glPixelStorei
 #define glPolygonOffset SwgSharedCommands::call_glPolygonOffset
 #define glReadBuffer SwgSharedCommands::call_glReadBuffer
+#define glDrawBuffers SwgSharedCommands::call_glDrawBuffers
 #define glReadPixels SwgSharedCommands::call_glReadPixels
 #define glRenderbufferStorage SwgSharedCommands::call_glRenderbufferStorage
 #define glRenderbufferStorageMultisample SwgSharedCommands::call_glRenderbufferStorageMultisample

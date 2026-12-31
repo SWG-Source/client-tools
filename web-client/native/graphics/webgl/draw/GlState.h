@@ -64,7 +64,9 @@ inline bool pointerIs(int i,Pointer const&p){
 
 inline void toggle(GLenum k,bool on){
  auto*c=cap(k);
- if(c&&!c->set(on))return;if(on)::glEnable(k);else ::glDisable(k);}
+ if(c&&!c->set(on))return;
+ if(on)::glEnable(k);else ::glDisable(k);
+}
 inline void enable(GLenum k){toggle(k,true);}
 inline void disable(GLenum k){toggle(k,false);}
 inline GLboolean isEnabled(GLenum k){
@@ -179,6 +181,7 @@ inline void getIntegerv(GLenum k,GLint*out){
  auto rect=[&](Known<Rect>&f){if(!f.known){Rect r;::glGetIntegerv(k,r.a);f.set(r);}memcpy(out,f.v.a,sizeof(Rect));};
  int const u=unit();
  switch(k){
+  case GL_DEPTH_FUNC:if(s.depthFunc.known){*out=GLint(s.depthFunc.v);return;}break;
   case GL_VIEWPORT:rect(s.viewport);return;
   case GL_SCISSOR_BOX:rect(s.scissor);return;
   case GL_CURRENT_PROGRAM:{GLuint id;if(swg_program_current(&id)){*out=GLint(id);return;}break;}
@@ -204,6 +207,11 @@ inline void getIntegerv(GLenum k,GLint*out){
  if(s.drawFbo.known&&!s.drawFbo.v&&s.readFbo.known&&!s.readFbo.v)
   for(auto&f:s.surface)if(f.name==k){if(!f.value.known){GLint v=0;::glGetIntegerv(k,&v);f.value.set(v);}*out=f.value.v;return;}
  ::glGetIntegerv(k,out);
+}
+inline void getFloatv(GLenum k,GLfloat*out){
+ if(k==GL_DEPTH_RANGE&&s.depthRange.known){memcpy(out,s.depthRange.v.a,2*sizeof(GLfloat));return;}
+ if(k==GL_DEPTH_CLEAR_VALUE&&s.clearDepth.known){*out=s.clearDepth.v;return;}
+ ::glGetFloatv(k,out);
 }
 inline void getBooleanv(GLenum k,GLboolean*out){
  if(k==GL_COLOR_WRITEMASK){
@@ -333,6 +341,7 @@ inline void deleteProgram(GLuint id){::glDeleteProgram(id);swg_program_deleted(i
 #undef glDeleteFramebuffers
 #undef glPixelStorei
 #undef glReadBuffer
+#undef glGetFloatv
 #undef glGetIntegerv
 #undef glGetBooleanv
 #undef glDrawArrays
@@ -379,6 +388,7 @@ inline void deleteProgram(GLuint id){::glDeleteProgram(id);swg_program_deleted(i
 #define glDeleteFramebuffers Web::GlState::deleteFramebuffers
 #define glPixelStorei Web::GlState::pixelStore
 #define glReadBuffer Web::GlState::readBuffer
+#define glGetFloatv Web::GlState::getFloatv
 #define glGetIntegerv Web::GlState::getIntegerv
 #define glGetBooleanv Web::GlState::getBooleanv
 #define glDrawArrays Web::GlState::drawArrays

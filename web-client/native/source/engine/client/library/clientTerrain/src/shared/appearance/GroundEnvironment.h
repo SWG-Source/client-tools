@@ -76,6 +76,7 @@ public:
 
 	void updateWaterEnvironmentMap();
 
+	bool hasMainLight() const { return m_mainLight != 0; }
 	Light & getMainLight();
 
 private:

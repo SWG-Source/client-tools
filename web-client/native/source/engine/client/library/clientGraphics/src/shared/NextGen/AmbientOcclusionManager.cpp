@@ -150,7 +150,7 @@ bool AmbientOcclusionManager::isInstalled()
 
 bool AmbientOcclusionManager::isSupported()
 {
-	return Graphics::getShaderCapability() >= ShaderCapability(3, 0);
+	return Graphics::getShaderCapability() >= ShaderCapability(3, 0, true);
 }
 
 // ----------------------------------------------------------------------

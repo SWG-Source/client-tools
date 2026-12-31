@@ -330,7 +330,7 @@ bool AtmosphereWaterManager::isInstalled()
 
 bool AtmosphereWaterManager::isSupported()
 {
-	return Graphics::getShaderCapability() >= ShaderCapability(3, 0);
+	return Graphics::getShaderCapability() >= ShaderCapability(3, 0, true);
 }
 
 // ----------------------------------------------------------------------
@@ -492,6 +492,16 @@ void AtmosphereWaterManager::setRainAndWetness(float rainIntensity, float wetnes
 
 // ----------------------------------------------------------------------
 
+void AtmosphereWaterManager::updateFrame(Camera const * camera, float elapsedSeconds, bool isCameraUnderwater)
+{
+	if (elapsedSeconds > 0.0f && elapsedSeconds < 1.0f)
+		ms_accumulatedTime += elapsedSeconds;
+
+	ms_cameraUnderwater = isCameraUnderwater || (camera && camera->isUnderWater());
+}
+
+// ----------------------------------------------------------------------
+
 void AtmosphereWaterManager::preSceneRender()
 {
 	preSceneRender(NULL, 0.016f, false);
@@ -504,12 +514,7 @@ void AtmosphereWaterManager::preSceneRender(Camera const * camera, float elapsed
 	if (!isEnabled())
 		return;
 
-	if (elapsedSeconds > 0.0f && elapsedSeconds < 1.0f)
-		ms_accumulatedTime += elapsedSeconds;
-
-	ms_cameraUnderwater = isCameraUnderwater;
-	if (camera && camera->isUnderWater())
-		ms_cameraUnderwater = true;
+	updateFrame(camera, elapsedSeconds, isCameraUnderwater);
 
 	if (ms_volFogTexture)
 		Graphics::setGlobalTexture(kVolFogTag, *ms_volFogTexture);

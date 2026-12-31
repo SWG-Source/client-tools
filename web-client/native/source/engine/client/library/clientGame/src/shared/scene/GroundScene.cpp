@@ -187,6 +187,9 @@
 #include "sharedUtility/LocalMachineOptionManager.h"
 #include <cstdio>
 #include "sharedFoundation/ConfigFile.h"
+#if defined(PLATFORM_WASM)
+#include "WebWorldLighting.h"
+#endif
 
 #ifdef _DEBUG
 #include "clientGame/AiDebugStringManager.h"
@@ -2595,6 +2598,10 @@ void GroundScene::draw (void) const
 	//
 	//-- render world
 	//
+#if defined(PLATFORM_WASM)
+	bool const lighting = !m_loading && !ms_letterBoxedViewport && m_currentView != CI_structurePlacement && !Game::isSpace() &&
+		WebLighting::beginWorld(*getCurrentCamera(), isUnderWater);
+#endif
 	ClientWorld::draw ();
 
 	//-- render nebulas
@@ -2605,6 +2612,10 @@ void GroundScene::draw (void) const
 
 	//-- render shadow alpha
 	ShadowVolume::renderShadowAlpha (getCurrentCamera ());
+#if defined(PLATFORM_WASM)
+	if (lighting)
+		swgWebLightingEnd();
+#endif
 	//--
 	Graphics::setViewport(0, 0, Graphics::getCurrentRenderTargetWidth(), Graphics::getCurrentRenderTargetHeight());
 

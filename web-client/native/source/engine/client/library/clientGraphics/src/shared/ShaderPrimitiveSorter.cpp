@@ -37,6 +37,13 @@
 #include <typeinfo>
 #include <vector>
 
+#if defined(PLATFORM_WASM)
+#include "NextGen/ReflectionProbeManager.h"
+#include <cstring>
+extern "C" bool swgWebLightingNeedsProbe() __attribute__((weak));
+extern "C" void swgWebLightingProbe(float const *box) __attribute__((weak));
+#endif
+
 // ======================================================================
 
 const Tag TAG_ENVM = TAG(E,N,V,M);
@@ -1166,6 +1173,33 @@ void ShaderPrimitiveSorter::Phase::popCell()
 
 namespace ShaderPrimitiveSorterNamespace
 {
+#if defined(PLATFORM_WASM)
+	// Reuse the bound ENVM cube without scheduling a capture or retaining
+	// pointers to cells between frames.
+	static void setWebCellProbe(CellProperty const *cell, Texture const &environment)
+	{
+		if (!swgWebLightingNeedsProbe || !swgWebLightingProbe)
+			return;
+
+		if (swgWebLightingNeedsProbe() && cell && environment.isCubeMap() && !environment.isRenderTarget())
+		{
+			ReflectionProbeManager::ProbeEntry probe;
+			probe.hasValidBounds = ReflectionProbeManager::computeCellWorldBounds(cell, probe.worldBounds, probe.probeCenterWorld);
+			probe.state = ReflectionProbeManager::PS_ready;
+			VectorRgba constants[3];
+			if (probe.hasValidBounds && ReflectionProbeManager::fillBoxProjIblConstants(&probe, constants, 3) == 3)
+			{
+				float box[12];
+				static_assert(sizeof(box) == sizeof(constants), "Expected three packed RGBA vectors");
+				memcpy(box, constants, sizeof(box));
+				swgWebLightingProbe(box);
+				return;
+			}
+		}
+		swgWebLightingProbe(nullptr);
+	}
+#endif
+
 	struct FogData
 	{
 		bool       enabled;
@@ -1676,6 +1710,10 @@ void ShaderPrimitiveSorter::pushCell(CellProperty const * cellProperty, Texture 
 	ms_fogStack.push_back(FogData(fogEnabled, fogDensity, fogColor));
 
 	Graphics::setGlobalTexture(TAG_ENVM, *ms_environmentTextures.back());
+#if defined(PLATFORM_WASM)
+	// D_beforeNextPush phases have finished drawing the previous cell.
+	setWebCellProbe(cellProperty, *ms_environmentTextures.back());
+#endif
 	Graphics::setFog(fogEnabled, fogDensity, fogColor);
 
 	// preserve all the lights in the current cell
@@ -1730,6 +1768,12 @@ void ShaderPrimitiveSorter::popCell()
 
 	ms_environmentTextures.pop_back();
 	Graphics::setGlobalTexture(TAG_ENVM, *ms_environmentTextures.back());
+#if defined(PLATFORM_WASM)
+	// The exiting cell remains on the stack for its exit hooks. ENVM and
+	// the deferred phases of its parent now need the previous room.
+	size_t const depth = ms_cellPropertyStack.size();
+	setWebCellProbe(depth > 1 ? ms_cellPropertyStack[depth - 2] : nullptr, *ms_environmentTextures.back());
+#endif
 
 	ms_fogStack.pop_back();
 	FogData fogData = ms_fogStack.back();

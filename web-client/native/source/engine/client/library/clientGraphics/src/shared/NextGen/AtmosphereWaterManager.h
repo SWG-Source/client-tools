@@ -148,6 +148,8 @@ public:
 	static void setRainAndWetness(float rainIntensity, float wetness);
 
 	// Lifecycle
+	// Also used by renderers with their own textures and shader uniforms.
+	static void updateFrame(Camera const * camera, float elapsedSeconds, bool isCameraUnderwater);
 	static void preSceneRender(Camera const * camera, float elapsedSeconds, bool isCameraUnderwater);
 	static void preSceneRender();
 	static void postSceneRender();

@@ -235,6 +235,15 @@ float MeshAppearance::alter(float time)
 
 // ----------------------------------------------------------------------
 
+#if defined(PLATFORM_WASM)
+bool MeshAppearance::canCastWebShadow() const
+{
+	// Include off-camera casters, but respect explicit render exclusions on
+	// this mesh and its visibility parents, including hidden components.
+	return isLoaded() && !usesAlphaFade() && m_dpvsObject && m_dpvsObject->enabled();
+}
+#endif
+
 DPVS::Object *MeshAppearance::getDpvsObject() const
 {
 	return m_dpvsObject;
@@ -330,7 +339,7 @@ void MeshAppearance::render() const
 
 	if (m_shaderPrimitiveSet)
 	{
-		if (m_obeyOpaqueAlpha || m_obeyAlphaAlpha)
+		if (usesAlphaFade())
 			m_shaderPrimitiveSet->addWithAlphaFadeOpacity(m_obeyOpaqueAlpha, m_opaqueAlpha, m_obeyAlphaAlpha, m_alphaAlpha);
 		else
 		{

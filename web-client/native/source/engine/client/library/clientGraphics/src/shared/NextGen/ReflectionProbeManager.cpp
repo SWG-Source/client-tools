@@ -164,7 +164,7 @@ bool ReflectionProbeManager::isInstalled()
 
 bool ReflectionProbeManager::isSupported()
 {
-	return Graphics::getShaderCapability() >= ShaderCapability(3, 0);
+	return Graphics::getShaderCapability() >= ShaderCapability(3, 0, true);
 }
 
 // ----------------------------------------------------------------------
@@ -458,42 +458,38 @@ int ReflectionProbeManager::getPendingFaceCaptureCount()
 
 bool ReflectionProbeManager::computeCellWorldBounds(CellProperty const * cell, AxialBox & outWorldBox, Vector & outCenterWorld)
 {
-	if (!cell)
+	if (!cell || cell->isWorldCell())
 		return false;
 
-	Object const * const buildingObj = cell->getAppearanceObject() ? cell->getAppearanceObject() : &cell->getOwner();
-	Transform const & buildingToWorld = buildingObj->getTransform_o2w();
-
+	// Collision geometry is in the cell owner's space. A cell can be loaded
+	// without the optional appearance child (the const accessor asserts then).
+	Transform const & cellToWorld = cell->getOwner().getTransform_o2w();
 	BaseExtent const * const extent = cell->getCollisionExtent();
-	if (!extent)
+	AxialBox const localBox = extent ? extent->getBoundingBox() : AxialBox();
+	if (localBox.isEmpty() || !(localBox.getWidth() > 0.0f && localBox.getHeight() > 0.0f && localBox.getDepth() > 0.0f))
 	{
-		// Fallback small room box around building object origin
-		Vector const origin = buildingToWorld.getPosition_p();
+		// Preserve the capture fallback, but never project reflections onto it.
+		Vector const origin = cellToWorld.getPosition_p();
 		outWorldBox = AxialBox(origin - Vector(6.0f, 3.0f, 6.0f), origin + Vector(6.0f, 3.0f, 6.0f));
 		outCenterWorld = origin + Vector(0.0f, 1.8f, 0.0f);
 		return false;
 	}
 
-	AxialBox const localBox = extent->getBoundingBox();
-	if (localBox.isEmpty())
-	{
-		Vector const origin = buildingToWorld.getPosition_p();
-		outWorldBox = AxialBox(origin - Vector(6.0f, 3.0f, 6.0f), origin + Vector(6.0f, 3.0f, 6.0f));
-		outCenterWorld = origin + Vector(0.0f, 1.8f, 0.0f);
-		return false;
-	}
-
-	// Transform all 8 local bounding box corners by the building world transform
+	// A rotated room needs all eight corners for its world-space AABB.
 	outWorldBox.clear();
 	for (int i = 0; i < 8; ++i)
 	{
 		Vector const localCorner = localBox.getCorner(i);
-		Vector const worldCorner = buildingToWorld.rotateTranslate_l2p(localCorner);
+		Vector const worldCorner = cellToWorld.rotateTranslate_l2p(localCorner);
 		outWorldBox.add(worldCorner);
 	}
 
 	outCenterWorld = outWorldBox.getCenter();
-	return true;
+	Vector const & lo = outWorldBox.getMin();
+	Vector const & hi = outWorldBox.getMax();
+	return lo.x < outCenterWorld.x && outCenterWorld.x < hi.x &&
+		lo.y < outCenterWorld.y && outCenterWorld.y < hi.y &&
+		lo.z < outCenterWorld.z && outCenterWorld.z < hi.z;
 }
 
 // ----------------------------------------------------------------------
