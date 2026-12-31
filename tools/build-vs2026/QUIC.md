@@ -17,3 +17,4 @@ Exit that shell before ordinary builds. Stage src/compile/x64/SwgClient/Release/
 ## Remote development galaxy
 
 Set SWG_QUIC_IPV4 to the isolated Docker host's LAN IPv4 address for this process and install its public game CA as quic-remote-ca.crt next to the executable. The test uses UDP 45453 and 45463 with the TLS name swg-test.invalid. The Keycloak helper remains on the workstation. See tests/transport/docker/README.md in the server repository. Unset SWG_QUIC_IPV4 to return to local mode.
+Set `SWG_QUIC_CLUSTER` to the exact advertised galaxy name if the server overrides its display name. It defaults to `swg`. The test client checks the name and expected endpoint before handing the world connection to the game. Set `SWG_QUIC_API_PORT` to the local browser bridge port when the account service runs remotely.

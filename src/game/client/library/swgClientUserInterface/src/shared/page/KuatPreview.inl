@@ -14,7 +14,8 @@ namespace KuatPreview
     static SwgDatagramDriver* worldDriver;
     static SwgDatagramDriver* provideWorld(const std::string& address, unsigned short port, const std::string& name)
     {
-        if (address != "127.0.0.1" || port != 44463 || name != "swg") return 0;
+        const char* const expected = getenv("SWG_QUIC_CLUSTER");
+        if (address != "127.0.0.1" || port != 44463 || name != (expected ? expected : "swg")) return 0;
         SwgDatagramDriver* result = worldDriver;
         worldDriver = 0;
         return result;
