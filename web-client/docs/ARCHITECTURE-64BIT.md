@@ -186,7 +186,7 @@ In a pinned catalog, `sha256` covers a prefix. The gateway validates the format 
 
 All **18** `.mjs` modules, two stylesheets and the shared host page have reserved routes in [the gateway](../lib/native-app.js) (21 `OWN` entries). The ordinary gateway serves 13 modules and `native.css`. The [shared graphics host](#shared-graphics-mode) adds five modules, its page and its stylesheet.
 
-[Boot preloads the performance module](../public/native/boot.mjs#L2037) for crash summaries, even if the gateway later stops. On the ordinary gateway, opening the [files panel](../public/native/boot.mjs#L1263-L1264) loads both profile helpers.
+[Boot preloads the performance module](../public/native/boot.mjs#L2038) for crash summaries, even if the gateway later stops. On the ordinary gateway, opening the [files panel](../public/native/boot.mjs#L1264-L1265) loads both profile helpers.
 
 <details>
 <summary><strong>Module paths, routes, byte counts and exports</strong></summary>

@@ -1,6 +1,6 @@
 # Browser modules
 
-The ordinary gateway serves 13 browser modules. The [shared graphics host](#shared-graphics-host) adds five more. Three load on every normal launch. [`boot.mjs`](../public/native/boot.mjs#L1962) starts the C++ client, `perf.mjs` supplies diagnostics and `haptics.mjs` handles gamepad vibration.
+The ordinary gateway serves 13 browser modules. The [shared graphics host](#shared-graphics-host) adds five more. Three load on every normal launch. [`boot.mjs`](../public/native/boot.mjs#L1963) starts the C++ client, `perf.mjs` supplies diagnostics and `haptics.mjs` handles gamepad vibration.
 
 If startup stalls, trace the requests in the browser’s Network panel. For installation and sign-in, see [running the Web Client](NATIVE.md).
 
@@ -49,7 +49,7 @@ The gateway serves modules as `text/javascript` and the stylesheet `public/nativ
 
 ### `public/native/boot.mjs` — `/native/native-boot.mjs`
 
-On the ordinary gateway, open the Network panel and reload `/native/`. Starting at `public/native/index.html`, follow the [launch sequence](../public/native/boot.mjs#L1962) to the first failed step.
+On the ordinary gateway, open the Network panel and reload `/native/`. Starting at `public/native/index.html`, follow the [launch sequence](../public/native/boot.mjs#L1963) to the first failed step.
 
 1. **Confirm the selection.** `/native/config.json` supplies the launch ID (`bootId`), configuration names, server, profile and entry file. If the folder changed during startup, check your selection and reload.
 2. **Check the game files.** Inspect `/native/archive/manifest` for missing archives. The loader, usually `SwgClient.mjs`, and `SwgClient.wasm` must come from the [same build](../native/README.md).
@@ -125,7 +125,7 @@ A path such as `screenshots/shot01.tga` is valid. The exporter accepts `.tga`, `
 
 ### `public/native/perf.mjs` — `/native/native-perf.mjs`
 
-**Recording is off by default.** You can still inspect startup and display counters. The page [preloads the recorder](../public/native/boot.mjs#L2037) so it can summarize a graphics failure even if the gateway stops.
+**Recording is off by default.** You can still inspect startup and display counters. The page [preloads the recorder](../public/native/boot.mjs#L2038) so it can summarize a graphics failure even if the gateway stops.
 
 **If startup is slow**, inspect `globalThis.__swgBootTelemetry` in the browser console. It reports file counts, profile mode and [seven timers](../public/native/boot.mjs#L671-L679) under `stages`.
 
@@ -140,7 +140,7 @@ A path such as `screenshots/shot01.tga` is valid. The exporter accepts `.tga`, `
 
 The page connects the reader in `draw` mode. If the reader is missing or returns `null`, these counters cannot tell you whether frames are arriving.
 
-**If motion is uneven**, open `/native/?perf=1` to [start recording](../public/native/boot.mjs#L1675-L1683). Check `src` before comparing results. The `engine` source measures game frames and `page` measures browser animation callbacks. Neither measures GPU time.
+**If motion is uneven**, open `/native/?perf=1` to [start recording](../public/native/boot.mjs#L1676-L1684). Check `src` before comparing results. The `engine` source measures game frames and `page` measures browser animation callbacks. Neither measures GPU time.
 
 On loopback, the [recorder](../public/native/perf.mjs) posts batches to `/native/perf`. The gateway saves them in `runtime/perf/` by default.
 
@@ -220,7 +220,7 @@ At `/native/#files`, use the [file browser](../public/native/user-files.mjs) to 
 
 The file browser hides the temporary sign-in file `start_page_sign_in.cfg`, including copies left by older builds. If a preview ends early, download the file. By default, text previews stop at 64 KiB or 32,768 characters, whichever comes first. Downloads have a default limit of 64 MiB per file.
 
-If the list is empty, check the installation path, browser profile, gateway address and port. When persistent user storage is unavailable, [the panel](../public/native/boot.mjs#L1233-L1251) disables browsing and import.
+If the list is empty, check the installation path, browser profile, gateway address and port. When persistent user storage is unavailable, [the panel](../public/native/boot.mjs#L1234-L1252) disables browsing and import.
 
 <details>
 <summary>Tests and exports for user-files.mjs</summary>
@@ -245,7 +245,7 @@ If the list is empty, check the installation path, browser profile, gateway addr
 
 **The Web Client normally reads archive ranges from your installation, even with `?opfs=1`.** The [cache](../public/native/opfs-import.mjs) verifies copies against [whole-file digests](ARCHITECTURE-64BIT.md#security-isolation-contract). The live folder manifest omits those digests.
 
-To check whether an archive qualifies, look for its `sha256` field in `/native/archive/manifest`. For entries with a digest, [startup](../public/native/boot.mjs#L2422-L2432) also checks for the browser’s origin-private file system (OPFS) and the compiled reader exports.
+To check whether an archive qualifies, look for its `sha256` field in `/native/archive/manifest`. For entries with a digest, [startup](../public/native/boot.mjs#L2423-L2433) also checks for the browser’s origin-private file system (OPFS) and the compiled reader exports.
 
 | Game page | Behavior |
 | --- | --- |

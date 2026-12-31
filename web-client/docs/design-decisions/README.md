@@ -54,7 +54,7 @@ The [layout path](../../native/source/engine/client/library/clientUserInterface/
 
 - **Chat tabs.** The game reads [layout versions 0003 through 0006](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiSettings.cpp#L643-L675). [Versions 0003 through 0005](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiSettings.cpp#L371-L425) use older channel IDs, so the game discards their chat tab settings.
 - **Window positions.** If the saved dimensions differ from the current render resolution, the [layout reader](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiSettings.cpp#L328-L366) ignores saved sizes and positions. Set the resolution before rearranging windows.
-- **Toolbar and pet bar.** The [browser saves these positions separately](../../public/native/boot.mjs#L1140-L1158). When the game starts at a previously used resolution, it can restore the bars while keeping the latest shortcuts and chat settings.
+- **Toolbar and pet bar.** The [browser saves these positions separately](../../public/native/boot.mjs#L1141-L1159). When the game starts at a previously used resolution, it can restore the bars while keeping the latest shortcuts and chat settings.
 
 ### Save intervals
 

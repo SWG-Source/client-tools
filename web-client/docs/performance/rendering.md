@@ -23,7 +23,7 @@ The renderer translates material passes, buffer bindings and indexed draws into 
 
 The [graphics loader](../../native/source/engine/client/library/clientGraphics/src/win32/Graphics.cpp#L248-L291) selects the renderer. The [WebGL implementation](../../native/graphics/webgl/draw/Api.inc) checks that the API table occupies 119 pointer-sized slots. Some optional slots are empty, including the generic instanced draw entry. Repeated meshes use a separate path.
 
-[Device setup](../../native/graphics/webgl/draw/State.inc#L289-L355) requires at least 16 fragment texture units and 13 vertex attributes. It requests depth and stencil buffers and preserves the drawing buffer for screenshots and other readbacks. User clip planes are unavailable.
+[Device setup](../../native/graphics/webgl/draw/State.inc#L291-L357) requires at least 16 fragment texture units and 13 vertex attributes. It requests depth and stencil buffers and preserves the drawing buffer for screenshots and other readbacks. User clip planes are unavailable.
 
 [Web Client build script](../../native/build-web.sh) · [Renderer and shader translator](../../native/graphics/webgl/build.sh) · [WebGL 2 and canvas transfer](../../native/app/build-app.sh)
 
@@ -31,7 +31,7 @@ The [graphics loader](../../native/source/engine/client/library/clientGraphics/s
 
 ### Wireframe mode
 
-In wireframe mode, a square panel shows a diagonal where the [quad renderer](../../native/graphics/webgl/draw/Buffers.inc#L525-L541) splits it into two triangles.
+In wireframe mode, a square panel shows a diagonal where the [quad renderer](../../native/graphics/webgl/draw/Buffers.inc#L528-L544) splits it into two triangles.
 
 WebGL 2 has no polygon line mode. The renderer [draws triangle edges as lines](../../native/graphics/webgl/draw/Wireframe.inc#L1-L56) and skips triangles with repeated indices, including strip connectors. Lines retain the depth test but have no front or back face, so back edges can appear.
 
@@ -65,7 +65,7 @@ With occlusion enabled, a **160 × 90 depth grid** can reject objects behind sol
 
 Several faces can cover a cell together. The visibility test uses the farthest depth needed to cover the entire cell. A single near corner therefore cannot hide an object behind the rest of that cell. If coverage is uncertain, the object stays visible as the camera moves.
 
-[Camera flags in RenderWorld](../../native/source/engine/client/library/clientGraphics/src/shared/RenderWorld.cpp#L907-L922) · [Visibility through openings](../../native/platform/sdk-replacements/visibility/src/SwgVisibility.cpp#L1073-L1168) · [Depth grid](../../native/platform/sdk-replacements/visibility/src/DepthTiles.h) · [Space scenes](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L717)
+[Camera flags in RenderWorld](../../native/source/engine/client/library/clientGraphics/src/shared/RenderWorld.cpp#L907-L922) · [Visibility through openings](../../native/platform/sdk-replacements/visibility/src/SwgVisibility.cpp#L1073-L1168) · [Depth grid](../../native/platform/sdk-replacements/visibility/src/DepthTiles.h) · [Space scenes](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L720)
 
 </details>
 
@@ -83,8 +83,8 @@ The [primitive sorter](../../native/source/engine/client/library/clientGraphics/
 | Geometry | Conditions and limits |
 | --- | --- |
 | Terrain | [Static batches](../../native/source/engine/client/library/clientTerrain/src/shared/appearance/ClientTerrainStaticBatches.inc) use nine vertices per tile by default and target 4,096 tiles per page. The 7,281-tile limit keeps the page at 65,529 vertices, below the reserved 16-bit index. The renderer can [update only the changed range](../../native/graphics/webgl/draw/Buffers.inc#L143-L152). |
-| Particles | `[ClientParticle] mergeNeighbours` is on by default. [Adjacent emitters](../../native/source/engine/client/library/clientGraphics/src/shared/ShaderPrimitiveSorter.cpp#L973-L1001) must share a single non-heat pass, shader, lights and fade. The [emitter](../../native/source/engine/client/library/clientParticle/src/shared/ParticleEmitter.cpp#L392-L437) combines quads in order, up to 5,000 particles per run. |
-| Repeated meshes | With `[ClientGraphics] mergeObjects` enabled, the [sorter](../../native/source/engine/client/library/clientGraphics/src/shared/ShaderPrimitiveSorter.cpp#L855-L890) finds adjacent, unfaded copies of the same mesh and pass. The [instanced draw path](../../native/graphics/webgl/draw/Instances.inc) splits the run when lighting changes and sends [up to 113 transforms](../../native/graphics/webgl/translator/SwgProgram.h#L24-L30) per call. |
+| Particles | `[ClientParticle] mergeNeighbours` is on by default. [Adjacent emitters](../../native/source/engine/client/library/clientGraphics/src/shared/ShaderPrimitiveSorter.cpp#L980-L1008) must share a single non-heat pass, shader, lights and fade. The [emitter](../../native/source/engine/client/library/clientParticle/src/shared/ParticleEmitter.cpp#L392-L437) combines quads in order, up to 5,000 particles per run. |
+| Repeated meshes | With `[ClientGraphics] mergeObjects` enabled, the [sorter](../../native/source/engine/client/library/clientGraphics/src/shared/ShaderPrimitiveSorter.cpp#L862-L897) finds adjacent, unfaded copies of the same mesh and pass. The [instanced draw path](../../native/graphics/webgl/draw/Instances.inc) splits the run when lighting changes and sends [up to 113 transforms](../../native/graphics/webgl/translator/SwgProgram.h#L24-L30) per call. |
 
 The renderer draws the meshes separately if the shader cannot use those transforms or the indices need rewriting.
 
@@ -109,7 +109,7 @@ The [interface renderer](../../native/source/engine/client/library/clientUserInt
 
 ## Lighting
 
-The [sign-in controls](../PLAYING.md#lighting) select five optional WebGL 2 effects. The [shader capability](../../native/graphics/webgl/draw/Api.inc) stays at 2.0 so the game continues to select compatible material binaries. The Web Client uses the managers’ CPU calculations and supplies its own GLSL ES 3.00 programs, textures and uniforms. The desktop render targets and shader registers are separate.
+The [sign-in controls](../PLAYING.md#lighting) select five optional WebGL 2 effects. The [shader capability](../../native/graphics/webgl/draw/Api.inc#L23) stays at 2.0 so the game continues to select compatible material binaries. The Web Client uses the managers’ CPU calculations and supplies its own GLSL ES 3.00 programs, textures and uniforms. The desktop render targets and shader registers are separate.
 
 In the game page’s developer console, run `__swgLightingSnapshot()`. In MULTI, select the frame for the character you want to inspect. The result might look like this after an outdoor scene.
 
@@ -121,22 +121,22 @@ In the game page’s developer console, run `__swgLightingSnapshot()`. In MULTI,
 
 ### World pass
 
-[GroundScene](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp) brackets the world draw, ending before labels and the HUD. The [frame data](../../native/source/engine/client/library/clientGame/src/shared/scene/WebWorldLighting.h) comes from the active perspective camera and environment. Loading screens, structure placement, letterboxed scenes and space skip this path. An indoor or underwater camera permits only occlusion and room reflections. With the camera outside, the depth pass also covers rooms visible through doorways. Transparent surfaces without depth writes can inherit shading from the surface behind them.
+[GroundScene](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L2601-L2618) brackets the world draw, ending before labels and the HUD. The [frame data](../../native/source/engine/client/library/clientGame/src/shared/scene/WebWorldLighting.h#L111-L165) comes from the active perspective camera and environment. Loading screens, structure placement, letterboxed scenes and space skip this path. An indoor or underwater camera permits only occlusion and room reflections. With the camera outside, the depth pass also covers rooms visible through doorways. Transparent surfaces without depth writes can inherit shading from the surface behind them.
 
 | Effect | Input and limits |
 | --- | --- |
-| Cascaded shadows | The [caster list](../../native/source/engine/client/library/clientGame/src/shared/scene/WebShadowCasters.h) uses loaded, opaque, shadow-casting static triangles at the current level of detail. Four 1,024 × 1,024 tiles cover up to 120 m. Each tile filters nine depth samples without crossing the tile boundary. Hidden and fading meshes are excluded. In-game volumetric mesh shadows take priority over cascades. Animated bodies retain the game’s shadow path. |
-| Ambient occlusion | Sixteen screen-space samples use a 1.2 m radius. The shader estimates normals from the nearer depth neighbors at each edge. Occlusion fades between 85 and 160 m. Offscreen geometry contributes nothing. |
-| Atmospheric haze | The renderer combines height, distance, planet settings and the direction and color of the main light. The sky, clear depth and existing material fog keep their own rendering paths. |
+| Cascaded shadows | The [caster list](../../native/source/engine/client/library/clientGame/src/shared/scene/WebShadowCasters.h#L51-L151) uses loaded, opaque, shadow-casting static triangles at the current level of detail. The [four cascades](../../native/source/engine/client/library/clientGraphics/src/shared/NextGen/CascadedShadowMapManager.cpp#L735-L840) cover up to 120 m. Each tile is 1,024 × 1,024 pixels. Each tile filters nine depth samples without crossing the tile boundary. Hidden and fading meshes are excluded. In-game volumetric mesh shadows take priority over cascades. Animated bodies retain the game’s shadow path. |
+| Ambient occlusion | The [sample kernel](../../native/source/engine/client/library/clientGraphics/src/shared/NextGen/AmbientOcclusionManager.cpp#L470-L489) supplies 16 offsets within a 1.2 m radius. The shader estimates normals from the nearer depth neighbors at each edge. Occlusion fades between 85 and 160 m. Offscreen geometry contributes nothing. |
+| Atmospheric haze | The renderer combines height, distance, [planet settings](../../native/source/engine/client/library/clientGraphics/src/shared/NextGen/AtmosphereWaterManager.cpp#L352-L440) and the direction and color of the main light. Pixels at clear depth are skipped. The haze adds to any fog already applied by the material. |
 
-The [receiver](../../native/graphics/webgl/draw/WebLightingPass.inc) copies depth once for all three effects. It reconstructs view-space depth from the camera projection, then blends the result over the scene without reading back color. A 3,840 × 2,160 depth-stencil texture occupies **31.64 MiB** at four bytes per pixel. The [shadow atlas](../../native/graphics/webgl/draw/WebShadowAtlas.inc) adds 4,194,304 depth texels. These targets belong to each client, including in MULTI. With all three effects off, the renderer allocates neither target.
+The [receiver](../../native/graphics/webgl/draw/WebLightingPass.inc#L172-L269) copies depth once for all three effects. A target without 24-bit depth and 8-bit stencil skips this pass. It reconstructs view-space depth from the camera projection, then blends the result over the scene without reading back color. A 3,840 × 2,160 depth-stencil texture occupies **31.64 MiB** at four bytes per pixel. The [shadow atlas](../../native/graphics/webgl/draw/WebShadowAtlas.inc) adds 4,194,304 depth texels. These targets belong to each client, including in MULTI. With all three effects off, the renderer allocates neither target.
 
 ### Material selection
 
 The [material selector](../../native/graphics/webgl/draw/WebMaterials.inc) checks the shader pair, sampler layout and bound textures on each eligible draw. It keeps the original program available if a variant fails to link or the material does not match.
 
-- **Indoor reflections** use the active cell’s existing `ENVM` cubemap. [Box projection](../../native/source/engine/client/library/clientGraphics/src/shared/NextGen/ReflectionProbeManager.cpp) corrects the lookup direction using the room bounds. The renderer restores the parent room’s bounds on portal exit. It captures no new cubemaps.
-- **Water highlights** use the main light and four animated wave slopes in the [water shader](../../native/graphics/webgl/program/WebMaterials.h). A water draw must supply the expected surface texture, two normal stages and an environment map. Lava and unsupported materials keep their authored shaders.
+- **Indoor reflections** use the active cell’s existing `ENVM` cubemap. [Box projection](../../native/source/engine/client/library/clientGraphics/src/shared/NextGen/ReflectionProbeManager.cpp#L459-L505) corrects the lookup direction using the room bounds. The renderer restores the parent room’s bounds on portal exit. It captures no new cubemaps.
+- **Water highlights** use the main light and [four animated wave slopes](../../native/source/engine/client/library/clientGraphics/src/shared/NextGen/AtmosphereWaterManager.cpp#L684-L697) in the [water shader](../../native/graphics/webgl/program/WebMaterials.h#L110-L147). A water draw must supply the expected surface texture, two normal stages and an environment map. Lava and unsupported materials keep their authored shaders.
 
 [Lighting tests](../../native/graphics/webgl/README.md#lighting-tests) · [Frame measurements](measurements.md)
 
@@ -153,7 +153,7 @@ The pass records the program and its sampler types. A missing stage, unsupported
 <details>
 <summary>Supported programs and translation checks</summary>
 
-[Material passes](../../native/graphics/webgl/draw/Shaders.inc#L390-L455) · [Blending, depth and stencil](../../native/graphics/webgl/draw/Shaders.inc#L155-L185)
+[Material passes](../../native/graphics/webgl/draw/Shaders.inc#L396-L472) · [Blending, depth and stencil](../../native/graphics/webgl/draw/Shaders.inc#L160-L190)
 
 - **Vertex programs.** The [vertex translator](../../native/graphics/webgl/translator/Vertex.cpp) recognizes twelve [terrain programs](../../native/graphics/webgl/translator/Terrain.inc) by size and content fingerprint. For other programs it parses a subset of [assembly and HLSL](../../native/graphics/webgl/translator/VertexSource.inc), follows supported includes and resolves constant branches. It caches successful translations and failures by source fingerprint, so a repeated failure needs no second parse.
 - **Pixel programs.** The [pixel translator](../../native/graphics/webgl/translator/Pixel.cpp) reads instructions for supported `ps_1_1`, `ps_1_4` and `ps_2_0` programs. It checks instruction lengths, registers and outputs, then emits GLSL ES that incorporates the pass’s alpha test and fog.
@@ -170,7 +170,7 @@ The renderer uses this subtraction only when the view matrix agrees with the cam
 
 The vertex code adjusts pixel centers and converts clip depth with `z = 2z − w`. Rendering into a texture flips the vertical axis, so the renderer also reverses which winding counts as front-facing.
 
-[Camera transforms](../../native/graphics/webgl/draw/State.inc#L116-L148) · [Face culling](../../native/graphics/webgl/draw/State.inc#L165-L170)
+[Camera transforms](../../native/graphics/webgl/draw/State.inc#L117-L149) · [Face culling](../../native/graphics/webgl/draw/State.inc#L166-L171)
 
 </details>
 
@@ -209,7 +209,7 @@ Once a program links, the renderer draws a zero-area triangle to exercise it wit
 
 A surface needed before its program is ready can still wait for a link or require compilation on demand.
 
-[Translation worker](../../native/graphics/webgl/draw/Shaders.inc#L28-L35) · [Link scheduler](../../native/graphics/webgl/draw/Ahead.inc) · [Candidate pairs](../../native/graphics/webgl/draw/AheadPairs.inc) · [Completed links](../../native/graphics/webgl/program/LinkAhead.inc)
+[Translation worker](../../native/graphics/webgl/draw/Shaders.inc#L29-L36) · [Link scheduler](../../native/graphics/webgl/draw/Ahead.inc) · [Candidate pairs](../../native/graphics/webgl/draw/AheadPairs.inc) · [Completed links](../../native/graphics/webgl/program/LinkAhead.inc)
 
 </details>
 
@@ -220,10 +220,10 @@ Two consecutive draws can use the same texture without binding it twice. The des
 <details>
 <summary>Lighting, bindings, framebuffers, uniforms and errors</summary>
 
-- **Lights.** The [desktop sorter](https://github.com/SWG-Source/client-tools/blob/ea41440e357b7f17531f77ddbf3d87c43703de73/src/engine/client/library/clientGraphics/src/shared/ShaderPrimitiveSorter.cpp#L1130-L1145) rebuilds the active light list for each call. The Web Client [compares light masks](../../native/source/engine/client/library/clientGraphics/src/shared/ShaderPrimitiveSorter.cpp#L1438-L1459) and reuses the list for objects under the same lights. [`skipEqualLights`](../../native/source/engine/client/library/clientGraphics/src/shared/ShaderPrimitiveSorter.cpp#L241-L258) is on by default. The comparison resets at each phase boundary.
+- **Lights.** The [desktop sorter](https://github.com/SWG-Source/client-tools/blob/ea41440e357b7f17531f77ddbf3d87c43703de73/src/engine/client/library/clientGraphics/src/shared/ShaderPrimitiveSorter.cpp#L1130-L1145) rebuilds the active light list for each call. The Web Client [compares light masks](../../native/source/engine/client/library/clientGraphics/src/shared/ShaderPrimitiveSorter.cpp#L1472-L1493) and reuses the list for objects under the same lights. [`skipEqualLights`](../../native/source/engine/client/library/clientGraphics/src/shared/ShaderPrimitiveSorter.cpp#L248-L265) is on by default. The comparison resets at each phase boundary.
 - **Bindings.** Like the [desktop state cache](../../native/source/engine/client/application/Direct3d9/src/win32/Direct3d9_StateCache.cpp), the [WebGL state cache](../../native/graphics/webgl/draw/GlState.h) tracks bindings, the viewport, masks and other state. It skips duplicate changes and queries WebGL only for unknown values. Context loss invalidates the cache.
-- **Targets.** [Framebuffer attachments](../../native/graphics/webgl/draw/State.inc#L193-L222) normally stay in place until the selected cube face, mip level or size changes.
-- **Programs.** A [1,024-slot table](../../native/graphics/webgl/program/SwgProgram.cpp#L36-L58) checks the full program ID. On a collision the renderer searches a linked list. For a changed uniform array it skips matching registers at both ends and uploads the remaining span in one call.
+- **Targets.** [Framebuffer attachments](../../native/graphics/webgl/draw/State.inc#L194-L223) normally stay in place until the selected cube face, mip level or size changes.
+- **Programs.** A [1,024-slot table](../../native/graphics/webgl/program/SwgProgram.cpp#L38-L60) checks the full program ID. On a collision the renderer searches a linked list. For a changed uniform array it skips matching registers at both ends and uploads the remaining span in one call.
 - **Errors.** [Setup checks](../../native/graphics/webgl/draw/Common.h#L59-L98) remain strict. During rendering, `[Direct3d9] lazyGlChecks` is on by default and skips queries after individual groups of calls. Direct presentation favors checks when the GPU has caught up. An error can restore detailed checks.
 
 </details>
@@ -245,7 +245,7 @@ The desktop renderer appends vertices to shared storage and discards its content
 
 When the browser accepts a view of the whole heap, the [WebAssembly bindings](../../native/platform/wasm/webgl/library_swg_webgl_views.js) pass that view with a byte offset and length. Otherwise they create a smaller view. Reusing the view saves a JavaScript allocation. The upload still transfers the bytes to the GPU.
 
-The [indexed draw path](../../native/graphics/webgl/draw/Buffers.inc#L464-L524) can cache the lowest and highest index until the next upload. If those bounds cannot establish that the draw is valid, it scans the requested subset.
+The [indexed draw path](../../native/graphics/webgl/draw/Buffers.inc#L467-L527) can cache the lowest and highest index until the next upload. If those bounds cannot establish that the draw is valid, it scans the requested subset.
 
 WebGL reserves `0xffff` for primitive restart in a 16-bit draw. If the game uses that value as a vertex index or supplies a negative base, the renderer rebuilds the draw with 32-bit indices.
 
@@ -286,9 +286,9 @@ Eligible textures reach the GPU as compressed blocks when the browser supports t
 
 Compressed storage requires power-of-two dimensions divisible by four. Render targets and volume textures are ineligible.
 
-[Sampler setup](../../native/graphics/webgl/draw/Shaders.inc#L222-L275) limits anisotropic filtering to the browser’s maximum and reuses the sampler parameters until a setting changes.
+[Sampler setup](../../native/graphics/webgl/draw/Shaders.inc#L227-L280) limits anisotropic filtering to the browser’s maximum and reuses the sampler parameters until a setting changes.
 
-When [Direct3D binds no texture](../../native/source/engine/client/application/Direct3d9/src/win32/Direct3d9_StaticShaderData.cpp#L630-L652), [eligible empty stages](../../native/graphics/webgl/draw/NullStage.h) sample opaque black. The Web Client supplies a [cached one-pixel texture](../../native/graphics/webgl/draw/Shaders.inc#L194-L218) of the declared type so WebGL can complete the draw.
+When [Direct3D binds no texture](../../native/source/engine/client/application/Direct3d9/src/win32/Direct3d9_StaticShaderData.cpp#L630-L652), [eligible empty stages](../../native/graphics/webgl/draw/NullStage.h) sample opaque black. The Web Client supplies a [cached one-pixel texture](../../native/graphics/webgl/draw/Shaders.inc#L199-L223) of the declared type so WebGL can complete the draw.
 
 </details>
 
@@ -322,7 +322,7 @@ The canvas uses one sample per pixel. Where the [saved antialiasing setting](../
 
 The [gamma pass](../../native/graphics/webgl/draw/Gamma.inc) saves the original image. The [restore step](../../native/graphics/webgl/draw/Gamma.inc#L148-L169) reuses a successful framebuffer check until a resize or context reset and retries failed checks. Each corrected frame still requires its own restore.
 
-[Presentation sequence](../../native/graphics/webgl/draw/State.inc#L371-L401)
+[Presentation sequence](../../native/graphics/webgl/draw/State.inc#L373-L403)
 
 </details>
 
@@ -364,7 +364,7 @@ Direct presentation allows one unfinished frame by default. Setting `[Direct3d9]
 <details>
 <summary>Fence checks and resource reuse</summary>
 
-Direct presentation [inserts a fence](../../native/graphics/webgl/draw/State.inc#L17-L46) before flushing WebGL commands. After the browser can display the frame, [FrameGate](../../native/graphics/webgl/draw/FrameGate.h) checks the fences. With `directUnfinishedFrames=1` the worker normally waits only for the older of the two most recent frames.
+Direct presentation [inserts a fence](../../native/graphics/webgl/draw/State.inc#L18-L47) before flushing WebGL commands. After the browser can display the frame, [FrameGate](../../native/graphics/webgl/draw/FrameGate.h) checks the fences. With `directUnfinishedFrames=1` the worker normally waits only for the older of the two most recent frames.
 
 The worker yields between checks and stops waiting after about one second. If the newest fence has already signaled, the worker deletes it too, saving a check on the next frame.
 
@@ -383,7 +383,7 @@ If the page reports that the game has stopped, restart and sign in again. A disc
 <details>
 <summary>Context loss and restart advice</summary>
 
-The [renderer discards device state](../../native/graphics/webgl/draw/State.inc#L63-L83) and sends a [loss notification](../../native/graphics/webgl/draw/PresentBridge.inc#L122-L126). The page [stops the session](../../public/native/boot.mjs#L2223-L2239) and [records the time](../../public/native/boot.mjs#L1515-L1520) so it can offer more specific advice if the context fails again within five minutes.
+The [renderer discards device state](../../native/graphics/webgl/draw/State.inc#L64-L84) and sends a [loss notification](../../native/graphics/webgl/draw/PresentBridge.inc#L122-L126). The page [stops the session](../../public/native/boot.mjs#L2224-L2240) and [records the time](../../public/native/boot.mjs#L1516-L1521) so it can offer more specific advice if the context fails again within five minutes.
 
 </details>
 
@@ -439,7 +439,7 @@ Compare samples only if their `id` values match. A rising `failed` count indicat
 <details>
 <summary>Display counters</summary>
 
-In direct mode, the [screen snapshot](../../public/native/boot.mjs#L1401-L1445) reports a worker counter that the page samples periodically. In copy mode, it counts successful paints and accumulates the page’s painting time in `displayMs`.
+In direct mode, the [screen snapshot](../../public/native/boot.mjs#L1402-L1446) reports a worker counter that the page samples periodically. In copy mode, it counts successful paints and accumulates the page’s painting time in `displayMs`.
 
 Neither counter measures GPU time or confirms how many frames reached the monitor.
 

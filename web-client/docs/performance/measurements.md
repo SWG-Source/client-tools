@@ -68,7 +68,7 @@ In the synthetic [recorder test](../../test/perf-parts.test.js#L34-L46), the gam
 ## Session recording
 
 1. [Start the Web Client](../../native/README.md#launch-verification) and [choose the patched folder](../PLAYING.md#game-files). If you need a server override, select **Use server for play** first.
-2. Open [`/native/?perf=1`](../../public/native/boot.mjs#L1675-L1701) at the same gateway address and sign in through the game. Once the world loads, open **Frame stats** on the right and look for **game frames**. The **page frames** label means the recorder is measuring browser callbacks. Close the panel before timing.
+2. Open [`/native/?perf=1`](../../public/native/boot.mjs#L1676-L1702) at the same gateway address and sign in through the game. Once the world loads, open **Frame stats** on the right and look for **game frames**. The **page frames** label means the recorder is measuring browser callbacks. Close the panel before timing.
 3. Keep the tab visible as you hold the view still, turn toward a landmark and walk a fixed route. Note the time of each action along with the build, browser, GPU, render size, display refresh rate, frame limit and graphics settings.
 4. Before leaving the page, choose **Frame stats** → **Download records** to save `swg-frames.jsonl`. Log out before stopping the gateway.
 5. Change one variable and repeat with the same character, lighting, view and route. Then reverse the run order. Separate first visits from returns and report any runs where the views differed.

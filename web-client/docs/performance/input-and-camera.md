@@ -46,7 +46,7 @@ Some short frames fall between mouse reports. The Web Client keeps up to 50 ms o
 
 - Compare the [free cursor](../../native/platform/engine/shared/library/sharedFoundation/src/linux/Win32User.cpp#L3976-L3996) with [locked motion](../../native/platform/engine/shared/library/sharedFoundation/src/linux/Win32User.cpp#L4011-L4047), [DirectInput counts](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L470-L492) and the [UI cursor](../../native/source/engine/client/library/clientObject/src/shared/graphics/MouseCursor.cpp#L112-L152).
 - Inspect the [DPI and page zoom estimate](../../native/platform/wasm/win32/js/library_swg_win32.js#L527-L586) and the [half-count test](../../native/app/tests/input_lane_test.cpp#L350-L355).
-- [GroundScene converts motion to angles](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L1843-L1867). Pitch uses viewport height and a factor of 0.4. The [smoothing code](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L1858-L1890) applies the [short-frame limit](../../native/source/engine/shared/library/sharedFoundation/src/shared/FrameRule.h#L72-L82).
+- [GroundScene converts motion to angles](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L1846-L1870). Pitch uses viewport height and a factor of 0.4. The [smoothing code](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L1861-L1893) applies the [short-frame limit](../../native/source/engine/shared/library/sharedFoundation/src/shared/FrameRule.h#L72-L82).
 
 </details>
 
@@ -102,7 +102,7 @@ From stop 4, a **+240 wheel report** moves the camera two stops to 2. An explici
 
 The [wheel converter](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L285-L296) uses a nonzero `wheelDeltaY` when available. Otherwise it reverses the sign of `deltaY` and counts 40 units per line, 120 per page or 120 per 100 pixels. A single report can carry up to 32,767 notches in either direction.
 
-Trace the [signed remainder](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L508-L536) through [widget scrolling](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiIoWin.cpp#L754-L768) and [ground controls](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L1759-L1796). Compare the [wheel tests](../../native/app/tests/input_lane_test.cpp#L465-L509) with the [zoom command rule](../../native/source/engine/client/library/clientGame/src/shared/camera/CameraZoom.h#L6-L18).
+Trace the [signed remainder](../../native/platform/engine/client/library/clientDirectInput/src/linux/library_swg_dinput.js#L508-L536) through [widget scrolling](../../native/source/engine/client/library/clientUserInterface/src/shared/core/CuiIoWin.cpp#L754-L768) and [ground controls](../../native/source/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp#L1762-L1799). Compare the [wheel tests](../../native/app/tests/input_lane_test.cpp#L465-L509) with the [zoom command rule](../../native/source/engine/client/library/clientGame/src/shared/camera/CameraZoom.h#L6-L18).
 
 </details>
 
