@@ -77,7 +77,16 @@ async function launcher(t, preset, saved = null, cachedPage = false) {
 }
 
 test('a cached page without lighting controls can still sign in', async t => {
-  const { writes } = await launcher(t, { native: '/native/' }, '1', true);
+  const { get, writes } = await launcher(t, { native: '/native/' }, '1', true);
+  const targets = [];
+  window.location = { assign(url) {
+    targets.push(url);
+    throw Error('Navigation cancelled');
+  } };
+  await get('credentials').onsubmit({ preventDefault() {} });
+  assert.deepEqual(targets, ['/native/']);
+  assert.equal(get('submit').disabled, false);
+  assert.equal(get('account').readOnly, false);
   assert.deepEqual(writes, []);
 });
 

@@ -407,7 +407,8 @@ let unlockTimer;
 function lockSignIn(on) {
   clearTimeout(unlockTimer);
   signingIn = account.readOnly = $('password').readOnly = on;
-  $('lighting').inert = on;
+  const lighting = $('lighting');
+  if (lighting) lighting.inert = on;
   $('choose-folder').disabled = on;
   submit.disabled = on || !filesReady || nativeStops || checking || !preset || selectingFolder || serverBusy;
   submit.setAttribute('aria-busy', String(on));
