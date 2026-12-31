@@ -887,6 +887,7 @@ function signInCfg({ username, password } = {}) {
   return '[ClientGame]\n\tloginClientID="' + username + '"\n' +
     (plain(password) ? '\tloginClientPassword="' + password + '"\n\tautoConnectToLoginServer=true\n' : '');
 }
+
 // The display keys of the settings files, last value wins (ConfigFile).
 const DISPLAY_KEYS = { clientgraphics: { screenwidth: 'width', screenheight: 'height' }, clientuserinterface: { uiscalingfactor: 'uiScale' } };
 function installedDisplay(texts) {
@@ -2494,6 +2495,7 @@ export async function boot(doc = document) {
     }
     startup?.phase('Preparing the first frame…');
     if (userProfile.managed) userProfile.running = () => !runtimeEnded;
+    applyLighting(Module);
     const ran = Module.callMain(launchArgs);
     if (startup) {
       if (config.present === 'draw' && !crashed && !runtimeEnded) startup.running(() => screenSnapshot(Module));
@@ -2567,6 +2569,32 @@ export async function boot(doc = document) {
     if (activeBootAbort === bootAbort) activeBootAbort = undefined;
     publishTelemetry();
   }
+}
+
+// Only the launcher’s five bits cross into the renderer, before callMain.
+// A diagnostic read must not keep a previous client or its Wasm memory alive.
+function applyLighting(module) {
+  let requested = 0;
+  if (typeof module._swg_web_lighting === 'function') {
+    let saved;
+    try { saved = globalThis.localStorage.getItem('swgWebLighting'); } catch {}
+    if (/^(?:\d|[12]\d|3[01])$/.test(saved)) {
+      requested = Number(saved);
+      module._swg_web_lighting(requested);
+    }
+  }
+  try {
+    const ref = new WeakRef(module);
+    const names = ['shadows', 'occlusion', 'reflections', 'haze', 'water'];
+    const effects = mask => names.filter((_, i) => mask & (1 << i));
+    Object.defineProperty(globalThis, '__swgLightingSnapshot', {
+      __proto__: null, configurable: true,
+      value: () => {
+        const seen = ref.deref()?._swg_web_lighting_seen?.();
+        return Number.isInteger(seen) ? { requested: effects(requested), seen: effects(seen) } : null;
+      },
+    });
+  } catch {} // Diagnostics are optional on older browsers.
 }
 
 if (globalThis.document?.getElementById('status')) {

@@ -196,7 +196,7 @@ The [module reference](NATIVE-MODULES.md) lists exports and tests. Use `globalTh
 | Source file | Route | Size | Exports | Role & wiring |
 | --- | --- | ---: | ---: | --- |
 | `public/native/audio-zones.mjs` | `/native/native-audio-zones.mjs` | 13,275 B | 6 | Audio parameters and footstep surfaces. Standalone. |
-| `public/native/boot.mjs` | `/native/native-boot.mjs` | 121,715 B | 10 | Host entry, launch, filesystem, relay and diagnostics. |
+| `public/native/boot.mjs` | `/native/native-boot.mjs` | 122,801 B | 10 | Host entry, launch, filesystem, relay and diagnostics. |
 | `public/native/frustum-hiz-cull.mjs` | `/native/native-frustum-hiz-cull.mjs` | 55,724 B | 39 | Frustum, depth pyramid and sort keys. Standalone. |
 | `public/native/haptics.mjs` | `/native/native-haptics.mjs` | 11,167 B | 2 | Gamepad rumble through `Module.SWGHAPTICS`. |
 | `public/native/stock.mjs` | `/native/native-stock.mjs` | 19,111 B | 3 | Stock settings and profile filters shared with Node. |

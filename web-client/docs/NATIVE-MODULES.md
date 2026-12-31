@@ -85,7 +85,7 @@ If you see `cannot seal archive catalog`, count all entries in `files` and any i
   - Functions and objects · `attachUserProfile`, `bindArchives`, `boot`, `checkLaunch`,
     `createBootTelemetry`, `displayOptions`, `hasArchiveExports`, `launchText`, `sameLaunch`,
     `screenSnapshot`
-- **Source size** · 121,715 bytes
+- **Source size** · 122,801 bytes
 
 </details>
 

@@ -334,6 +334,42 @@ function displayFiles(result) {
   submit.disabled = !filesReady || nativeStops || checking || !preset;
 }
 
+// Only the effect bits cross the navigation to the game. The native boot page
+// also reads this key when opened directly or inside the multi-client host.
+function setupLighting() {
+  const key = 'swgWebLighting';
+  const effects = $('lighting-effects');
+  if (!effects) return; // A cached sign-in page may predate the optional controls.
+  const boxes = [...effects.querySelectorAll('input[type="checkbox"]')];
+  const note = $('lighting-note'), hint = note.textContent;
+  function restore(failed = false) {
+    let mask = 0;
+    try {
+      const saved = window.localStorage.getItem(key);
+      if (/^(?:\d|[12]\d|3[01])$/.test(saved)) mask = Number(saved);
+    } catch { failed = true; }
+    for (const box of boxes) box.checked = Boolean(mask & Number(box.value));
+    const count = boxes.filter(box => box.checked).length;
+    $('lighting-count').textContent = count ? count + ' of ' + boxes.length : 'Off';
+    effects.disabled = failed;
+    const message = failed ? 'This browser couldn’t save lighting settings.' : hint;
+    if (note.textContent !== message) note.textContent = message;
+  }
+  effects.onchange = () => {
+    let mask = 0;
+    for (const box of boxes) if (box.checked) mask |= Number(box.value);
+    try { window.localStorage.setItem(key, String(mask)); }
+    catch { return restore(true); }
+    restore();
+  };
+  window.addEventListener('storage', event => {
+    if (event.key === key || event.key === null) restore();
+  });
+  window.addEventListener('pageshow', event => { if (event.persisted) restore(); });
+  restore();
+  $('lighting').hidden = false;
+}
+
 // With the native client installed, signing in here opens it and signs in to the game, with the
 // server and game folder chosen on this page. The game's own sign-in screen opens only if that fails.
 function showNativeSignIn() {
@@ -344,7 +380,7 @@ function showNativeSignIn() {
     account.value = $('password').value = '';
     account.disabled = $('password').disabled = true;
     $('sign-in-fields').querySelector('.login-fields').hidden = true;
-    $('password-hint').textContent = 'Sign in separately inside each client. All clients use this server and game folder. Closing a client discards its local settings and layouts.';
+    $('password-hint').textContent = 'Sign in separately inside each client. All clients use this server and game folder. Closing a client discards its in-game settings and layouts.';
     submit.querySelector('span').textContent = 'Open multiple clients';
     return;
   }
@@ -371,6 +407,7 @@ let unlockTimer;
 function lockSignIn(on) {
   clearTimeout(unlockTimer);
   signingIn = account.readOnly = $('password').readOnly = on;
+  $('lighting').inert = on;
   $('choose-folder').disabled = on;
   submit.disabled = on || !filesReady || nativeStops || checking || !preset || selectingFolder || serverBusy;
   submit.setAttribute('aria-busy', String(on));
@@ -958,6 +995,7 @@ try {
   }
   await setupFiles('status');
   if (preset.native) {
+    setupLighting();
     // As soon as the account field is there, letters go into it. Without game files the server address comes first, as before.
     if (!typing()) {
       if (filesReady) (preset.sharedGpu ? submit : account).focus({ preventScroll: true });
