@@ -1,0 +1,194 @@
+// Exercise the real request loop, synchronous creation and completed queue.
+// A worker pauses inside chunk construction so teardown never depends on timing.
+#include <algorithm>
+#include <cassert>
+#include <cstddef>
+#include <future>
+#include <initializer_list>
+#include <map>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+#define DEBUG_FATAL(condition, message) assert(!(condition))
+#define DEBUG_REPORT_LOG_PRINT(condition, message) ((void)0)
+#define WARNING(condition, message) ((void)0)
+#define NOT_NULL(value) assert(value)
+#define IGNORE_RETURN(value) static_cast<void>(value)
+#define VoidBindSecond(method, arg) [](int) {}
+
+struct Vector { enum { maxXYZ = 1, negativeMaxXYZ = -1 }; };
+struct BoxExtent
+{
+    void setMin(int) {}
+    void setMax(int) {}
+    void grow(int) {}
+    int getLeft() const { return 0; }
+    int getRight() const { return 0; }
+    int getBack() const { return 0; }
+    int getFront() const { return 0; }
+};
+struct Rectangle2d { Rectangle2d(int, int, int, int) {} };
+struct TerrainObject { static void terrainChanged(Rectangle2d) {} };
+
+struct ClientProceduralTerrainAppearance;
+struct Chunk
+{
+    explicit Chunk(ClientProceduralTerrainAppearance &);
+    ClientProceduralTerrainAppearance *owner = nullptr;
+    void setOwner(ClientProceduralTerrainAppearance *value) { assert(!owner); owner = value; }
+    int getBoxExtent() const { return 0; }
+};
+
+struct TerrainQuadTree
+{
+    struct Node
+    {
+        Chunk *stored = nullptr;
+        ~Node() { delete stored; }
+        Chunk *getChunk() { return stored; }
+        void removeChunk(Chunk *chunk, bool destroy)
+        {
+            assert(chunk == stored && destroy);
+            delete stored;
+            stored = nullptr;
+        }
+        void addChunk(Chunk *chunk, int)
+        {
+            assert(!stored && chunk && chunk->owner);
+            stored = chunk;
+        }
+    } node;
+    Node *getTopNode() { return &node; }
+    Node *findChunkNode(int, int, int) { return &node; }
+    Chunk *findChunk(int, int, int) { return node.stored; }
+    void addChunk(Chunk *chunk, int size) { node.addChunk(chunk, size); }
+};
+
+struct ClientProceduralTerrainAppearance
+{
+    using ClientChunk = Chunk;
+    struct ChunkRequestInfo
+    {
+        int m_x = 0, m_z = 0, m_size = 1;
+        mutable Chunk *m_chunk = nullptr;
+    };
+    using ChunkRequestInfoList = std::vector<ChunkRequestInfo>;
+    using ChunkRequestInfoMap = std::multimap<int, ChunkRequestInfo>;
+    enum { RTM0_normal, RTM1_clearingRequests, RTM2_rebuilding };
+
+    // One batch. Exit the real worker loop when it next waits for work.
+    bool m_quitRequestThread = false;
+    struct Gate
+    {
+        bool &quit;
+        void wait() {}
+        void close() { quit = true; }
+    } m_requestGate{m_quitRequestThread};
+    struct Lock
+    {
+        std::mutex mutex;
+        void enter() { mutex.lock(); }
+        void leave() { mutex.unlock(); }
+    } m_requestCriticalSection;
+    ChunkRequestInfoMap pending, *m_pendingChunkRequestInfoMap = &pending;
+    ChunkRequestInfoList completed, *m_completedChunkRequestInfoList = &completed;
+    ChunkRequestInfoList invalidated, *m_invalidateChunkRequestInfoList = &invalidated;
+    std::vector<int> flora, *m_floraManagerList = &flora;
+    bool ms_multiThreadedTerrainGeneration = true, m_lockTerrainLevelOfDetail = true;
+    int m_requestThreadMode = RTM0_normal;
+    std::size_t m_chunksGeneratedThisFrame = 0;
+    TerrainQuadTree tree;
+
+    const std::thread::id gameThread = std::this_thread::get_id();
+    std::promise<void> constructing, resume;
+    bool retired = false;
+    int ownerReads = 0, floraCalls = 0;
+    ClientProceduralTerrainAppearance *getOwner()
+    {
+        assert(!retired && std::this_thread::get_id() == gameThread);
+        ++ownerReads;
+        return this;
+    }
+    void createFlora(Chunk *chunk) { assert(chunk->owner == this); ++floraCalls; }
+    void insertChunkRebuildRequests(ChunkRequestInfoList &) { assert(false); }
+    bool areValidChunkIndices(int, int) { return true; }
+    TerrainQuadTree *getChunkTree() { return &tree; }
+    Chunk *findChunk(int x, int z, int size) { return tree.findChunk(x, z, size); }
+    ClientChunk *createClientChunk(int, int, int, unsigned);
+    void createChunk(int, int, int, unsigned);
+    void threadRoutine();
+    void retrieveCompletedChunkCreationRequests();
+};
+
+Chunk::Chunk(ClientProceduralTerrainAppearance &terrain)
+{
+    if (std::this_thread::get_id() != terrain.gameThread)
+    {
+        terrain.constructing.set_value();
+        terrain.resume.get_future().get();
+    }
+}
+
+#include "terrain.inc"
+
+enum Scenario { Insert, Replace, Duplicate, Clear, Shutdown };
+
+void run(Scenario scenario)
+{
+    ClientProceduralTerrainAppearance terrain;
+    auto &node = terrain.tree.node;
+    if (scenario == Duplicate || scenario == Replace)
+        node.stored = new Chunk(terrain);
+    if (scenario == Replace)
+    {
+        terrain.m_requestThreadMode = terrain.RTM2_rebuilding;
+        terrain.invalidated.emplace_back();
+    }
+    if (scenario == Clear)
+        terrain.m_requestThreadMode = terrain.RTM1_clearingRequests;
+
+    terrain.pending.emplace(1, ClientProceduralTerrainAppearance::ChunkRequestInfo{});
+    std::thread worker(&ClientProceduralTerrainAppearance::threadRoutine, &terrain);
+    terrain.constructing.get_future().get();
+    terrain.retrieveCompletedChunkCreationRequests();
+    assert(terrain.completed.size() == 1 && !terrain.completed.front().m_chunk);
+    assert(terrain.ownerReads == 0);
+
+    // Object properties may already be gone when the appearance waits for
+    // its final terrain request. Release the worker only after this step.
+    if (scenario == Shutdown)
+    {
+        terrain.retired = true;
+        terrain.m_quitRequestThread = true;
+    }
+    terrain.resume.set_value();
+    worker.join();
+    assert(terrain.ownerReads == 0);
+    assert(terrain.completed.size() == 1 && terrain.completed.front().m_chunk);
+    if (scenario == Shutdown)
+    {
+        delete terrain.completed.front().m_chunk;
+        return;
+    }
+    terrain.retrieveCompletedChunkCreationRequests();
+    assert(terrain.completed.empty());
+    assert(terrain.floraCalls == (scenario == Insert ? 1 : 0));
+    if (scenario == Insert || scenario == Replace)
+    {
+        assert(terrain.ownerReads == 1);
+        assert(node.stored && node.stored->owner == &terrain);
+    }
+    else
+        assert(terrain.ownerReads == 0);
+}
+
+int main()
+{
+    ClientProceduralTerrainAppearance terrain;
+    terrain.createChunk(0, 0, 1, 0);
+    assert(terrain.ownerReads == 1 && terrain.floraCalls == 1);
+    assert(terrain.tree.node.stored && terrain.tree.node.stored->owner == &terrain);
+    for (Scenario scenario : {Insert, Replace, Duplicate, Clear, Shutdown})
+        run(scenario);
+}
