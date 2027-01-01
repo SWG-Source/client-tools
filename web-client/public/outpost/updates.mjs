@@ -33,7 +33,7 @@ export function emptySelection(revision, choices) {
   return !!revision && !revision.required.length && !revision.optional.some(ref => choices.includes(ref.project));
 }
 
-// An accent can bring in a palette even if it isn't listed in the collection.
+// An accent or text size can pin a base even if the collection omits it.
 // An ambiguous dependency is left for conflict review.
 function selectedVersions(projects, revision, choices) {
   const versions = new Map();

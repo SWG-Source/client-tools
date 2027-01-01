@@ -8,9 +8,9 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { inflateSync } from 'node:zlib';
 import { createArchiveHandlePool, formatStamp } from '../lib/native-archive-handles.js';
 import { sameRealPath } from '../lib/native-cfg-includes.js';
-import { classicSearchPriority, folderNames, LOOSE_NAME, looseFiles, playerArchives, playerSettings } from '../lib/player-archives.js';
-import { parseSharedFileCfg } from '../lib/native-archives.js';
-import { parseSearchEntries } from '../lib/native-loose.js';
+import { folderNames, LOOSE_NAME, looseFiles, playerArchives, playerSettings } from '../lib/player-archives.js';
+import { playerSearch } from '../lib/player-search.js';
+import { launchSettings } from '../lib/native-app.js';
 import { readTreIndex, TreIndexError } from '../public/outpost/tools/tre-format.mjs';
 
 const MiB = 1024 * 1024;
@@ -32,26 +32,18 @@ function pin(folder, row) {
   return { ...row, length, stamp: formatStamp(stat), outside };
 }
 
-function inventory({ folder, dataFingerprint, paths }) {
+function inventory({ folder, dataFingerprint, paths, selected, sharedGpu }) {
   const names = folderNames(folder);
   const settings = playerSettings(folder, names);
   if (!settings.files.has('client.cfg') || settings.unstable || settings.clash.length || settings.skipped.length)
     throw Error();
-  const { active, maxSearchPriority } = classicSearchPriority(settings.files);
-  for (const [name, cfg] of settings.files) {
-    if (!active.has(name)) continue;
-    const parsed = parseSharedFileCfg(cfg);
-    // Non-default paths and absolute priorities can change the precedence
-    // of a loose file. Avoid guessing which virtual name wins in that case.
-    const text = cfg.toString('latin1');
-    const search = parseSearchEntries(text);
-    if (parsed.rejected.length || search.rejected.length ||
-        search.entries.some(row => row.priority <= maxSearchPriority) ||
-        parsed.entries.some(row => row.priority <= maxSearchPriority && (row.priority > 99 || row.sku > 3)) ||
-        /(?:^|&)\s*(?:searchAbsolute|searchCache|searchPath|search(?:Tree|TOC)_\d\d_0\d+)\s*=/im.test(text))
-      return null;
-  }
-  const mounted = playerArchives(folder, names, settings.files);
+  // Keep the on-disk settings identity below. Only the effective in-memory
+  // settings determine the mount order and loose winners for this launch.
+  const effective = launchSettings(settings.files, selected, sharedGpu);
+  let layout;
+  try { layout = playerSearch(effective); } catch { return null; }
+  if (paths.some(path => layout.preloaded.has(path))) return null;
+  const mounted = playerArchives(folder, names, effective);
   if (mounted.missing.length || mounted.clash.length || mounted.skipped.length || !mounted.rows.length) throw Error();
   const rows = mounted.rows.map(row => pin(folder, row));
   if (rows.some(row => row.length < 36 || (row.name.endsWith('.toc') && row.length > 16 * MiB))) throw Error();
@@ -60,10 +52,10 @@ function inventory({ folder, dataFingerprint, paths }) {
   const cfgKey = [...settings.files].map(([name, data]) => name + ':' + hash(data)).join('\0');
   const fingerprint = hash(JSON.stringify([cfgKey, rows.map(row => [row.name, row.priority, row.stamp])]));
   if (fingerprint !== dataFingerprint) throw Error();
-  const loose = looseFiles(folder, settings.files, rows);
+  const loose = looseFiles(folder, effective, rows);
   if (loose.more || loose.skipped.length) throw Error();
   const overrides = loose.files.filter(row => paths.includes(row.name)).map(row => pin(folder, row));
-  return { rows, overrides, absent: mounted.absent.length };
+  return { rows, overrides, order:layout.order, absent: mounted.absent.length };
 }
 
 // Keep one index at a time. A TOC maps virtual paths to a different file
@@ -72,7 +64,9 @@ async function candidates(paths, inventory, notes) {
   const { rows, overrides } = inventory;
   const containers = new Map(rows.map(row => [row.name, row]));
   const matches = new Map(paths.map(path => [path, []]));
-  const roots = rows.filter(row => row.priority !== null).sort((a, b) => b.priority - a.priority);
+  // Follow exactly the first active occurrence, including equal priorities.
+  // A missing optional archive is skipped by TreeFile.
+  const roots = inventory.order.map(name => containers.get(name)).filter(Boolean);
   if (!roots.length || roots.length > 128) throw Error();
   let records = 0;
   const failures = new Set();
@@ -83,7 +77,7 @@ async function candidates(paths, inventory, notes) {
   }
   for (const row of roots) {
     const { priority } = row;
-    const wanted = paths.filter(path => (matches.get(path)[0]?.priority ?? -1) <= priority);
+    const wanted = paths.filter(path => !matches.get(path).length);
     if (!wanted.length) break;
     try {
       if (row.outside) throw new TreIndexError('The index is outside the selected installation.');
@@ -127,7 +121,7 @@ async function candidates(paths, inventory, notes) {
 async function inspect(request) {
   const { paths } = request;
   const start = inventory(request);
-  if (!start) return unknown(paths, 'Custom file search settings need a manual check in the Web Client.');
+  if (!start) return unknown(paths, 'Review custom search settings and preloaded files in the Web Client.');
   const notes = new Set([
     'Checks installed client files only. Browser overrides, expansion access and the running galaxy can affect play.',
   ]);
@@ -140,16 +134,11 @@ async function inspect(request) {
   });
   try {
     for (const [path, hits] of matches) {
-      const [first, second] = hits;
+      const [first] = hits;
       if (!first) { files.push({ path, status: 'missing' }); continue; }
       if (first.marker === 'ambiguous') {
         files.push({ path, status: 'ambiguous' });
         notes.add('A highest-priority TOC lists the same path more than once. Check the archive with your operator.');
-        continue;
-      }
-      if (second?.priority === first.priority) {
-        files.push({ path, status: 'ambiguous' });
-        notes.add('Multiple providers share the highest priority. Resolve the tie and check again.');
         continue;
       }
       if (first.uncertain) {
@@ -197,8 +186,11 @@ export async function inspectCoverage(context, paths) {
   if (busy) return unknown(paths, 'A client file check is already running. Try again when it finishes.');
   busy = true;
   try {
+    const server = context.selectedServer;
+    const selected = server ? { ip: server.ip, port: server.port } : null;
     const worker = new Worker(new URL(import.meta.url), {
-      workerData: { task: WORK, folder: context.folder, dataFingerprint: context.dataFingerprint, paths },
+      workerData: { task: WORK, folder: context.folder, dataFingerprint: context.dataFingerprint, paths,
+        selected, sharedGpu: context.mode === 'multi' },
       env: {}, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 24 },
     });
     return await new Promise(resolve => {

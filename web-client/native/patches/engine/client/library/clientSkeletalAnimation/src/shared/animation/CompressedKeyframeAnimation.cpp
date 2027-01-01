@@ -22,6 +22,10 @@
 #endif
 #line 10
 #include "clientSkeletalAnimation/CompressedKeyframeAnimation.h"
+#ifdef __EMSCRIPTEN__
+#include "WasmResources.h"
+#include <string.h>
+#endif
 
 #include "clientGraphics/GraphicsDebugFlags.h"
 #include "clientSkeletalAnimation/AnimationEnvironment.h"
@@ -869,6 +873,22 @@ void CompressedKeyframeAnimation::evaluateTransformComponents(int index, Quatern
 
 	m_rotationOperations[static_cast<QuaternionOperationVector::size_type>(index)]->evaluateCurrentTime(m_currentFrameNumber, rotation);
 	m_translationOperations[static_cast<VectorOperationVector::size_type>(index)]->evaluateCurrentTime(m_currentFrameNumber, translation);
+#ifdef __EMSCRIPTEN__
+	// Blend out a small part of the right wrist rotation in mid-gesture.
+	// The eased window is zero at each endpoint. Root motion, messages,
+	// track selection and transitions use the unmodified animation.
+	if (index == m_waveWrist && m_currentFrameNumber > 0.f && m_currentFrameNumber < m_frameCount)
+	{
+		float const t = m_currentFrameNumber / m_frameCount;
+		float const window = 4.f * t * (1.f - t);
+		float const strength = WasmResources::wristBlend();
+		if (strength > 0.f)
+		{
+			rotation = rotation.slerp(Quaternion::identity, strength * window * window);
+			WasmResources::applied(WasmResources::Emote);
+		}
+	}
+#endif
 }
 
 // ----------------------------------------------------------------------
@@ -1067,6 +1087,12 @@ CompressedKeyframeAnimation::CompressedKeyframeAnimation(const CompressedKeyfram
 
 	CompressedKeyframeAnimation::setPlaybackFramesPerSecond(CompressedKeyframeAnimation::getRecordedFramesPerSecond());
 
+#ifdef __EMSCRIPTEN__
+	bool const gentleWave = WasmResources::selection(WasmResources::Emote) &&
+		WasmResources::WaveScope::matches(animationEnvironment.getOwnerObject()) &&
+		skeletalAnimationTemplate->getFrameCount() == 73 && skeletalAnimationTemplate->getFramesPerSecond() == 30.f &&
+		!strcmp(skeletalAnimationTemplate->SkeletalAnimationTemplate::getName().getString(), "appearance/animation/all_b_emt_wave2.ans");
+#endif
 	//-- Construct the operations.
 
 	// Reserve appropriate size.
@@ -1089,6 +1115,10 @@ CompressedKeyframeAnimation::CompressedKeyframeAnimation(const CompressedKeyfram
 		else
 		{
 			const CompressedKeyframeAnimationTemplate::TransformInfo &transformInfo = skeletalAnimationTemplate->getTransformInfo(animationTransformIndex);
+#ifdef __EMSCRIPTEN__
+			if (gentleWave && !strcmp(skeletalAnimationTemplate->getName(transformInfo).getString(), "rwrist"))
+				m_waveWrist = i;
+#endif
 
 			//-- Create the rotation operation.
 			// Determine proper operation to create based on animation/static properties of this transform

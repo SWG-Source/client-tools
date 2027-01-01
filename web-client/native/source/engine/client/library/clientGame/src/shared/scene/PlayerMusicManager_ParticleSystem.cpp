@@ -12,6 +12,10 @@
 #include "clientGraphics/RenderWorld.h"
 #include "clientParticle/ParticleEffectAppearance.h"
 #include "sharedObject/AppearanceTemplateList.h"
+#ifdef __EMSCRIPTEN__
+#include "sharedMath/VectorArgb.h"
+#include "WasmResources.h"
+#endif
 
 // ============================================================================
 //
@@ -87,6 +91,27 @@ void PlayerMusicManager::ParticleSystem::create(CreatureObject *parentObject, st
 			DEBUG_WARNING((m_particleEffectAppearance == NULL), ("Particle effect appearance is NULL: %s", path.c_str()));
 
 			m_particleObject->setAppearance(m_particleEffectAppearance);
+#ifdef __EMSCRIPTEN__
+			// Only new instances created by this performance manager.
+			// Re-enabling a pooled instance must not multiply its tint again.
+			float rgb[3];
+			if (WasmResources::flourishTint(rgb) && (path == "appearance/pt_music_flourish_low_01.prt" ||
+				path == "appearance/pt_music_flourish_medium_01.prt" ||
+				path == "appearance/pt_music_flourish_high_01.prt"))
+			{
+				if (m_particleEffectAppearance && m_particleEffectAppearance->getAppearanceTemplateName() == path)
+				{
+					VectorArgb color(m_particleEffectAppearance->getColorModifier());
+					color.r *= rgb[0];
+					color.g *= rgb[1];
+					color.b *= rgb[2];
+					m_particleEffectAppearance->setColorModifier(color);
+					WasmResources::applied(WasmResources::Effects);
+				}
+				else
+					WasmResources::reject(WasmResources::Effects);
+			}
+#endif
 		}
 
 		if (m_particleEffectAppearance != NULL)

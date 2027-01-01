@@ -24,7 +24,7 @@ if [ "${SWG_WASM64:-0}" = 1 ]; then
   [ -d "${SWG_SET:-$M/build/current64}" ] || { echo "build-app: stopped: no published archive set (${SWG_SET:-build/current64}); run build-all.sh first" >&2; exit 2; }
   SET=$(readlink -f ${SWG_SET:-$M/build/current64}); OUT=${SWG_APP_OUT:-$M/app/build64/app}; WEB=${SWG_APP_WEB:-$M/app/web64}   # SWG_SET=<sets64 dir>: link a given set (with its tree as SWG_SRC_TREE)
   FFP=$M/third_party/prefix-ffmpeg8-w64; MAXMEM=16GB
-  W64LINK="-sSIGNATURE_CONVERSIONS=swg_archive_add:_pp_,swg_painting_set_v1:_p_,swg_win32_set_command_line:_p,swg_win32_set_identity:_ppp,swg_win32_pump_diag:p"
+  W64LINK="-sSIGNATURE_CONVERSIONS=swg_archive_add:_pp_,swg_painting_set_v1:_p_,swg_presentation_set_v1:__p_,swg_resources_set_v1:__p_,swg_admission_set_v1:_p_,swg_win32_set_command_line:_p,swg_win32_set_identity:_ppp,swg_win32_pump_diag:p"
 fi
 # The page owns the shared WebGL2 context. The renderer uses a typed
 # command queue and keeps the application on its existing pthread.
@@ -57,7 +57,7 @@ AI=$(cd $A/build/win32 && for d in $(cat includePaths.rsp); do p=$(realpath -m $
 APPINC="-I$M/app/include $AI -I$A/src/shared -I$A/src/win32 -I$R/nextgen"
 
 srcs="$A/src/win32/WinMain.cpp $A/src/win32/ClientMain.cpp $A/src/win32/FirstSwgClient.cpp"
-srcs="$srcs $M/app/src/WinMainStartup.cpp $M/app/src/WasmPainting.cpp"
+srcs="$srcs $M/app/src/WinMainStartup.cpp $M/app/src/WasmPainting.cpp $M/app/src/WasmResources.cpp $M/app/src/WasmAdmission.cpp"
 [ -f $R/wasm/glue/SwgGlueNumbers.cpp ] && srcs="$srcs $R/wasm/glue/SwgGlueNumbers.cpp"   # plain numbers instead of BigInts for the busiest calls
 # Everything else comes from the published set. clientDirectInput is taken
 # from the set once it is published there, else from build/lib (build-all.sh).
@@ -76,7 +76,10 @@ for f in $srcs; do
   o=$OUT/obj/$(echo ${f#$R/} | tr / _).o
   objs="$objs $o"
   inc="-include $R/wasm/win32/include/win32api/WasmCrtNames.h $APPINC $INC"
-  if [ "$f" = "$M/app/src/WasmPainting.cpp" ]; then inc="$inc -I$FFP/include"; fi
+  case "$f" in
+    "$M/app/src/WasmPainting.cpp"|"$M/app/src/WasmResources.cpp") inc="$inc -I$FFP/include" ;;
+    "$M/app/src/WasmAdmission.cpp") inc="-I$R/external/3rd/library/zlib-1.2.3 $inc -I$FFP/include" ;;
+  esac
   if [ ! -e $o ] || [ $f -nt $o ] || [ "${REBUILD:-0}" = 1 ]; then
     echo "cc ${f#$R/}"
     em++ $CXXFLAGS -O2 -DNDEBUG $inc -c $f -o $o
@@ -118,7 +121,7 @@ em++ $LDFLAGS -O2 $objs -Wl,--start-group $libs -Wl,--end-group \
   $([ -f $R/wasm/webgl/library_swg_webgl_views.js ] && echo "--js-library $R/wasm/webgl/library_swg_webgl_views.js") \
   $(for l in $R/wasm/glue/library_swg_*.js; do [ -f $l ] && echo "--js-library $l"; done; true) \
   -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,HEAPU8,PThread \
-  -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_swg_win32_set_command_line,_swg_win32_set_identity,_swg_archive_add,_swg_archive_seal,_swg_archive_count,_swg_win32_pump_diag,_swg_palette_set_v1,_swg_palette_status_v1,_swg_hud_set_v1,_swg_hud_status_v1,_swg_painting_set_v1,_swg_painting_status_v1$gpu_exports \
+  -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_swg_win32_set_command_line,_swg_win32_set_identity,_swg_archive_add,_swg_archive_seal,_swg_archive_count,_swg_win32_pump_diag,_swg_palette_set_v1,_swg_palette_status_v1,_swg_hud_set_v1,_swg_hud_status_v1,_swg_typography_set_v1,_swg_typography_status_v1,_swg_painting_set_v1,_swg_painting_status_v1,_swg_presentation_set_v1,_swg_presentation_status_v1,_swg_resources_set_v1,_swg_resources_status_v1,_swg_presentation_revision_v1,_swg_resources_revision_v1,_swg_admission_set_v1,_swg_admission_status_v1$gpu_exports \
   -o $WEB/SwgClient.mjs 2> $OUT/link.log || { tail -40 $OUT/link.log; exit 1; }
 # Graphics objects are numbered per kind, not all with one counter (number-gl-objects.py says why). SWG_GL_NUMBERS=off leaves the link as it is.
 python3 -I "$M/app/number-gl-objects.py" "$WEB/SwgClient.mjs" "${SWG_GL_NUMBERS:-on}"

@@ -44,7 +44,11 @@ inc=re.compile(r'^\s*#\s*include\s*["<]([^">]+)[">]',re.M)
 seen={}
 for base in ['engine/shared/library','engine/client/library','game/shared/library','game/client/library','external/ours/library','external/3rd/library/ui','external/3rd/library/blat194','external/3rd/library/lcdui_src','external/3rd/library/vivoxSharedWrapper','nextgen']:
     for dp,dn,fn in os.walk(os.path.join(R,base)):
-        if ('/win32' in dp and not any(k in dp for k in ('/3rd/library/ui/','/clientBugReporting/','/blat194/','/lcdui_src/'))) or '/build' in dp: continue
+        # Keep the directory filters inside the source tree. A checkout
+        # under build-*, or a user-selected parent called build or win32,
+        # must produce the same header aliases as any other checkout.
+        local='/' + os.path.relpath(dp,R).replace(os.sep,'/') + '/'
+        if ('/win32/' in local and not any(k in local for k in ('/3rd/library/ui/','/clientBugReporting/','/blat194/','/lcdui_src/'))) or '/build/' in local: continue
         for f in fn:
             if not f.endswith(('.h','.cpp','.hpp','.inl')): continue
             fp=os.path.join(dp,f)

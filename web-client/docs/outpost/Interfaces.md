@@ -1,5 +1,7 @@
 # JAFFM Outpost v1 author interfaces
 
+[Browse the engine interface guide](#interfaces) to go from a player goal to the owning system. Each interface lists the implementation in this build and a separate design goal. The guide groups 20 personal Web Client choices, four release builders and 40 server script operations.
+
 **Start with a ground HUD project.** Choose one or more built-in features in a `web.hud/1` manifest. Package it in a project with creator credit, permission terms and release notes. Use the [creator tools](Toolbox.md) to prepare a file, then open the project JSON in JAFFM Outpost to inspect it before adding it to a local catalog.
 
 **Share a collection to offer choices.** Share a setup when the recipient wants the exact selection. Both files refer to project releases by ID and version. A painting project embeds your artwork. A new setup carries the release pin and a digest of its manifest. Send any missing local projects separately, with permission.
@@ -9,11 +11,14 @@
 | Class | What the author supplies | How projects combine |
 | --- | --- | --- |
 | `web.hud/1` | Built-in ground HUD feature names | Combine the selected features once each. |
+| `web.typography/1` | Size of your ground health and action values | Select a paired size and fallback on a build with this pilot. |
 | `web.painting/1` | Opaque artwork for a single reviewed texture | Use one winning painting across matching frames. |
 | `web.palette/1` | Complete ground and space color maps | Select one palette. |
-| `web.accent/1` | One highlight for an exact palette release | Select one highlight per scene. |
+| [`web.accent/1`](Accents.md) | One highlight for an exact palette release | Select one highlight per scene. |
+| [Presentation settings](Client-adapters.md) | One preset or typed customization for a built-in readout, layout or visual setting | Resolve one value per target. |
+| [Resource settings](Resource-settings.md) | One supported adjustment to an installed resource | Select one value per target and satisfy any galaxy file requirements. |
 
-Each release has one capability. A collection can mix classes. Galaxy projects use a separate delivery format. Files from the other editing tools need an accepted manifest type before JAFFM Outpost can apply them.
+Each personal release has one capability. A collection can mix classes. Galaxy projects use a separate delivery format. Files from the other editing tools need an accepted manifest type before JAFFM Outpost can apply them.
 
 ## Choose a schema
 
@@ -22,7 +27,8 @@ Use [JSON Schema Draft 2020-12 files](../../public/outpost/schemas/) from the sa
 | Document | Schema | Contents |
 | --- | --- | --- |
 | Project file | [project.schema.json](../../public/outpost/schemas/project.schema.json) | One project with 1–256 releases. The entire object travels without a wrapper. |
-| Release data | [manifest.schema.json](../../public/outpost/schemas/manifest.schema.json) | One [HUD](../../public/outpost/schemas/hud.schema.json), [painting](../../public/outpost/schemas/painting.schema.json), [palette](../../public/outpost/schemas/palette.schema.json) or [accent](../../public/outpost/schemas/accent.schema.json) manifest. |
+| Release data | [manifest.schema.json](../../public/outpost/schemas/manifest.schema.json) | One [HUD](../../public/outpost/schemas/hud.schema.json), [typography](../../public/outpost/schemas/typography.schema.json), [painting](../../public/outpost/schemas/painting.schema.json), [palette](../../public/outpost/schemas/palette.schema.json), [accent](../../public/outpost/schemas/accent.schema.json) or [client adapter](../../public/outpost/schemas/adapters.schema.json) manifest. |
+| Galaxy definitions | [definitions.schema.json](../../public/outpost/schemas/definitions.schema.json) | One creator project with up to 128 operations. Maintainer and operator inputs stay separate. |
 | Catalog collection | [collection.schema.json](../../public/outpost/schemas/collection.schema.json) | A curator's listing with 1–256 revisions. |
 | Shared collection | [collection-file.schema.json](../../public/outpost/schemas/collection-file.schema.json) | `kind` set to `outpost-collection`, `schema` set to `1`, full `collection`, selected `revision` and `choices`. |
 | Local profile | [profile.schema.json](../../public/outpost/schemas/profile.schema.json) | Local identity, independent pins, selected collections and winners. |
@@ -30,7 +36,16 @@ Use [JSON Schema Draft 2020-12 files](../../public/outpost/schemas/) from the sa
 | Unsigned catalog | [catalog.schema.json](../../public/outpost/schemas/catalog.schema.json) | Client announcement and up to 2,048 listings per group. See [Hosting](Hosting.md) for the separate signed feed format. |
 | Galaxy delivery | [delivery.schema.json](../../public/outpost/schemas/delivery.schema.json) | Optional `delivery` on a catalog feature. It identifies the upstream launcher instructions, client update and server kit revision. |
 | Player file list | [client.schema.json](../../public/outpost/schemas/client.schema.json) | An operator's `outpost.client/1` receipt for a particular galaxy, TRE and 34 client resources. |
+| Decoration item list | [pack-items.schema.json](../../public/outpost/schemas/pack-items.schema.json) | Input to the decoration drafting command. |
+| Decoration pack | [pack.schema.json](../../public/outpost/schemas/pack.schema.json) | Operator proposal for 1–64 items pinned to a furniture inventory. |
+| Gameplay declaration | [content.schema.json](../../public/outpost/schemas/content.schema.json) | Operator proposal for 1–64 title, assembly or Chronicler effects. |
 | Reusable types | [common.schema.json](../../public/outpost/schemas/common.schema.json) | Reference a definition such as `common.schema.json#/$defs/pin` for a single project and version. |
+
+## Edit a galaxy proposal
+
+Associate the item list, decoration pack and gameplay schemas in your editor with the files you use for those roles. For example, associate `*.items.json`, `*.pack.json` and `*.content.json` respectively. Those endings are optional. Keep the shared schema beside them. A pack also needs the item-list schema.
+
+The editor can identify unsupported effect names, missing pins, extra members and a recipe without four distinct pieces. A complete declaration still needs the [decoration planner](Packs.md) or the [gameplay planner](Content.md). Only the planner sees your selected inventory, the other projects and the previous definitions. The operator reviews the [complete set](Review-set.md) before approving any change. Keep these proposals out of player imports.
 
 ## Make a HUD release
 
@@ -58,9 +73,19 @@ Use exactly these five fields. Leave `requires` empty. Choose one to three disti
 
 HUD projects combine their feature lists. If two projects request the same feature, the resolver keeps both project pins and enables that feature once. Removing one project leaves the feature selected while another still supplies it. HUD-only profiles use `"winners": {}` and need no palette.
 
+### Enlarge health and action numbers
+
+In [HUD text](#typography), select the exact version of a HUD project that includes `vitals`. Check its other features too. Choose `larger` or `largest`. With `stock` fallback both values return to their usual size if either would not fit. With `step-down` the game can try the smaller enlargement first. The engine controls fonts. Chat, target values, other characters and the space HUD stay unchanged.
+
+The [typography manifest](../../public/outpost/schemas/typography.schema.json) pins one HUD in `requires`. Both readouts form the target `ground.self.vitals.text`. Size, fallback and the exact HUD dependency must agree for two projects to combine. To settle a conflict, put the winning text project ID under that target in `winners`. A losing project’s HUD still applies if another active choice or an independent pin requires it.
+
+The pilot needs a compatible build. A client without the new exports cannot launch this selection. Keep the release in a compatible catalog because older readers may reject unknown manifests. Live rendering still needs verification.
+
 For individually selectable options, make a collection. **Field Kit** (`pilots-field-kit`, revision 1) requires Numeric Vitals and offers Precision Target and Radar Compass independently. Choosing only Radar Compass adds its project ID `"radar-compass"` to the selection's `choices`. The resolver reads the pinned manifests and returns `["radar-compass", "vitals"]` in `hud`.
 
 ## Describe a galaxy project
+
+[Galaxy definitions](Definitions.md) prepare proposals for the operator. Use [the release compiler](Operations.md) for the effective values, conflict checks, migrations, signatures, installation plan and required player files. A catalog listing is a separate decision.
 
 The catalog's top-level `features` array holds galaxy listings. A feature describes what the player and the operator need. Adding `delivery` requires a GitHub repository as `source`, the full commit ID of its server kit, HTTPS launcher instructions and a client release page. Include the galaxy name, client update version, exact byte count and lowercase SHA-256. Keep the galaxy fixed and advance the delivery version whenever these details change.
 
@@ -130,7 +155,7 @@ export function readNewProject(bytes, catalog) {
 1. Decode UTF-8 strictly. `parseData(text)` accepts JSON up to 2 MiB and 32 nesting levels. Use visible plain text. Descriptions and notes may contain LF or CRLF line breaks.
 2. Use `validateRef`, `validateManifest` or `validateProject` for individual records. `validateCatalog` checks all releases together, including palette key collisions and each accent's exact, separate palette. For an update, merge the candidate history and call `validateUpgrade(previous, next)`. `stable(value)` sorts object keys recursively and keeps array order. `compareVersions(a, b)` compares version precedence.
 3. Call `validateCollection(collection, catalog)` or `validateCollectionExport(file, catalog)` for the shared wrapper. Their `Shape` variants help diagnose incomplete imports. Full validation checks every revision, each mandatory dependency and each optional release against mandatory versions. Two alternatives can still conflict when chosen together.
-4. Call `validateProfile(profile)`, then [`resolveProfile(catalog, profile)`](../../public/outpost/resolve.mjs). Inspect `issues` for missing pins or incompatible versions and `conflicts` for choices. Show `providers` to explain where a pin came from. Resolve both lists before using the sorted, unique `hud` feature names and optional `palette` and `painting`. A HUD-only selection has both optional values set to `null`.
+4. Call `validateProfile(profile)`, then [`resolveProfile(catalog, profile)`](../../public/outpost/resolve.mjs). Inspect `issues` for missing pins or incompatible versions and `conflicts` for choices. Show `providers` to explain where a pin came from. Resolve both lists before using the sorted, unique `hud` feature names and optional `palette`, `painting` and `typography`. Without add-ons a HUD-only selection has all three values set to `null`.
 
 Color choices use `winners` to map `palette`, `ground.Highlight` or `space.Highlight` to a project ID. A scene can keep the palette's own color by naming the palette. Choosing `copper-sky` for `ground.Highlight` leaves Ice Alert in the profile but removes it from the active selection.
 
@@ -140,11 +165,19 @@ In schema 2, map each pin in order to the corresponding release manifest. Serial
 
 A setup with more than 64 pins is presented as groups of up to 64. Review the full plan before importing the new local collections. A legacy `OUTPOST1.` code carries schema 1, up to 64 pins and no digests. Its comparison can establish only that IDs and versions match.
 
-The [local gateway](../../lib/native-app.js) binds a separate `web.profile/1` launch payload after approval. It contains a numeric HUD mask from 0 to 7, a palette or `null` and an optional compact painting. At least one effect is required. The gateway limits this payload to 4,096 bytes without a painting and 245,760 bytes with one. Keep this client-generated data out of author files and shared setups.
+The [local gateway](../../lib/native-app.js) binds a separate `web.profile/1` launch payload after approval. It contains a numeric HUD mask from 0 to 7, a palette or `null` and an optional compact painting. At least one effect is required. The gateway limits this payload to 4,096 bytes without a painting and 245,760 bytes with one. Profiles with a text size use `web.profile.vitals/1`. They require the vitals mask bit and one closed `typography` record in the same byte budget. Other profiles retain the original descriptor and payload. Keep this client-generated data out of author files and shared setups.
+
+A launch without a text-size request still sends only its generation when the selected effects register. A vitals launch adds a numeric placement status. The [native contract](Typography.md) describes pending, requested, fallback and failure states. A launch report cannot attest to every later frame or another view.
+
+## Inspect a build or plan a galaxy release
+
+- Use [build inventory](Surface.md) on locally compiled loader and module files to identify candidate interfaces before opening the client.
+- Use the [appearance inspector](Appearance.md) to trace the reviewed redirect pair. Its report cannot mount resources.
+- [Decoration packs](Packs.md) propose new item identities and paired source templates. [Content plans](Content.md) describe existing title, relic and assembly bindings. The [set reviewer](Review-set.md) checks multiple declarations and a previous set together. All three keep deployment under galaxy control.
 
 ## Propose another typed interface
 
-Only the four capabilities above are accepted. The client owns the implementation. A project cannot register a handler, run code, select a filesystem path or install a galaxy feature.
+The client owns the 20 personal implementations. The galaxy owns the 44 release and script interfaces. A project cannot register a handler, run code, select a filesystem path or install a galaxy feature.
 
 For a new capability, submit a client source change for review. Give the interface an explicit major version, define a closed data schema, add it to the manifest union and implement matching validation in the model. Specify dependency rules, allowed targets, value and size limits, conflict choices and how to restore the previous state. Update the resolver, author tools and review UI together. Implement the effect in trusted client code and reject unsupported builds or modes. Keep prior interfaces available for pinned releases. An incompatible change needs a new interface major.
 

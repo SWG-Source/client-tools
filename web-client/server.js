@@ -502,6 +502,7 @@ export function gateway(defaults = { host: '', port: '' }, game = new GameFiles(
     const validP = Number.isInteger(port) && port > 0 && port <= 65535 ? port : 0;
     const verdict = checkServerIp(ip);
     if (!verdict.ok) { lastRefused = { ip, port: validP, reason: verdict.reason }; return; }
+    if (native?.admission) { lastRefused = { ip, port: validP, reason: 'enrollment' }; return; }
     const nextPort = validP || (lastBlocked?.ip === ip ? lastBlocked.port : 0);
     lastBlocked = { ip, port: nextPort, at: Date.now() };
   };
@@ -765,6 +766,9 @@ export function gateway(defaults = { host: '', port: '' }, game = new GameFiles(
             return json(400, { error: 'invalid', message: 'Invalid server approval request.', nextToken: nextToken() });
           }
           if (pending === '/api/select-server') return json(409, { error: 'busy', message: 'Another request is in progress.', nextToken: nextToken() });
+          if (native?.admission)
+            return json(403, { error: 'blockedAddress', reason: 'enrollment',
+              message: 'An enrolled client requires a locally approved connection address.', nextToken: nextToken() });
           if (!selectedServer || !lastBlocked || data.host !== lastBlocked.ip) {
             return json(409, { error: 'noBlockedServer', message: 'No matching blocked game server to allow.', nextToken: nextToken() });
           }
@@ -864,16 +868,28 @@ export function gateway(defaults = { host: '', port: '' }, game = new GameFiles(
         if (controller.signal.aborted || res.destroyed) return;
         if (inGame()) return json(409, { error: 'inWorld', message: 'Leave the game first', nextToken: nextToken() });
         if (myEpoch !== selectionEpoch) return json(409, { error: 'busy', message: 'Another request is in progress.', nextToken: nextToken() });
-        selectedServer = Object.freeze({ host: named.host, ip: resolved.host, port: resolved.port, connectionIp: null });
-        serverNamed.reset(selectedServer);
+        // A second address can be selected locally at enrollment. It is
+        // never read from a listing, query or request body. Apply the normal
+        // secondary-address policy before changing the live selection.
+        const connectionIp = native?.admission?.connectionFor(resolved.host, resolved.port) ?? null;
+        if (connectionIp) {
+          const verdict = checkServerIp(connectionIp);
+          if (!verdict.ok)
+            return json(403, { error: 'blockedAddress', reason: verdict.reason,
+              message: 'The enrolled connection address is blocked by the gateway network policy.', nextToken: nextToken() });
+        }
+        selectedServer = Object.freeze({ host: named.host, ip: resolved.host, port: resolved.port, connectionIp });
+        // An explicit local pin replaces discovery of other named servers.
+        serverNamed.reset(connectionIp ? null : selectedServer);
         lastBlocked = null;
         lastRefused = null;
         relay?.clearLastBlocked?.();
         nativeRoute?.invalidateSelection?.();
         relay?.policyChanged?.();
         return json(200, {
-          selected: { host: selectedServer.host, ip: selectedServer.ip, port: selectedServer.port },
-          allowedHosts: [selectedServer.ip],
+          selected: { host: selectedServer.host, ip: selectedServer.ip, port: selectedServer.port,
+            ...(connectionIp && { connectionIp }) },
+          allowedHosts: connectionIp ? [selectedServer.ip, connectionIp] : [selectedServer.ip],
           blocked: null,
           nextToken: nextToken(),
         });
@@ -1068,6 +1084,21 @@ if (isMain) {
     // ?perf=1 frame records stay on this machine, in a folder git never tracks.
     perfDir: process.env.SWG_NATIVE_PERF_DIR || fileURLToPath(new URL('./runtime/perf/', import.meta.url)),
   } : undefined;
+  // Opt in only using a local enrollment produced from a verified release.
+  // Catalogs and browser requests cannot choose a key or network destination.
+  const enrollmentFlag = '--outpost-enrollment';
+  const enrollments = process.argv.slice(2).filter(arg => arg === enrollmentFlag || arg.startsWith(enrollmentFlag + '='));
+  if (enrollments.length) {
+    // Never ignore a supplied --outpost-enrollment=FILE and start without
+    // the intended requirements. Both spellings select exactly one file.
+    const [option] = enrollments;
+    const file = option === enrollmentFlag ? process.argv[process.argv.indexOf(option) + 1] :
+      option.slice(enrollmentFlag.length + 1);
+    if (!native || enrollments.length !== 1 || !file?.trim() || file.startsWith('-'))
+      throw Error('--outpost-enrollment requires a native app and one local enrollment file.');
+    const { readEnrollment } = await import('./outpost/admission.mjs');
+    native.admission = readEnrollment(file);
+  }
   const watch = process.argv.indexOf('--native-coverage');
   if (watch > 0) {
     if (!native || watch !== process.argv.lastIndexOf('--native-coverage'))

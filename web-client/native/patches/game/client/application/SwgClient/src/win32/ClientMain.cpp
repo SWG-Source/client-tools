@@ -97,6 +97,8 @@ extern void swgInstallControllerVibration();
 #endif
 
 #if defined(__EMSCRIPTEN__)
+#include "WasmAdmission.h"
+#include "WasmResources.h"
 #include "sharedThread/HelperPool.h"
 #include "sharedFoundation/PerThreadData.h"
 #include "sharedFoundation/ThreadBudget.h"
@@ -169,6 +171,16 @@ namespace ClientMainNamespace
 using namespace ClientMainNamespace;
 
 // ======================================================================
+static int finishClient(HANDLE semaphore, int result)
+{
+	SetupSharedFoundation::remove();
+	SetupSharedThread::remove();
+
+	if (semaphore)
+		CloseHandle(semaphore);
+	return result;
+}
+
 // Entry point for the application
 //
 // Return Value:
@@ -293,6 +305,16 @@ int ClientMain(
 				skuBits |= BINARY1(1000);
 
 			SetupSharedFile::install(true, skuBits);
+#if defined(__EMSCRIPTEN__)
+			// All search nodes and the MemoryFile and ZlibFile allocators
+			// must be installed before opening effective archive members.
+			if (!WasmAdmission::verify(skuBits))
+			{
+				rootInstallTimer.manualExit();
+				return finishClient(semaphore, 1);
+			}
+			WasmResources::install();
+#endif
 		}
 
 		installConfigFileOverride();
@@ -445,12 +467,7 @@ int ClientMain(
 		}
 	}
 
-	SetupSharedFoundation::remove();
-	SetupSharedThread::remove();
-
-	if (semaphore)
-		CloseHandle(semaphore);
-	return 0;
+	return finishClient(semaphore, 0);
 
 }
 // ======================================================================

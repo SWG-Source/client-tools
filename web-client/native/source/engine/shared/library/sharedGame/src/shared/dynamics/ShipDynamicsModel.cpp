@@ -163,6 +163,11 @@ void ShipDynamicsModel::stop()
 
 void ShipDynamicsModel::model(float const elapsedTime, float const yawPosition, float const pitchPosition, float const rollPosition, float const throttlePosition, ShipObjectInterface const & shipObjectInterface)
 {
+	modelFlight(elapsedTime, yawPosition, pitchPosition, rollPosition, throttlePosition, shipObjectInterface, false, false);
+}
+
+void ShipDynamicsModel::modelFlight(float const elapsedTime, float const yawPosition, float const pitchPosition, float const rollPosition, float const throttlePosition, ShipObjectInterface const & shipObjectInterface, bool const boundSpeed, bool const boundHeading)
+{
 	if (elapsedTime <= 0.f)
 		return;
 
@@ -175,6 +180,32 @@ void ShipDynamicsModel::model(float const elapsedTime, float const yawPosition, 
 	updateAxis(m_pitchRate, pitchPosition, shipObjectInterface.getMaximumPitch(), shipObjectInterface.getPitchAcceleration(), shipObjectInterface.getPitchAcceleration(), elapsedTime);
 	updateAxis(m_rollRate, rollPosition, shipObjectInterface.getMaximumRoll(), shipObjectInterface.getRollAcceleration(), shipObjectInterface.getRollAcceleration(), elapsedTime);
 	updateAxis(m_speed, throttlePosition, shipObjectInterface.getMaximumSpeed(), shipObjectInterface.getSpeedAcceleration(), shipObjectInterface.getSpeedDeceleration(), elapsedTime);
+
+	// Constrain this pilot's prediction before moving the hull or firing.
+	// Simultaneous yaw and pitch must share the server's angular budget.
+	if (boundHeading)
+	{
+		float const yaw = shipObjectInterface.getMaximumYaw();
+		float const pitch = shipObjectInterface.getMaximumPitch();
+		float const maximum = yaw < pitch ? yaw : pitch;
+		float const combined = Vector(m_yawRate, m_pitchRate, 0.f).magnitude();
+		if (!(maximum > 0.f))
+			m_yawRate = m_pitchRate = 0.f;
+		else if (combined > maximum)
+		{
+			float const scale = maximum / combined;
+			m_yawRate *= scale;
+			m_pitchRate *= scale;
+		}
+	}
+	if (boundSpeed)
+	{
+		float const maximum = shipObjectInterface.getMaximumSpeed();
+		if (!(maximum > 0.f))
+			stop();
+		else if (m_speed > maximum)
+			m_speed = maximum;
+	}
 
 	//-- Modeling is the same as prediction with specified inputs
 	predict(elapsedTime, shipObjectInterface);

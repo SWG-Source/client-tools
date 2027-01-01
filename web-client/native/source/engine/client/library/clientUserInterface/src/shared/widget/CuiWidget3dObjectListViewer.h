@@ -225,6 +225,9 @@ public:
 	bool                      findScreenLocation       (const ClientObject & obj, const Vector & objectLocation, UIPoint & screenLocation);
 
 	void                      clearObjects             ();
+#ifdef __EMSCRIPTEN__
+	void useInventoryIcons() { m_inventoryIcons = true; }
+#endif
 	void                      addObject                (Object & obj);
 	void                      removeObject             (Object & obj);
 	void                      setObject                (Object * obj);
@@ -324,6 +327,10 @@ protected:
 private:
 
 	ObjectRenderVector * m_objectVector;
+#ifdef __EMSCRIPTEN__
+	bool m_inventoryIcons = false;
+	Object *m_inventoryVisual = nullptr;
+#endif
 
 	ObjectWatcherList *       m_objectWatcherList;
 	Light *                   m_light;

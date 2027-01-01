@@ -9,6 +9,10 @@
 #include "clientUserInterface/CuiSoundManager.h"
 
 #include "clientAudio/Audio.h"
+#ifdef __EMSCRIPTEN__
+#include "clientAudio/WasmSoundTag.h"
+#include "clientUserInterface/CuiSounds.h"
+#endif
 #include "sharedUtility/DataTable.h"
 #include "sharedUtility/DataTableManager.h"
 #include <map>
@@ -64,7 +68,14 @@ void CuiSoundManager::play (const std::string & name)
 
 	if (!path.empty ())
 	{
+#ifdef __EMSCRIPTEN__
+		// Carry the UI event identity, never infer it from a shared sample.
+		SoundId const id = Audio::playSound(path.c_str(), NULL);
+		if (name == CuiSounds::backpack_open && path == "sound/ui_backpack_open.snd")
+			WasmSoundTag::backpackOpen(id);
+#else
 		Audio::playSound (path.c_str (), NULL);
+#endif
 	}
 	else
 		WARNING (true, ("CuiSoundManager: No path exists for sound name [%s]", name.c_str ()));

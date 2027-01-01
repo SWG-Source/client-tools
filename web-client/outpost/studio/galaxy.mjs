@@ -7,6 +7,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
+import { registry } from './object-registry.mjs';
 import { assertId, validateRef } from '../../public/outpost/model.mjs';
 import { maxArchiveSize, validateClient } from '../../public/outpost/client.mjs';
 import { parseData } from '../../public/outpost/parse.mjs';
@@ -176,29 +177,6 @@ function chunks(data, type, tags) {
   }));
 }
 
-// A galaxy can have additional templates. Preserve its full registry and
-// verify the six new names on both sides, including the unsigned ID order.
-function registry(data) {
-  const { DATA, CRCT, STRT, STNG } = chunks(data, 'CSTB', ['DATA', 'CRCT', 'STRT', 'STNG']);
-  const count = DATA.readUInt32LE();
-  check(DATA.length === 4 && count <= 500000 && CRCT.length === count * 4 && STRT.length === count * 4,
-    'Invalid object registry sizes.');
-  const entries = new Map(), names = new Set();
-  let previous = -1;
-  for (let i = 0; i < count; i++) {
-    const id = CRCT.readUInt32LE(i * 4);
-    const offset = STRT.readUInt32LE(i * 4);
-    const length = STNG.subarray(offset, offset + 1024).indexOf(0);
-    check(length > 0 && id > previous, 'Invalid template name or registry order.');
-    const name = STNG.toString('latin1', offset, offset + length);
-    check(!names.has(name), 'Duplicate template name.');
-    names.add(name);
-    entries.set(id, name);
-    previous = id;
-  }
-  return entries;
-}
-
 // Rules from the pinned kit's build.py. These tables extend the operator's
 // YT-2400 records. Only the listed fields may differ from the selected donor.
 const ship = 'player_razor_crest', donor = 'player_yt2400';
@@ -267,7 +245,7 @@ function checkShipRow(path, { COLS, TYPE, ROWS }, appendOffset) {
       source = row;
     }
   }
-  check(source && offset === appendOffset, `Missing donor or invalid row boundary in ${path}.`);
+  check(source && (appendOffset === null || offset === appendOffset), `Missing donor or invalid row boundary in ${path}.`);
   const added = nextRow();
   check(offset === ROWS.length, `Extra row data in ${path}.`);
   for (const [i, field] of names.entries()) {
@@ -280,6 +258,16 @@ function checkShipRow(path, { COLS, TYPE, ROWS }, appendOffset) {
   if (key === 'name' && Object.hasOwn(added, 'weapon_0_hitweight'))
     check(added.weapon_0 === 'wpn_0' && added.weapon_1 === 'wpn_0', `Mismatched weapons in ${path}.`);
   return added;
+}
+
+// A verified pair has the merged tables but no originals. Compare the
+// appended records to each other and to the local donor on both sides.
+export function pairedChassis(client, shared) {
+  const row = (role, bytes) => checkShipRow(role+'/'+chassis, chunks(bytes,'DTII',['COLS','TYPE','ROWS']), null);
+  const a = row('client',client), b = row('shared',shared);
+  check(Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(field => a[field] === b[field]),
+    'The client and shared Razor Crest chassis rows differ.');
+  return a;
 }
 
 function checkMerge(path, original, updated) {
@@ -478,7 +466,7 @@ function receiptRecords(records, names, label) {
   return rows;
 }
 
-function verifyRelease(root, pin) {
+export function verifyRelease(root, pin) {
   const receiptName = 'host/receipt.json';
   const errors = [];
   const missing = inspectLayout(root, [...releasePaths, receiptName], message => errors.push(message));

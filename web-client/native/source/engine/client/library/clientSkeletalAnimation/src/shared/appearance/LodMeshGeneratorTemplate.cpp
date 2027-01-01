@@ -8,6 +8,10 @@
 
 #include "clientSkeletalAnimation/FirstClientSkeletalAnimation.h"
 #include "clientSkeletalAnimation/LodMeshGeneratorTemplate.h"
+#ifdef __EMSCRIPTEN__
+#include "WasmResources.h"
+#include <string.h>
+#endif
 
 #include "clientSkeletalAnimation/BasicMeshGeneratorTemplate.h"
 #include "clientSkeletalAnimation/ConfigClientSkeletalAnimation.h"
@@ -49,6 +53,10 @@ void LodMeshGeneratorTemplate::install(bool allowLod0Skipping)
 	if (allowLod0Skipping)
 		ms_skipL0 = ConfigFile::getKeyBool ("ClientSkeletalAnimation", "skipL0", false);
 
+#ifdef __EMSCRIPTEN__
+	if (ms_skipL0 && WasmResources::selection(WasmResources::Skin))
+		WasmResources::reject(WasmResources::Skin);
+#endif
 	REPORT_LOG (ms_skipL0, ("LodMeshGeneratorTemplate: skipping L0\n"));
 
 	const bool result = MeshGeneratorTemplateList::registerMeshGeneratorTemplate(TAG_MLOD, create, false, TemporaryCrcString("lmg", false));
@@ -75,6 +83,26 @@ const BasicMeshGeneratorTemplate *LodMeshGeneratorTemplate::fetchBasicMeshGenera
 	//-- Validate preconditions.
 	VALIDATE_RANGE_INCLUSIVE_EXCLUSIVE(0, detailIndex, getDetailCount());
 
+#ifdef __EMSCRIPTEN__
+	// Use the native L0 generator for the second band of this single
+	// wearable. Both meshes share bounds, head weight 1, occlusion zones
+	// and the two stock materials. Nothing mutates the shared templates.
+	bool cap = false;
+	if (detailIndex == 1 && WasmResources::selection(WasmResources::Skin) &&
+		!strcmp(getName().getString(), "appearance/mesh/hat_imperial_s01_m.lmg"))
+	{
+		cap = !ms_skipL0 && m_pathNames.size() == 4 &&
+			!strcmp(m_pathNames[0]->getString(), "appearance/mesh/hat_imperial_s01_m_l0.mgn") &&
+			!strcmp(m_pathNames[1]->getString(), "appearance/mesh/hat_imperial_s01_m_l1.mgn") &&
+			!strcmp(m_pathNames[2]->getString(), "appearance/mesh/hat_imperial_s01_m_l2.mgn") &&
+			!strcmp(m_pathNames[3]->getString(), "appearance/mesh/hat_imperial_s01_m_l3.mgn");
+		if (cap)
+			detailIndex = 0;
+		else
+			WasmResources::reject(WasmResources::Skin);
+	}
+#endif
+
 	if (!m_meshGeneratorTemplates[static_cast<BasicMeshGeneratorTemplateVector::size_type>(detailIndex)])
 	{
 		//-- Load the mesh generator template now.
@@ -97,6 +125,11 @@ const BasicMeshGeneratorTemplate *LodMeshGeneratorTemplate::fetchBasicMeshGenera
 	//-- Fetch a reference for the caller.
 	skeletonTemplate->fetch();
 
+#ifdef __EMSCRIPTEN__
+	if (cap)
+		WasmResources::applied(WasmResources::Skin);
+#endif
+
 	//-- Return it.
 	return skeletonTemplate;
 }
@@ -109,6 +142,13 @@ void LodMeshGeneratorTemplate::preloadAssets() const
 	int const detailCount = getDetailCount();
 	for (int i = 0; i < detailCount; ++i)
 	{
+#ifdef __EMSCRIPTEN__
+		// L0 was just preloaded. Report the binding only when the engine
+		// actually requests L1, never for this speculative cache pass.
+		if (i == 1 && WasmResources::selection(WasmResources::Skin) &&
+			!strcmp(getName().getString(), "appearance/mesh/hat_imperial_s01_m.lmg"))
+			continue;
+#endif
 		// This fetch will cause this LOD template to cache a copy of the template.
 		BasicMeshGeneratorTemplate const *const bmgTemplate = fetchBasicMeshGeneratorTemplate(i);
 

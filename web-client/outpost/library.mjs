@@ -6,7 +6,7 @@ import { openStorage, requireState, UserError } from './storage.mjs';
 import { checkUpdates } from '../public/outpost/updates.mjs';
 import { resolveProfile } from '../public/outpost/resolve.mjs';
 import {
-  MAX_LISTINGS, compareVersions, validateCatalog, validateCollection, validateProfile, validateProject, validateUpgrade, stable,
+  MAX_LISTINGS, dependencyIssue, compareVersions, validateCatalog, validateCollection, validateProfile, validateProject, validateUpgrade, stable,
 } from '../public/outpost/model.mjs';
 
 function initial() {
@@ -137,14 +137,15 @@ function mergeCatalog(published, state, strict) {
     return true;
   });
   const reliesOnBlocked = p => p.releases.some(r => Object.keys(r.manifest.requires).some(id => blocked.has(id)));
-  visible = visible.filter(p => !reliesOnBlocked(p) || defer('project', p, 'A required public palette is deferred.'));
-  const paletteVersions = new Set([...visible, ...state.projects].flatMap(p =>
-    p.releases.filter(r => r.manifest.capability === 'web.palette/1').map(r => p.id + '@' + r.manifest.version)));
+  visible = visible.filter(p => !reliesOnBlocked(p) || defer('project', p, 'A required public project is deferred.'));
+  const available = new Map([...visible, ...state.projects].flatMap(p =>
+    p.releases.map(r => [p.id + '@' + r.manifest.version, r.manifest])));
   const imports = state.projects.filter(item => {
     for (const release of item.releases) {
       for (const [id, v] of Object.entries(release.manifest.requires)) {
-        if (paletteVersions.has(id + '@' + v)) continue;
-        unavailable.push({ kind: 'project', item, reason: `Needs palette ${id} v${v}.` });
+        const reason = dependencyIssue(release.manifest, available.get(id + '@' + v));
+        if (!reason) continue;
+        unavailable.push({ kind: 'project', item, reason });
         return false;
       }
     }

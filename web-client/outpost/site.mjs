@@ -16,14 +16,24 @@ function allow(directory, files) {
   }
 }
 allow('', 'mark.svg index.html index.mjs style.css client.mjs model.mjs parse.mjs updates.mjs resolve.mjs github.mjs icons.mjs');
+allow('adapters/', 'index.mjs presentation.mjs resources.mjs');
+allow('operations/', 'contracts.mjs extension-hosts.mjs release.mjs desk.mjs fields.mjs world.mjs items.mjs systems.mjs table.mjs decoration-items.mjs');
+allow('ui/', 'adapter-editor.mjs adapter-editor.css definitions-editor.mjs definitions-editor.css release-editor.mjs release-editor.css decoration-editor.mjs decoration-editor.css');
+allow('ui/', 'interfaces.mjs interfaces.css extension-editor.mjs extension-editor.css typography.mjs typography.css accent.mjs accent.css');
+allow('operations/', 'extensions.mjs extensions/scalar-form.mjs extensions/geography/form.mjs');
+for (const lane of ['ledger','geography','motion','personal','social'])
+  allow('operations/extensions/'+lane+'/', 'configuration.mjs');
 allow('ui/', 'registries.mjs registries.css browser-shelf.mjs view-link.mjs captures.mjs captures.css map-inspector.mjs map-inspector.css ship-repaint.mjs ship-repaint.css');
 allow('ui/', 'catalog.mjs catalog.css preview.mjs comparison.mjs preview.css mesh-view.mjs ship.mjs ship-render.mjs ship-input.mjs ship.css cabin-floor.mjs collections.mjs collections.css compose.mjs compose.css library.mjs library.css palette.mjs palette.css share.mjs share.css updates.mjs studio.mjs studio.css guides.mjs guides.css community.mjs community.css galaxy.mjs galaxy.css hud.mjs hud.css');
 allow('tools/', 'painting.mjs painting.css painting-format.mjs dds.mjs texture.mjs texture.css iff-format.mjs iff.mjs iff.css table.mjs table-format.mjs table.css stf.mjs stf-format.mjs stf.css tre.mjs tre-format.mjs tre.css');
-allow('resources/', 'colors.json ice.json kit-index.json');
+allow('resources/', 'colors.json ice.json kit-index.json interfaces.json');
 for (const id of ['dusk','amber','ice','glacier','orbit','canopy','copper','dock']) allow('art/', id + '.svg');
-for (const id of ['common','manifest','delivery','client','palette','accent','hud','painting','project','collection','profile','catalog','collection-file','setup'])
+for (const id of ['common','pack-items','pack','content','manifest','delivery','client','palette','accent','hud','typography','adapters','definitions','extensions','painting','project','collection','profile','catalog','collection-file','setup'])
   allow('schemas/', id + '.schema.json');
-for (const title of ['Hosting','Interfaces','Toolbox','Textures','Paintings','Previews','Archives','IFF','Strings','Datatables','Getting-started','Community','Galaxy-files','Verified-files','Registries']) {
+for (const title of [
+  'Accents','Client-adapters','Resource-settings','Table-api','Definitions','Release-editor','Extensions','Personal','Ledger','Motion','Geography','Social','Required-assets','Operations','World-api','Travel-api','Items-api','Systems-api',
+  'Appearance','Content','Packs','Decoration-editor','Pack-release','Interface-browser','Review-set','Surface','Typography',
+  'Hosting','Interfaces','Toolbox','Textures','Paintings','Previews','Archives','IFF','Strings','Datatables','Getting-started','Community','Galaxy-files','Verified-files','Registries']) {
   names.set('/outpost/guides/' + title + '.md', new URL('../../docs/outpost/' + title + '.md', site));
 }
 names.set('/outpost/', new URL('index.html', site));

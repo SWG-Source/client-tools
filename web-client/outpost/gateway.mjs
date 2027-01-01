@@ -64,8 +64,10 @@ export function createOutpost(options) {
         requireState(current?.folder && current.edition === 'source', 'Select your patched client folder from the start page.');
         const result = await inspectCoverage(current, clientPaths);
         const after = await options.context();
-        requireState(after?.folder === current.folder && after.dataFingerprint === current.dataFingerprint,
-          'The game files changed during the check. Finish patching and try again.');
+        requireState(after?.folder === current.folder && after.dataFingerprint === current.dataFingerprint &&
+          after.mode === current.mode && after.edition === current.edition &&
+          after.selectedServer?.ip === current.selectedServer?.ip && after.selectedServer?.port === current.selectedServer?.port,
+          'The selected game, server or file set changed during the check. Try again.');
         return json(200, result);
       }
       if (req.method === 'POST' && ['/outpost/api/download', '/outpost/api/registry-preview'].includes(req.url)) {

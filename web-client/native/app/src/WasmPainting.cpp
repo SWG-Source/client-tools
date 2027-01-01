@@ -121,7 +121,7 @@ namespace WasmPainting
 	{
 		if (swg_painting_status_v1() != S_pending)
 			return;
-		AbstractFile * const file = TreeFile::open(s_name, AbstractFile::PriorityData, true);
+		AbstractFile * const file = TreeFile::openForInspection(s_name);
 		unsigned char * const bytes = readPicture(file);
 		delete file;
 		bool const verified = bytes && matchesBase(bytes);

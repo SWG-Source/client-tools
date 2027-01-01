@@ -811,6 +811,8 @@ void SwgCuiStatusGround::performActivate()
 
 void SwgCuiStatusGround::performDeactivate()
 {
+	if (m_statusType == ST_player && WasmHud::enabled(WasmHud::Vitals))
+		WasmHud::suspendVitals(getPage());
 	setIsUpdating(false);
 
 	CuiPreferences::getBuffIconSettingsChangedCallback().detachReceiver(*m_buffIconSettingsChangedCallback);
@@ -1309,6 +1311,8 @@ void SwgCuiStatusGround::update(float deltaTimeSecs)
 			showMeter(WasmHud::TargetHealth, health, 0);
 		}
 	}
+	else if (m_statusType == ST_player && WasmHud::enabled(WasmHud::Vitals))
+		WasmHud::suspendVitals(getPage());
 
 	if (m_compositePage) 
 	{

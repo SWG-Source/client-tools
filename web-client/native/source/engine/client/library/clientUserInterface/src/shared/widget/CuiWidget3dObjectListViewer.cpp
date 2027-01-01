@@ -46,6 +46,11 @@
 #include "sharedFoundation/MemoryBlockManager.h"
 #include "sharedGame/GameObjectTypes.h"
 #include "sharedGame/SharedObjectTemplate.h"
+#ifdef __EMSCRIPTEN__
+#include "sharedObject/AppearanceTemplateList.h"
+#include "WasmResources.h"
+#include <string.h>
+#endif
 #include "sharedObject/AlterResult.h"
 #include "sharedObject/NetworkIdManager.h"
 #include "sharedObject/ObjectWatcherList.h"
@@ -470,6 +475,9 @@ CuiWidget3dObjectListViewer::~CuiWidget3dObjectListViewer ()
 
 	m_objectWatcherList->removeAll (false);
 	m_camera->removeObjectWatcherList (*m_objectWatcherList);
+#ifdef __EMSCRIPTEN__
+	delete m_inventoryVisual;
+#endif
 
 	delete m_objectVector;
 	delete m_objectWatcherList;
@@ -841,6 +849,10 @@ void CuiWidget3dObjectListViewer::RenderStart   (UICanvas & canvas) const
 	if (renderCameraScene)
 	{
 		m_camera->renderScene ();
+#ifdef __EMSCRIPTEN__
+		if (m_inventoryVisual && m_inventoryVisual->getAppearance()->isLoaded())
+			WasmResources::applied(WasmResources::Appearance);
+#endif
 	}
 
 	//--
@@ -1327,6 +1339,18 @@ void  CuiWidget3dObjectListViewer::Notify( UINotificationServer *, UIBaseObject 
 			const ObjectPair & op = *it;
 
 			const Object * const obj = op.second.getPointer ();
+#ifdef __EMSCRIPTEN__
+			if (obj && obj == m_inventoryVisual && !op.first.getPointer())
+			{
+				// The inventory item vanished without an explicit removeObject.
+				m_objectWatcherList->removeObject(*m_inventoryVisual);
+				delete m_inventoryVisual;
+				m_inventoryVisual = NULL;
+				it = m_objectVector->erase(it);
+				setViewDirty(true);
+				continue;
+			}
+#endif
 			if (!obj)
 			{
 				it = m_objectVector->erase (it);
@@ -2721,6 +2745,11 @@ void CuiWidget3dObjectListViewer::clearObjects ()
 
 	m_objectWatcherList->removeAll (false);
 
+#ifdef __EMSCRIPTEN__
+	delete m_inventoryVisual;
+	m_inventoryVisual = NULL;
+#endif
+
 	m_objectWatcherList->addObject (*m_light);
 	m_objectWatcherList->addObject (*m_light2);
 	m_objectWatcherList->addObject (*m_lightAmbient);
@@ -2735,9 +2764,53 @@ void CuiWidget3dObjectListViewer::clearObjects ()
 
 //----------------------------------------------------------------------
 
+#ifdef __EMSCRIPTEN__
+namespace
+{
+	// A viewer owns only the presentation copy. Native actions, item name,
+	// drag data and the world continue to reference the original object.
+	Object *snowballIcon(Object const &source)
+	{
+		if (!WasmResources::selection(WasmResources::Appearance))
+			return NULL;
+		char const * const item = source.getObjectTemplateName();
+		if (!item)
+			return NULL;
+		bool const first = !strcmp(item, "object/tangible/item/shared_publish_gift_chapter_11_snow_balls.iff") ||
+			!strcmp(item, "object/weapon/ranged/grenade/shared_snow_ball_weapon.iff");
+		bool const second = !strcmp(item, "object/weapon/ranged/grenade/shared_snow_blast_weapon.iff");
+		if ((!first && !second) || !source.getAppearance())
+			return NULL;
+		char const * const lod = source.getAppearance()->getAppearanceTemplateName();
+		if (!lod || strcmp(lod, first ? "appearance/lod/item_snowball.lod" : "appearance/lod/item_snowball_s02.lod"))
+			return NULL;
+
+		// Direct, non-redirecting destination validated with both APTs at
+		// install. The icon camera frames its own bounds and carries no CDF.
+		char const * const destination = "appearance/lod/frn_all_trophy_ewok_unmounted.lod";
+		Appearance * const image = AppearanceTemplateList::createAppearance(destination);
+		if (!image || !image->getAppearanceTemplateName() || strcmp(image->getAppearanceTemplateName(), destination))
+		{
+			delete image;
+			WasmResources::reject(WasmResources::Appearance);
+			return NULL;
+		}
+		Object * const visual = new Object;
+		visual->setAppearance(image);
+		return visual;
+	}
+}
+#endif
+
 void CuiWidget3dObjectListViewer::addObject    (Object & obj)
 {
+#ifdef __EMSCRIPTEN__
+	if (m_inventoryIcons && m_objectVector->empty() && !m_inventoryVisual)
+		m_inventoryVisual = snowballIcon(obj);
+	Object * const renderObject = m_inventoryVisual && m_objectVector->empty() ? m_inventoryVisual : &obj;
+#else
 	Object * const renderObject = &obj;
+#endif
 
 	m_objectVector->push_back (ObjectPair (Watcher<Object>(&obj), Watcher<Object>(renderObject)));
 
@@ -2775,6 +2848,13 @@ void CuiWidget3dObjectListViewer::removeObject (Object & obj)
 		Object * const renderObject = (*it).second;
 		m_objectWatcherList->removeObject (*renderObject);
 		IGNORE_RETURN(m_objectVector->erase(it));
+#ifdef __EMSCRIPTEN__
+		if (renderObject == m_inventoryVisual)
+		{
+			delete m_inventoryVisual;
+			m_inventoryVisual = NULL;
+		}
+#endif
 
 		setCameraLookAtBoneDirty (true);
 		setViewDirty (true);

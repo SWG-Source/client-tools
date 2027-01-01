@@ -1,7 +1,7 @@
 import { inspectRepository, reviewTarget, savedReference } from '../github.mjs';
 import { parseData } from '../parse.mjs';
 
-// All three editors use the same three numeric version fields as the catalog.
+// Project editors use the same three numeric version fields as the catalog.
 export function nextVersion(version) {
   const parts = version.split('.').map(Number);
   for (let i = 2; i >= 0; i--) {
@@ -14,6 +14,13 @@ export function nextVersion(version) {
 // Route changes replace the editor DOM. Retain just the draft and its undo
 // record in this tab, never the form, file input or an entire catalog.
 const drafts = new Map();
+
+// A removed or deferred release no longer has a catalog link. Keep the
+// original editor URL reachable without exposing the draft to other views.
+export function editorDraftRoutes(editor) {
+  return [...drafts.keys()].filter(route => route === editor || route.startsWith(editor + '/'));
+}
+
 function warnOnExit(event) {
   if (!drafts.size) return;
   event.preventDefault();
@@ -23,12 +30,16 @@ function warnOnExit(event) {
 export function editorSession(route, form, read, restart) {
   const discard = form.querySelector('[data-discard-draft]');
   const dirty = draft => draft?.changedModes?.size > 0;
+  let revision = 0;
   function retain(changed = false) {
     if (!form.isConnected) return;
     const state = read();
     // The copy and new-version forms have separate credits and release notes.
     // Exporting one must not silently discard edits made in the other.
-    if (changed) (state.draft.changedModes ??= new Set()).add(state.draft.mode);
+    if (changed) {
+      revision++;
+      (state.draft.changedModes ??= new Set()).add(state.draft.mode);
+    }
     const pending = dirty(state.draft) || dirty(state.previous);
     discard.hidden = !pending;
     if (pending) drafts.set(route, state);
@@ -45,10 +56,18 @@ export function editorSession(route, form, read, restart) {
   return {
     saved: drafts.get(route),
     retain,
+    // A save belongs to this form and this specific edit of this mode.
+    captureEdit() {
+      const { draft } = read();
+      const mode = draft.mode, submitted = revision;
+      return () => form.isConnected && read().draft === draft && draft.mode === mode && revision === submitted;
+    },
     canLoad() {
       return !dirty(read().previous) || window.confirm('Opening another source will discard the unsaved draft in Undo. Continue?');
     },
     exported() {
+      // The same draft can already be in use by a newly mounted editor.
+      if (!form.isConnected) return;
       const state = read();
       state.draft.changedModes?.delete(state.draft.mode);
       retain();
@@ -102,6 +121,34 @@ function home(ctx) {
           <img alt="" src="${art(picture)}"><div><span class="os-type">${type}</span>
           <h2>${name} ${icon('arrow')}</h2><p>${purpose}</p></div></a>`).join('')}
     </div>
+    <div class="os-files os-engine">
+      <a class="os-tool" href="#adapters">
+        <span class="os-symbol">${icon('settings')}</span>
+        <div><h3>Client settings</h3><p>Change a readout, a sound or the look of an object. Save a personal mod.</p></div>${icon('next')}
+      </a>
+      <a class="os-tool" href="#definitions">
+        <span class="os-symbol">${icon('ship')}</span>
+        <div><h3>Galaxy projects</h3><p>Define items, places and encounters. Export the project for a galaxy operator.</p></div>${icon('next')}
+      </a>
+      <a class="os-tool" href="#release">
+        <span class="os-symbol">${icon('layers')}</span>
+        <div><h3>Release editor</h3><p>Combine projects, check for conflicts and prepare server settings on this computer.</p></div>${icon('next')}
+      </a>
+      <a class="os-tool" href="#extensions">
+        <span class="os-symbol">${icon('settings')}</span>
+        <div><h3>Galaxy extensions</h3><p>Choose how a mod behaves, check its requirements and add it to a private release plan.</p></div>${icon('next')}
+      </a>
+      <a class="os-tool" href="#decorations">
+        <span class="os-symbol">${icon('layers')}</span>
+        <div><h3>Decoration packs</h3><p>Choose a painting, sculpture or diorama. Give each item a name and description, then save the set.</p></div>${icon('next')}
+      </a>
+    </div>
+    <a class="os-tool ifg-entry" href="#interfaces">
+      <span class="os-symbol">${icon('layers')}</span>
+      <div><h3>Explore mod interfaces</h3>
+        <p>Find a mod idea, compare 64 interfaces and read the decisions behind 86 examples.</p>
+      </div>${icon('next')}
+    </a>
     ${shipWorkshop(ctx)}
     <section class="os-tools" aria-labelledby="os-tools">
       <div class="os-head">
@@ -115,6 +162,12 @@ function home(ctx) {
         <a class="os-tool" href="#palette">
           <span class="os-symbol">${icon('palette')}</span><div><h3>Interface colors <span class="os-type">JSON</span></h3>
           <p>Set matching colors for the ground and space interfaces.</p></div>${icon('next')}</a>
+        <a class="os-tool" href="#accent">
+          <span class="os-symbol">${icon('palette')}</span><div><h3>Palette accent <span class="os-type">JSON</span></h3>
+          <p>Change only the highlight color on the ground or in space.</p></div>${icon('next')}</a>
+        <a class="os-tool" href="#typography">
+          <span class="os-symbol">${icon('settings')}</span><div><h3>HUD typography <span class="os-type">Pilot</span></h3>
+          <p>Choose a larger text size for your own ground health and action readouts.</p></div>${icon('next')}</a>
       </div>
     </section>
     <section class="os-shelf">
@@ -132,8 +185,9 @@ function home(ctx) {
         <p>Read the supported fields, validate a release or publish a signed catalog.</p>
         <div class="actions">${link('guides/Interfaces','Interfaces','lnk')}${link('guides/Toolbox','Command line','lnk')}${link('guides/Hosting','Hosting','lnk')}</div>
         <details><summary>Schemas and project files</summary>
-          <div class="os-downloads">${['common','manifest','delivery','client','hud','painting','palette','accent','project','profile','collection','collection-file','setup','catalog']
+          <div class="os-downloads">${['common','manifest','delivery','client','hud','typography','painting','palette','accent','adapters','project','profile','collection','collection-file','setup','catalog','definitions','content','pack','pack-items']
             .map(name => `<a href="schemas/${name}.schema.json" download>${name}</a>`).join('')}</div>
+          <p>Mod types and interfaces · <a href="resources/interfaces.json" download>Download guide data</a></p>
           <p>Color resources · <a href="resources/colors.json" download>Colors</a> · <a href="resources/ice.json" download>Ice</a></p>
         </details>
       </div>

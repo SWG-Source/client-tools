@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import {
-  HUD_FEATURES, PAINTING_TARGET, assertId, compareVersions, decodePaintingBC1, stable, validateCatalog,
+  HUD_FEATURES, PAINTING_TARGET, TYPOGRAPHY, VITALS_TEXT, assertId, compareVersions, decodePaintingBC1, stable, validateCatalog,
   validateCollectionExport, validateManifest, validateProfile, validateProject, validateRef, validateUpgrade,
   setupPlan, setupSources, validateSetup
 } from '../../public/outpost/model.mjs';
 import { parseData } from '../../public/outpost/parse.mjs';
 import { resolveProfile } from '../../public/outpost/resolve.mjs';
+import { adapters, adapterFor, customSetting, familyOf, selection } from '../../public/outpost/adapters/index.mjs';
 
 const bundled = new URL('../../public/outpost/catalog.json', import.meta.url);
 const maxBytes = 2 * 1024 * 1024;
@@ -19,14 +20,20 @@ const hudText = {
 };
 const help = `JAFFM Outpost   •   node outpost/studio/mod.mjs COMMAND [--catalog BASE.json]
 
+  presets [CAPABILITY] [--json]
+  init adapter ID --capability CAPABILITY --by CREDIT --out FILE [--title TITLE]
+              (--preset NAME | --set FIELD=VALUE ...)
+  export manifest ADAPTER_PROJECT.json --out FILE [--version VERSION]
   init hud ID --by CREDIT --out FILE [--title TITLE] [--feature NAME]
+  init typography ID --by CREDIT --out FILE --hud ID@VERSION [--title TITLE]
+              --step larger|largest --overflow stock|step-down
   init collection ID --by CREDIT --out FILE [--title TITLE]
               [--require ID@VERSION] [--optional ID@VERSION] [--choose ID]
   init palette ID --by CREDIT --out FILE [--title TITLE] [--key KEY]
   init accent ID --by CREDIT --out FILE --palette ID@VERSION [--title TITLE]
               [--scene ground|space] [--color RRGGBB]
   next FILE VERSION_OR_REVISION --notes TEXT --out FILE [--version FROM]
-              [--feature NAME | --painting STUDIO_PROJECT.json]
+              [--feature NAME | --painting STUDIO_PROJECT.json | --preset NAME | --set FIELD=VALUE ...]
   validate FILE
   inspect [FILE] [--project ID | --collection ID]
   resolve FILE [--version VERSION] [--winner TARGET=ID]
@@ -39,6 +46,9 @@ ${Object.keys(HUD_FEATURES).map(name => `  ${name.padEnd(18)} ${hudText[name]}`)
 Repeat --feature, --require, --optional, --choose or --winner for multiple entries.
 With --optional alone a collection has no required releases. With neither option it starts with Numeric Vitals.
 On a new HUD release, --feature selects the entire new list for that release.
+Use presets for exact adapter IDs, names and winner targets. Use presets --json for settings.
+Use --set once per custom field, including every required value. Do not mix --set and --preset.
+On a new adapter release, --preset or --set replaces the setting within the same interface.
 Use Export project in Painting Studio for paintings. Console summaries omit artwork.
 The default base is the bundled catalog. New files only. No network or installation.
 See docs/outpost/Toolbox.md for formats and review steps.`;
@@ -102,6 +112,70 @@ function describeHud(manifest) {
   return manifest.features.map(name => hudText[name]).join(' ');
 }
 
+// CLI names are drawn from the installed menu. The manifest stores the whole
+// setting, so opening an older release never depends on its display label.
+function presetName(label) {
+  return label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+function presetMenu(capability) {
+  const adapter = adapterFor(capability);
+  if (!adapter) fail('Choose a supported client adapter. Run presets for the exact interface IDs.');
+  const used = new Set();
+  const presets = adapter.choices.map(({ label, value }) => {
+    const name = presetName(label);
+    if (!name || used.has(name)) fail(`${capability} needs unique preset names in this build.`);
+    used.add(name);
+    return { name, label, settings: value };
+  });
+  const { title, description, target, custom } = adapter;
+  return { capability, title, description, target, family: familyOf(adapter), presets,
+    ...(custom && { custom: { controls: custom.controls, initial: custom.initial } }) };
+}
+
+function listPresets(capability, json) {
+  const ids = capability === undefined ? Object.keys(adapters).sort((a, b) => adapters[a].slot - adapters[b].slot) : [capability];
+  const menu = ids.map(presetMenu);
+  if (json) return printSummary(menu);
+  for (const item of menu) {
+    console.log(`${item.capability}   ${item.title}   (${item.family})`);
+    console.log(`  ${item.description}`);
+    console.log(`  Target   ${item.target}`);
+    for (const preset of item.presets) console.log(`  --preset ${preset.name}   ${preset.label}`);
+    if (item.custom) {
+      console.log('  Custom fields · include each once');
+      for (const field of item.custom.controls) {
+        const range = field.kind === 'choice' ? field.choices.map(row => row.value).join('|') :
+          field.kind === 'rgb' ? 'RRGGBB' : field.kind === 'integer' ? `${field.min}..${field.max}` :
+            `TEXT (${field.min}..${field.max} characters)`;
+        console.log(`    --set ${field.name}=${range}   ${field.label}   ${field.hint ?? ''}`.trimEnd());
+      }
+    }
+  }
+}
+
+function namedPreset(capability, name) {
+  const menu = presetMenu(capability);
+  const preset = menu.presets.find(choice => choice.name === name);
+  if (!preset) fail(`For ${capability}, choose --preset ${menu.presets.map(choice => choice.name).join(' or ')}.`);
+  return preset;
+}
+
+function settingFor(capability, options) {
+  if (!options.set) return namedPreset(capability, options.preset).settings;
+  const adapter = adapterFor(capability);
+  if (!adapter?.custom) fail('Choose an interface with custom fields. Run presets for the supported choices.');
+  const fields = Object.create(null);
+  for (const pair of options.set) {
+    const [name, value, extra] = pair.split('=');
+    if (!value || extra !== undefined || Object.hasOwn(fields, name) ||
+        !adapter.custom.controls.some(field => field.name === name))
+      fail(`Use --set FIELD=VALUE once for each of ${adapter.custom.controls.map(field => field.name).join(', ')}.`);
+    fields[name] = value;
+  }
+  return customSetting(adapter, fields).value;
+}
+
 function init(kind, id, options) {
   assertId(id);
   const title = options.title ?? id.split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
@@ -118,10 +192,25 @@ function init(kind, id, options) {
   }
   const project = { ...listing, license: 'Ask the creator for permission before redistributing.' };
   const manifest = { id, version: '1.0.0' };
-  if (kind === 'hud') {
+  if (kind === 'adapter') {
+    const { capability } = options;
+    const settings = settingFor(capability, options);
+    const adapter = adapterFor(capability);
+    Object.assign(manifest, { capability, requires: {}, settings });
+    project.description = adapter.description;
+    project.art = familyOf(adapter) === 'presentation' ? 'dock' : 'orbit';
+  } else if (kind === 'hud') {
     Object.assign(manifest, { capability: 'web.hud/1', requires: {}, features: options.feature ?? ['vitals'] });
     project.description = describeHud(manifest);
     project.art = 'dock';
+  } else if (kind === 'typography') {
+    const { project: base, version } = pin(options.hud);
+    project.description = `Enlarge your ground health and action numbers using ${base} ${version}.`;
+    project.art = 'amber';
+    Object.assign(manifest, {
+      capability: TYPOGRAPHY, requires: { [base]: version }, target: VITALS_TEXT,
+      step: options.step, overflow: options.overflow
+    });
   } else if (kind === 'accent') {
     const { project: base, version } = pin(options.palette);
     const scene = options.scene ?? 'ground';
@@ -146,7 +235,8 @@ function init(kind, id, options) {
       }
     });
   }
-  project.releases = [{ manifest, publishedAt, notes: 'First release.' }];
+  const notes = kind === 'adapter' ? 'Initial setting · ' + selection(manifest).choice.label : 'First release.';
+  project.releases = [{ manifest, publishedAt, notes }];
   return project;
 }
 
@@ -182,12 +272,15 @@ function next(data, number, options, catalog) {
     fail('Use --feature only with a HUD project.');
   if (options.painting !== undefined && data.releases?.[0].manifest.capability !== paintingType)
     fail('Use --painting only to update a painting project.');
+  if ((options.preset !== undefined || options.set) && !adapterFor(data.releases?.[0].manifest.capability))
+    fail('Use --preset or --set only to update a client adapter project.');
   if (data.releases) {
     const { manifest } = selectedRelease(data, options.version);
     const project = catalog.projects.find(row => row.id === data.id);
     if (project.releases.some(row => compareVersions(number, row.manifest.version) <= 0))
       fail('Choose a project version above every existing release.');
     const release = { manifest: { ...manifest, version: number }, publishedAt, notes };
+    if (options.preset !== undefined || options.set) release.manifest.settings = settingFor(manifest.capability, options);
     if (manifest.capability === paintingType) return paintingUpdate(project, release, options.painting);
     let description = project.description;
     if (options.feature) {
@@ -318,12 +411,22 @@ function inspect(data, doc, options) {
 
 function explainRelease(manifest) {
   console.log(`${manifest.id}@${manifest.version}   ${manifest.capability}`);
-  if (manifest.capability === 'web.hud/1') {
+  const setting = selection(manifest);
+  if (setting) {
+    const { adapter, choice } = setting;
+    const form = setting.custom ? 'Custom ' + JSON.stringify(adapter.custom.values(choice.value)) :
+      '--preset ' + presetName(choice.label);
+    console.log(`  ${adapter.title}   ${choice.label}   ${form}`);
+    console.log(`  ${adapter.target}   ${familyOf(adapter)}`);
+  } else if (manifest.capability === 'web.hud/1') {
     for (const feature of manifest.features) console.log(`  ${feature}   ${hudText[feature]}`);
   } else if (manifest.capability === paintingType) {
     const { bc1Bytes, bc1Sha256 } = paintingSummary(manifest.bc1);
     console.log(`  ${manifest.targetId}   ${bc1Bytes} opaque BC1 bytes for every matching frame`);
     console.log(`  BC1 SHA-256   ${bc1Sha256}`);
+  } else if (manifest.capability === TYPOGRAPHY) {
+    const [[project, version]] = Object.entries(manifest.requires);
+    console.log(`  ${manifest.target}   ${manifest.step} (${manifest.overflow}) on ${project}@${version}`);
   } else if (manifest.capability === 'web.accent/1') {
     const [[project, version]] = Object.entries(manifest.requires);
     console.log(`  ${manifest.scene}.Highlight   ${manifest.color} on ${project}@${version}`);
@@ -334,17 +437,21 @@ function explainRelease(manifest) {
 
 function main([first, ...args]) {
   if (!first || ['--help', '-h', 'help'].includes(first)) return console.log(help);
-  const command = ['catalog', 'init'].includes(first) ? `${first} ${args.shift()}` : first;
+  const command = ['catalog', 'init', 'export'].includes(first) ? `${first} ${args.shift()}` : first;
   if (command === 'init painting')
     fail('Build your artwork in Painting Studio, choose Export project, then run validate on that JSON file.');
   const commands = {
+    presets: ['json'],
+    'init adapter': ['by', 'title', 'out', 'capability', 'preset', 'set'],
+    'export manifest': ['out', 'version'],
+    'init typography': ['by', 'title', 'out', 'hud', 'step', 'overflow'],
     'init hud': ['by', 'title', 'out', 'feature'],
     'init palette': ['by', 'title', 'out', 'key'],
     'init accent': ['by', 'title', 'out', 'palette', 'scene', 'color'],
     'init collection': ['by', 'title', 'out', 'require', 'optional', 'choose'],
     'catalog client': ['notes', 'source', 'out'],
     'catalog import': ['out'],
-    next: ['notes', 'out', 'version', 'feature', 'painting'],
+    next: ['notes', 'out', 'version', 'feature', 'painting', 'preset', 'set'],
     inspect: ['project', 'collection'],
     validate: [],
     resolve: ['version', 'winner']
@@ -352,8 +459,8 @@ function main([first, ...args]) {
   if (!Object.hasOwn(commands, command)) fail(help);
   const names = commands[command];
   const options = {};
-  for (const name of [...names, 'catalog'])
-    options[name] = { type: 'string', multiple: ['feature', 'require', 'optional', 'choose', 'winner'].includes(name) };
+  for (const name of command === 'presets' ? names : [...names, 'catalog'])
+    options[name] = { type: name === 'json' ? 'boolean' : 'string', multiple: ['feature', 'require', 'optional', 'choose', 'winner', 'set'].includes(name) };
   const { values, positionals, tokens } = parseArgs({ args, options, allowPositionals: true, tokens: true });
   const seen = new Set();
   for (const token of tokens) {
@@ -361,8 +468,15 @@ function main([first, ...args]) {
     if (seen.has(token.name)) fail(`Use --${token.name} only once.`);
     seen.add(token.name);
   }
-  for (const required of ['by', 'notes', 'out', 'palette'])
+  for (const required of ['by', 'notes', 'out', 'palette', 'hud', 'step', 'overflow'])
     if (names.includes(required) && !values[required]) fail(`Supply --${required} for ${command}.`);
+  if (command === 'presets') {
+    if (positionals.length > 1) fail('Use presets with at most one interface ID.');
+    return listPresets(positionals[0], values.json);
+  }
+  if (values.preset !== undefined && values.set) fail('Choose a named preset or provide custom fields. Do not combine them.');
+  if (command === 'init adapter' && (!values.capability || (!values.preset && !values.set)))
+    fail('Supply --capability and either --preset or the full set of --set fields. Run presets for the supported choices.');
   const expected = command === 'next' ? 2 : 1;
   if (positionals.length !== expected && !(command === 'inspect' && !positionals.length)) fail(help);
   const [input, number] = positionals;
@@ -389,6 +503,12 @@ function main([first, ...args]) {
   }
   const data = input === undefined ? base : read(input);
   const doc = checkedDocument(data, base);
+  if (command === 'export manifest') {
+    if (doc.kind !== 'project' || !adapterFor(data.releases[0].manifest.capability))
+      fail('Choose a client adapter project for manifest export.');
+    const { manifest } = selectedRelease(data, values.version);
+    return save(values.out, validateManifest(manifest));
+  }
   if (command === 'inspect') return inspect(data, doc, values);
   if (command === 'resolve') {
     const result = resolve(data, doc, values);
@@ -403,7 +523,11 @@ function main([first, ...args]) {
       if (result.issues.length) fail(result.issues[0]);
       if (result.conflicts.length) fail(`The setup needs a winner for ${result.conflicts[0].target}.`);
     }
-    console.log(`Valid JAFFM Outpost ${doc.kind}.`);
+    if (doc.kind === 'manifest')
+      console.log('Manifest format valid. Validate the containing project against the intended catalog to check dependencies.');
+    else if (doc.kind === 'profile')
+      console.log('Profile format valid. Run resolve against the intended catalog to check pins and conflicts.');
+    else console.log(`Valid JAFFM Outpost ${doc.kind}.`);
     if (doc.manifest) explainRelease(doc.manifest);
     if (doc.kind === 'project') for (const { manifest } of data.releases) explainRelease(manifest);
     return;

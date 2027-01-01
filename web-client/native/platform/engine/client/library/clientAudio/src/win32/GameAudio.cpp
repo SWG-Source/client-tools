@@ -807,6 +807,7 @@ struct GameSource
 struct GameVoiceSettings
 {
     GameSource *source = nullptr;
+    unsigned backpackTicket = 0;
     ma_uint64 loopBegin = 0, loopEnd = 0;
     double cursor = 0;
     int rate = 0, remaining = 1;
@@ -1022,6 +1023,7 @@ struct GameVoice : GameVoiceSettings
     void take(GameSource *loaded)
     {
         source = loaded;
+        backpackTicket = 0;
         moveTo(0);
         movedRun = true;
         rate = source ? int(source->sampleRate) : 0;
@@ -1125,6 +1127,10 @@ struct GameMixer
     Reverb reverb;
     OutputResampler resampler;
     static constexpr int busBlock = 256;
+    // Owned by the rendering side, protected by renderMutex. Never allocate
+    // on the worklet or call back into the game from the audio thread.
+    float beforeCue[busBlock * maxSpeakers];
+    unsigned renderedCue = 0;
     const Layout *layout = &layouts[0];
     int outputs = 2;                                       // device (or offline) channels
     bool direct = true;                                    // outputs carry the physical channels in order
@@ -1208,6 +1214,11 @@ namespace
 
 namespace GameAudio
 {
+    static std::atomic<unsigned> heardTicket{0};
+
+    unsigned heardBackpack() { return heardTicket.load(std::memory_order_acquire); }
+
+    static void mixFrames(float *, unsigned, bool device);
     void lock() { if (mixer) mutexLock(mixer->mutex); }
     void unlock() { if (mixer) mutexUnlock(mixer->mutex); }
     int latency() { return mixer ? mixer->latency.load(std::memory_order_acquire) : 0; }
@@ -1360,7 +1371,7 @@ namespace GameAudio
         if (w.active.load() && n == w.channels && frames <= w.scratchFrames && w.scratch)
         {
             // Not render(): no clock on this thread, so no cpu/delay statistics (both stay 0; debug text only).
-            GameAudio::mix(w.scratch, unsigned(frames));
+            mixFrames(w.scratch, unsigned(frames), true);
             mixer->renders.fetch_add(1, std::memory_order_release);
             for (int c = 0; c < n; ++c)
                 for (int i = 0; i < frames; ++i)
@@ -1759,7 +1770,22 @@ namespace GameAudio
         }
         for (GameVoice *s = g.live; s; s = s->nextLive)
             if (s->live.playing)
+            {
+                // Require a finite, nonzero *change* in the dry bus from the
+                // tagged voice itself. Background music does not satisfy it.
+                unsigned const ticket = s->live.backpackTicket;
+                bool const inspect = ticket && ticket > g.renderedCue && now.dry > 0 &&
+                    ticket > heardTicket.load(std::memory_order_relaxed);
+                if (inspect) memcpy(g.beforeCue, mix, n*logical*sizeof(float));
                 s->live.render(mix, reverb ? send : nullptr, n, now.scene, layout);
+                if (inspect)
+                    for (unsigned i = 0; i < n*logical; ++i)
+                        if (std::isfinite(mix[i]) && mix[i] != g.beforeCue[i])
+                        {
+                            g.renderedCue = ticket;
+                            break;
+                        }
+            }
 #if defined(__EMSCRIPTEN__) || defined(SWG_MOVIE_AUDIO_HOOKS)
         {
             Guard guard;   // the game appends to these queues; reading them is a short copy, no decoding
@@ -1889,7 +1915,20 @@ namespace GameAudio
         mixer->rendering = false;
     }
 
+    void tagBackpack(HSAMPLE sample, unsigned ticket)
+    {
+        Guard guard;
+        if (sample && sample->source && !sample->spatial) sample->backpackTicket = ticket;
+    }
+
     void mix(float *out, unsigned frames)
+    {
+        // This path also serves the suspended-device keeper, whose output
+        // is discarded. Only the active WebAudio callback can post a cue.
+        mixFrames(out, frames, false);
+    }
+
+    static void mixFrames(float *out, unsigned frames, bool device)
     {
         int const outputs = mixer ? mixer->outputs : 2;
         memset(out, 0, frames*outputs*sizeof(float));
@@ -1901,6 +1940,7 @@ namespace GameAudio
             Turn(Mutex &m) : m(m) { mutexLock(m); beginMix(); }
             ~Turn() { endMix(); mutexUnlock(m); }
         } turn(g.renderMutex);
+        g.renderedCue = 0;
         int const physical = g.layout->physical;
         // Physical channels in chunks (movies are on the bus, AV-10), then routed to the device and clamped.
         constexpr unsigned chunk = 256;
@@ -1921,6 +1961,14 @@ namespace GameAudio
                     }
             for (unsigned i = 0; i < count*outputs; ++i)
                 o[i] = o[i] > 1 ? 1 : o[i] < -1 ? -1 : o[i];
+            if (device && g.renderedCue)
+                for (unsigned i = 0; i < count*outputs; ++i)
+                    if (o[i] != 0 && std::isfinite(o[i]))
+                    {
+                        heardTicket.store(g.renderedCue, std::memory_order_release);
+                        g.renderedCue = 0;
+                        break;
+                    }
         }
     }
 

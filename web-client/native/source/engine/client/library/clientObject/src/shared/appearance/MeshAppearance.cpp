@@ -9,6 +9,10 @@
 
 #include "clientObject/FirstClientObject.h"
 #include "clientObject/MeshAppearance.h"
+#ifdef __EMSCRIPTEN__
+#include "sharedObject/AppearanceTemplateList.h"
+#include "WasmResources.h"
+#endif
 
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DebugPrimitive.h"
@@ -112,9 +116,37 @@ MeshAppearance::MeshAppearance(const MeshAppearanceTemplate *meshAppearanceTempl
 
 // ----------------------------------------------------------------------
 
+#ifdef __EMSCRIPTEN__
+// Keep both template and loaded geometry alive through deferred draws.
+// Use a distinct primitive set bound to this appearance. Sharing the far
+// set itself would corrupt alpha during a transition between the two.
+struct MeshAppearance::OrnamentVisual
+{
+	MeshAppearanceTemplate const *source;
+	ShaderPrimitiveSet *draw;
+};
+
+void MeshAppearance::useOrnamentVisual(MeshAppearance const &farMesh)
+{
+	MeshAppearanceTemplate const * const source = farMesh.getMeshAppearanceTemplate();
+	IGNORE_RETURN(AppearanceTemplateList::fetch(source));
+	source->meshAppearanceCreated();
+	m_ornament = new OrnamentVisual{source, NULL};
+}
+#endif
+
 MeshAppearance::~MeshAppearance()
 {
 	SceneChange::gone(m_sceneId);
+#ifdef __EMSCRIPTEN__
+	if (m_ornament)
+	{
+		delete m_ornament->draw;
+		const_cast<MeshAppearanceTemplate *>(m_ornament->source)->meshAppearanceDestroyed();
+		AppearanceTemplateList::release(m_ornament->source);
+		delete m_ornament;
+	}
+#endif
 
 	if (m_customizationData)
 	{
@@ -198,6 +230,10 @@ float MeshAppearance::alter(float time)
 	if (m_shaderPrimitiveSet)
 	{
 		alterResult = m_shaderPrimitiveSet->alter(time);
+#ifdef __EMSCRIPTEN__
+		if (m_ornament && m_ornament->draw)
+			IGNORE_RETURN(m_ornament->draw->alter(time));
+#endif
 
 		applySetTexture();
 	}
@@ -330,11 +366,31 @@ void MeshAppearance::render() const
 
 	if (m_shaderPrimitiveSet)
 	{
+		ShaderPrimitiveSet *draw = m_shaderPrimitiveSet;
+#ifdef __EMSCRIPTEN__
+		if (m_ornament && WasmResources::selection(WasmResources::StaticMesh) && m_ornament->source->isLoaded())
+		{
+			if (!m_ornament->draw)
+			{
+				m_ornament->draw = m_ornament->source->getShaderPrimitiveSetTemplate()->createShaderPrimitiveSet(*this);
+				m_ornament->draw->setCustomizationData(m_customizationData);
+			}
+			if (!m_setTextureTexture && m_ornament->draw->getNumberOfShaders() == 1 &&
+				m_shaderPrimitiveSet->getNumberOfShaders() == 1)
+			{
+				draw = m_ornament->draw;
+				WasmResources::applied(WasmResources::StaticMesh);
+			}
+			else
+				WasmResources::reject(WasmResources::StaticMesh);
+		}
+#endif
+		// Collision, shadow, occlusion and reticle passes keep the original.
 		if (m_obeyOpaqueAlpha || m_obeyAlphaAlpha)
-			m_shaderPrimitiveSet->addWithAlphaFadeOpacity(m_obeyOpaqueAlpha, m_opaqueAlpha, m_obeyAlphaAlpha, m_alphaAlpha);
+			draw->addWithAlphaFadeOpacity(m_obeyOpaqueAlpha, m_opaqueAlpha, m_obeyAlphaAlpha, m_alphaAlpha);
 		else
 		{
-			m_shaderPrimitiveSet->add();
+			draw->add();
 
 			//-- queue shadow
 			if (m_shaderPrimitiveSet->getNumberOfShaders())
@@ -405,6 +461,10 @@ void MeshAppearance::setCustomizationData(CustomizationData *customizationData)
 
 	if (m_shaderPrimitiveSet)
 		m_shaderPrimitiveSet->setCustomizationData(customizationData);
+#ifdef __EMSCRIPTEN__
+	if (m_ornament && m_ornament->draw)
+		m_ornament->draw->setCustomizationData(customizationData);
+#endif
 	SceneChange::tell(m_sceneId, 1u << SceneChange::shape);
 }
 

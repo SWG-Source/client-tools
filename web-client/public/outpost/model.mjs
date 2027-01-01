@@ -1,8 +1,12 @@
+import { adapters, adapterFor, adapterTargets } from './adapters/index.mjs';
+
 // Shared by the static catalog, creator tools and local gateway. No I/O or mutable registry.
 const ART = new Set(['dusk', 'amber', 'ice', 'glacier', 'orbit', 'canopy', 'copper', 'dock']);
 const RESERVED = new Set(['base', 'prototype', ...Object.getOwnPropertyNames(Object.prototype).map(k => k.toLowerCase())]);
 const COLORS = ['AccentDark', 'AccentLight', 'BaseDark', 'BaseLight', 'Highlight', 'TextDark', 'TextLight'];
-const TARGETS = ['palette', 'ground.Highlight', 'space.Highlight', 'painting'];
+export const TYPOGRAPHY = 'web.typography/1';
+export const VITALS_TEXT = 'ground.self.vitals.text';
+const TARGETS = [VITALS_TEXT, 'palette', 'ground.Highlight', 'space.Highlight', 'painting', ...adapterTargets];
 const HUD = 'web.hud/1';
 const PAINTING = 'web.painting/1';
 const PALETTE = 'web.palette/1';
@@ -12,7 +16,9 @@ export const PAINTING_TARGET = 'tatooine-gallery-02';
 export const PAINTING_BASE = '708b39f2bbcf5e57dbbc00462cd57e02f6c48fb2fb9624ddc2ec4f678416d6a2';
 const PAINTING_BYTES = 174776; // 512 × 512 through 1 × 1, ten BC1 levels without a DDS header.
 const MANIFEST_FIELDS = {
+  ...Object.fromEntries(Object.keys(adapters).map(id => [id, ['settings']])),
   [HUD]: ['features'],
+  [TYPOGRAPHY]: ['target', 'step', 'overflow'],
   [PAINTING]: ['targetId', 'baseSha256', 'bc1'],
   [PALETTE]: ['key', 'label', 'ground', 'space'],
   [ACCENT]: ['scene', 'field', 'color']
@@ -239,15 +245,30 @@ export function validatePainting(painting) {
   return painting;
 }
 
+// The browser and the local gateway independently validate the same small
+// launch record. Only two bounded integers may reach the native adapter.
+export function typographyArgs(typography, hud) {
+  fields(typography, 'Text size', ['target', 'step', 'overflow']);
+  if (!Number.isInteger(hud) || !(hud & HUD_FEATURES.vitals) ||
+      typography.target !== VITALS_TEXT || !['larger', 'largest'].includes(typography.step) ||
+      !['stock', 'step-down'].includes(typography.overflow))
+    fail('Choose a supported size and fallback for your own ground health and action numbers.');
+  return [typography.step === 'larger' ? 1 : 2, typography.overflow === 'step-down' ? 1 : 0];
+}
+
 export function validateManifest(manifest) {
   const capability = Object.getOwnPropertyDescriptor(manifest ?? {}, 'capability')?.value;
   if (typeof capability !== 'string' || !Object.hasOwn(MANIFEST_FIELDS, capability))
-    fail('Only web.hud/1, web.painting/1, web.palette/1 and web.accent/1 are supported.');
+    fail('This Web Client does not support that interface. Check the engine interface guide.');
   fields(manifest, 'Manifest', ['id', 'version', 'capability', 'requires', ...MANIFEST_FIELDS[capability]]);
   assertId(manifest.id);
   version(manifest.version);
   const dependencies = keys(manifest.requires, 'Dependencies');
-  if (capability === HUD) {
+  const adapter = adapterFor(capability);
+  if (adapter) {
+    if (dependencies.length) fail('An engine preset cannot require other releases.');
+    adapter.encode(manifest.settings);
+  } else if (capability === HUD) {
     if (dependencies.length) fail('A HUD mod cannot require another release.');
     list(manifest.features, 'HUD features', Object.keys(HUD_FEATURES).length, 1);
     unique(manifest.features, 'HUD feature', feature => {
@@ -255,6 +276,12 @@ export function validateManifest(manifest) {
         fail('Choose HUD features from vitals, precision-target and radar-compass.');
       return feature;
     });
+  } else if (capability === TYPOGRAPHY) {
+    if (dependencies.length !== 1 || dependencies[0] === manifest.id)
+      fail('Text size must pin exactly one separate HUD release with health and action.');
+    version(manifest.requires[assertId(dependencies[0])]);
+    const { target, step, overflow } = manifest;
+    typographyArgs({ target, step, overflow }, HUD_FEATURES.vitals);
   } else if (capability === PAINTING) {
     if (dependencies.length) fail('A painting cannot require another release.');
     if (manifest.baseSha256 !== PAINTING_BASE) fail('The painting needs the reviewed base texture.');
@@ -311,8 +338,18 @@ export function validateProject(project) {
   return portable(project);
 }
 
-// HUD mods, paintings and palettes have no dependencies. The only possible edge is
-// from an accent to an exact palette release, so no cycles are possible.
+// Both add-ons pin a leaf. Keep the same rule in catalog intake, the local
+// library and the resolver, including when an imported dependency disappears.
+export function dependencyIssue(manifest, base) {
+  const [[id, pin]] = Object.entries(manifest.requires);
+  if (manifest.capability === ACCENT && base?.capability === PALETTE) return '';
+  if (manifest.capability === TYPOGRAPHY && base?.capability === HUD && base.features.includes('vitals')) return '';
+  const kind = manifest.capability === TYPOGRAPHY ? 'HUD with health and action' : 'palette';
+  return `${manifest.id} ${manifest.version} requires ${id} ${pin} (${kind}).`;
+}
+
+export const needsBase = manifest => manifest?.capability === ACCENT || manifest?.capability === TYPOGRAPHY;
+
 function projectIndex(projects) {
   const index = new Map(), paletteKeys = new Set();
   for (const project of list(projects, 'Projects', MAX_LISTINGS)) {
@@ -325,10 +362,10 @@ function projectIndex(projects) {
   }
   for (const releases of index.values()) {
     for (const manifest of releases.values()) {
-      if (manifest.capability !== ACCENT) continue;
+      if (!needsBase(manifest)) continue;
       const [[id, pin]] = Object.entries(manifest.requires);
-      if (index.get(id)?.get(pin)?.capability !== PALETTE)
-        fail(`${manifest.id} ${manifest.version} requires the palette ${id} ${pin}.`);
+      const reason = dependencyIssue(manifest, index.get(id)?.get(pin));
+      if (reason) fail(reason);
     }
   }
   return index;

@@ -16,6 +16,7 @@
 #include "sharedNetworkMessages/SuiUpdatePageMessage.h"
 
 #include "clientGame/Game.h"
+#include "clientGame/OutpostLookout.h"
 #include "clientGame/GameNetwork.h"
 #include "clientUserInterface/CuiDataDrivenPage.h"
 #include "clientUserInterface/CuiDataDrivenPageCountdownTimer.h"
@@ -116,6 +117,7 @@ void CuiDataDrivenPageManager::install()
 
 void CuiDataDrivenPageManager::remove()
 {
+	OutpostLookout::cancel();
 	DEBUG_FATAL (!ms_installed, ("not installed\n"));
 	delete s_listener;
 	s_listener   = 0;
@@ -170,6 +172,7 @@ void CuiDataDrivenPageManager::createPage (SuiPageData const &pageData)
 		mediator->activate();
 		mediator->setEnabled (true);
 		workspace->focusMediator (*mediator, true);
+		OutpostLookout::opened(pageData);
 	}
 
 	newPage->Link();
@@ -196,6 +199,7 @@ void CuiDataDrivenPageManager::removePage(CuiDataDrivenPage* page, bool alreadyC
 		return;
 	}
 
+	OutpostLookout::closed(page->getClientPageId());
 	IGNORE_RETURN(ms_pages.erase(page->getClientPageId()));
 
 	if(!alreadyClosing)
@@ -243,6 +247,7 @@ void CuiDataDrivenPageManager::receiveUpdatePageMessage      (SuiUpdatePageMessa
 		return;
 	}
 	CuiDataDrivenPage* const page = i->second;
+	OutpostLookout::closed(updatePageMessage.getPageData().getPageId());
 	page->processPageData(updatePageMessage.getPageData());
 }
 

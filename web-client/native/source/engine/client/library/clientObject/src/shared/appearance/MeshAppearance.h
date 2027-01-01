@@ -22,6 +22,12 @@ class ShaderPrimitiveSet;
 class MeshAppearance: public Appearance
 {
 	friend class MeshAppearanceTemplate;
+#ifdef __EMSCRIPTEN__
+	friend class DetailAppearance;
+	struct OrnamentVisual;
+	OrnamentVisual *m_ornament = nullptr;
+	void useOrnamentVisual(MeshAppearance const &farMesh);
+#endif
 
 public:
 

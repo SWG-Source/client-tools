@@ -16,6 +16,9 @@
 #include "sharedFoundation/FirstSharedFoundation.h"
 #include "clientUserInterface/WasmHud.h"
 #include "clientUserInterface/WasmPalette.h"
+#include "clientUserInterface/WasmPresentation.h"
+#include "WasmResources.h"
+#include "WasmAdmission.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -67,6 +70,10 @@ int main(int argc, char **argv)
 	WasmHud::seal();
 	WasmPalette::seal();
 	WasmPainting::seal();
+	WasmPresentation::seal();
+	WasmResources::seal();
+	if (!WasmAdmission::seal())
+		return 1;
 
 	// argv[0]: the executable (Unix path in the mounted game directory)
 	char const *const exe = (argc > 0 && argv[0] && argv[0][0] == '/') ? argv[0] : 0;

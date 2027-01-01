@@ -33,6 +33,7 @@ namespace DDS
 // ======================================================================
 
 #ifdef __EMSCRIPTEN__
+#include "WasmResources.h"
 // TextureSource.cpp, and the renderer's Demand.inc: large levels go to the card when the picture is first drawn
 extern "C" void *swg_texture_source_new(char const *name, int start, int length, unsigned char *file);
 extern "C" int   swg_texture_demand_on(int width, int height) __attribute__((weak));
@@ -575,7 +576,8 @@ void Texture::load(const char * fileName)
 #endif
 	AbstractFile *fileInterface = TreeFile::open(fileName, AbstractFile::PriorityData, true);
 #ifdef __EMSCRIPTEN__
-	bool const managedPainting = WasmPainting::apply(fileName, fileInterface);
+	bool const galleryImage = WasmResources::gallery(fileName, fileInterface);
+	bool const managedPainting = galleryImage || WasmPainting::apply(fileName, fileInterface);
 #endif
 	if (!fileInterface)
 	{
@@ -779,7 +781,7 @@ void Texture::load(const char * fileName)
 		int const start  = fileInterface->tell();
 		int const length = fileInterface->length() - start;
 		// Deferred levels may reopen the stock file after eviction. Upload
-		// this one managed picture from its verified memory stream instead.
+		// managed pictures from their verified memory streams instead.
 		if (!managedPainting && mayComeLater(fileName, sourceFormat, m_width, m_height, m_mipmapLevelCount, length))
 		{
 			// a MemoryFile by now, which hands its memory over: no copy
@@ -806,6 +808,15 @@ void Texture::load(const char * fileName)
 		loadSurface(sourceFormat, CF_none, fileInterface, 0, numberOfLowestMipmapLevelsToDiscard);
 	}
 
+#ifdef __EMSCRIPTEN__
+	if (galleryImage)
+	{
+		if (m_graphicsData && sourceFormat == TF_DXT1)
+			WasmResources::applied(WasmResources::Texture);
+		else
+			WasmResources::reject(WasmResources::Texture);
+	}
+#endif
 	delete fileInterface;
 }
 

@@ -8,18 +8,16 @@ import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { extractCfgIncludes } from './native-cfg-includes.js';
 import { parseSharedFileCfg } from './native-archives.js';
-import { FIXED_LOOSE_SIZES, parseSearchEntries } from './native-loose.js';
+import { FIXED_LOOSE_SIZES } from './native-loose.js';
 
-export const ARCHIVE_NAME = /^[a-z0-9_][a-z0-9_.-]{0,90}\.(tre|toc)$/;
-export const SETTINGS_NAME = /^[a-z0-9_][a-z0-9_.-]{0,60}\.(cfg|inc)$/;
-// Files the page writes itself.
-export const RESERVED = new Set(['historical.cfg', 'display_fit.cfg', 'start_page_sign_in.cfg']);
-const MAX_CFG = 1024 * 1024, MAX_SETTINGS = 32, MAX_ARCHIVES = 512, MAX_DIRECTORY = 64 * 1024 * 1024;
+import { ARCHIVE_NAME, MAX_SETTINGS, RESERVED, SETTINGS_NAME,
+  baseName, classicSearchPriority, playerSearch, validSettingsName } from './player-search.js';
+export { ARCHIVE_NAME, SETTINGS_NAME, RESERVED, classicSearchPriority };
+const MAX_CFG = 1024 * 1024, MAX_ARCHIVES = 512, MAX_DIRECTORY = 64 * 1024 * 1024;
 // Separate game files in the folder (texture/x.dds) win over the archives. Only the types the game's own archives hold.
 export const LOOSE_NAME = /^(?:[a-z0-9_-][a-z0-9_.-]*\/)+[a-z0-9_-][a-z0-9_.-]*\.(?:iff|dds|msh|sht|mgn|stf|ans|wav|snd|lod|cdf|apt|flr|lmg|sat|prt|cef|spr|psh|qst|vsh|eft|pal|mp3|tga|pob|inc|skt|ilf|lat|cmp|sfp|swh|trn|lay|ltn|ssa|lsb|pst|ffe|pln|mkr|ws|ash|trt|ui)$/;
 const FIXED = new Map([...FIXED_LOOSE_SIZES.keys()].map(name => [name.toLowerCase(), name]));
 const MAX_LOOSE = 3584, MAX_SEEN = 200000, MAX_DEPTH = 16;   // the client holds 4096 names, archives included
-const DEFAULT_MAX_PRIORITY = 20;   // as the game, when no settings file has maxSearchPriority
 // A server archive normally provides this table at startup.
 export const SERVER_TABLE = 'datatables/commodity/advanced_search_attribute.iff';
 // Any game needs this table, and stops at once without it. The usual game has it only through sku0_client.toc.
@@ -35,63 +33,13 @@ export function folderNames(folder) {
   return names;
 }
 
-const baseName = raw => String(raw).replace(/^(?:\.[\\/]+)+/, '');
-
-const validSettingsName = name => SETTINGS_NAME.test(name) && !name.includes('..') && !RESERVED.has(name);
-
-// ConfigFile::processLine loads includes in place, then restores the caller's section.
-// The three-argument getKeyInt in TreeFile::install uses the last value in that order.
-// Cache each file's final override so repeated includes still apply without expanding cycles.
-export function classicSearchPriority(settings) {
-  const names = new Map([...settings.keys()].map(name => [name.toLowerCase(), name]));
-  const overrides = new Map();
-  function visit(rawName) {
-    const key = baseName(rawName).toLowerCase();
-    if (!validSettingsName(key)) return;
-    const name = settings.has(key) ? key : names.get(key);
-    if (overrides.has(name)) return overrides.get(name);
-    if (!name || overrides.size >= MAX_SETTINGS) return;
-    overrides.set(name, undefined);
-    const data = settings.get(name);
-    const includes = new Map(extractCfgIncludes(data).includes.map(({ line, raw }) => [line, raw]));
-    let shared = false, max, number = 0;
-    for (const raw of data.toString('latin1').split(/\r\n?|\n/)) {
-      const include = includes.get(++number);
-      if (include) {
-        max = visit(include) ?? max;
-        continue;
-      }
-      const line = raw.replace(/^\xef\xbb\xbf/, '').trimStart();
-      if (line.startsWith('[')) shared = line.startsWith('[SharedFile]');
-      if (!shared || !line.includes('maxSearchPriority')) continue;
-
-      // Values can be quoted, repeated or followed by another assignment after '&'.
-      let key, assigned = false;
-      for (const [token, quoted] of line.matchAll(/"([^"]*)"|[#;&=]|[^\s"#;&=]+/g)) {
-        if (token === '#' || token === ';') break;
-        if (token === '&') { key = undefined; assigned = false; }
-        else if (key === undefined) key = token;
-        else if (token === '=') assigned = true;
-        else if (assigned && key === 'maxSearchPriority') {
-          const value = quoted ?? token;
-          max = Number.parseInt(value, value.startsWith('0x') ? 16 : 10) || 0;
-        }
-      }
-    }
-    overrides.set(name, max);
-    return max;
-  }
-  const maxSearchPriority = visit('client.cfg') ?? DEFAULT_MAX_PRIORITY;
-  return { maxSearchPriority, active: new Set(overrides.keys()) };
-}
-
 // Follow only the settings included from client.cfg and use lower-case names on the page.
 export function playerSettings(folder, names) {
   const files = new Map(), clash = [], skipped = [];
   let unstable = false;
   const queue = new Set(['client.cfg']);
   for (const name of queue) {
-    if (files.size >= MAX_SETTINGS) break;
+    if (files.size >= MAX_SETTINGS) { skipped.push('settings-limit'); break; }
     const disk = names.get(name);
     if (!disk) continue;
     if (disk.length > 1 && !clash.includes(name)) clash.push(name);
@@ -191,26 +139,41 @@ export function tocHas(path, member) {
   } catch { return null; }
 }
 
-// Separate files win over all archives. A search path below an active archive
-// cannot be represented that way, so report it and leave its contents unmounted.
+// The page projects extra folders into a single root preceding every
+// archive. Flatten only folders which actually occur before the first
+// mounted archive, including the native SKU and equal-priority tie order.
 function searchFolders(folder, settings, rows, skipped) {
-  const { maxSearchPriority, active } = classicSearchPriority(settings);
-  const paths = [];
-  for (const [name, buffer] of settings) {
-    if (!active.has(name)) continue;
-    const { entries, rejected } = parseSearchEntries(buffer.toString('latin1'));
-    paths.push(...entries.filter(e => e.kind === 'path' && e.priority <= maxSearchPriority));
-    for (const item of rejected) skipped.push(String(item.relPath).slice(0, 80));
+  const roots = new Set([folder]);
+  let layers;
+  try { ({ layers } = playerSearch(settings)); }
+  catch {
+    // Leave ordinary root files available. A managed admission check uses
+    // the strict resolver and cannot treat this partial view as complete.
+    if ([...settings.values()].some(data => /searchPath/i.test(data.toString('latin1'))))
+      skipped.push('searchPath');
+    return [...roots];
   }
-  const top = Math.max(-1, ...rows.map(row => row.priority ?? -1));
-  const roots = [folder];
-  for (const { parts, relPath, priority } of paths.sort((a, b) => b.priority - a.priority)) {
+  const mounted = new Set(rows.filter(row=>row.priority !== null).map(row=>row.name));
+  let behindArchive = false;
+  for (const layer of layers) {
+    if (layer.kind !== 'path') {
+      if (mounted.has(layer.name)) behindArchive = true;
+      continue;
+    }
     let at = folder;
-    try { for (const part of parts) at = realFile(at, pick(folderNames(at).get(part.toLowerCase()), part)); } catch { continue; }
-    if (priority < top) { skipped.push(relPath); continue; }
-    roots.push(at);
+    try {
+      for (const part of layer.parts) {
+        const matches = folderNames(at).get(part.toLowerCase());
+        if (matches?.length > 1) { skipped.push(layer.relPath); at = null; break; }
+        if (!matches?.length) { at = null; break; }
+        at = realFile(at,pick(matches,part));
+      }
+      if (!at || roots.has(at) || !statSync(at).isDirectory()) continue;
+    } catch { skipped.push(layer.relPath); continue; }
+    if (behindArchive) { skipped.push(layer.relPath); continue; }
+    roots.add(at);
   }
-  return roots;
+  return [...roots];
 }
 
 function looseHas(folder, settings, rows, member) {
@@ -230,10 +193,16 @@ function looseHas(folder, settings, rows, member) {
 // twice, differing only in case. skipped: names we cannot serve. serverTable: false if no server archive has SERVER_TABLE.
 export function playerArchives(folder, names, settings) {
   const rows = new Map(), missing = [], absent = [], clash = [], skipped = [];
-  const { maxSearchPriority: max, active } = classicSearchPriority(settings);
-  const entries = [];
-  for (const [name, buffer] of settings) {
-    if (active.has(name)) entries.push(...parseSharedFileCfg(buffer).entries);
+  let entries;
+  try {
+    entries = playerSearch(settings).archives.sort((a,b)=>a.order-b.order);
+  } catch {
+    // Legacy discovery can still expose an inventory for custom settings.
+    // The admission and effective-file readers require a complete plan.
+    const { maxSearchPriority, active } = classicSearchPriority(settings);
+    entries = [];
+    for (const [name, buffer] of settings) if (active.has(name))
+      entries.push(...parseSharedFileCfg(buffer).entries.filter(e=>e.priority <= maxSearchPriority));
   }
   const add = (raw, priority, need) => {
     const name = baseName(raw).toLowerCase();
@@ -260,7 +229,6 @@ export function playerArchives(folder, names, settings) {
     return row;
   };
   for (const { rawPath, priority, kind } of entries) {
-    if (priority > max) continue;   // the game does not look at these either
     const row = add(rawPath, priority <= 99 ? priority : null, false);
     if (!row || kind !== 'toc') continue;
     try { for (const member of tocMembers(row.path)) add(member, null, true); }
@@ -285,27 +253,34 @@ export function playerArchives(folder, names, settings) {
 // folder, or below an archive (all files here win over every archive).
 export function looseFiles(folder, settings, rows) {
   const files = new Map(), skipped = [], over = new Set();
+  const incomplete = new Set();
   let seen = 0;
   const walk = (dir, prefix, parents) => {
+    if (seen > MAX_SEEN) return;
+    if (parents.length >= MAX_DEPTH) { incomplete.add('loose-depth-limit'); return; }
     let real, list;
-    try { real = realpathSync.native(dir); list = readdirSync(real, { withFileTypes: true }); } catch { return; }
-    if (parents.includes(real) || parents.length >= MAX_DEPTH) return;
+    try {
+      real = realpathSync.native(dir);
+      if (parents.includes(real)) { incomplete.add('loose-cycle'); return; }
+      list = readdirSync(real, { withFileTypes: true });
+    } catch { incomplete.add('loose-directory'); return; }
     for (const entry of list.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      if (++seen > MAX_SEEN) return;
+      if (++seen > MAX_SEEN) { incomplete.add('loose-entry-limit'); return; }
       const low = prefix + entry.name.toLowerCase(), path = join(real, entry.name);
       const fixed = FIXED.get(low), wanted = fixed || LOOSE_NAME.test(low) && !low.includes('..') && low.length < 260;
       let info = entry;
-      if (entry.isSymbolicLink() || wanted) { try { info = statSync(path); } catch { continue; } }
+      if (entry.isSymbolicLink() || wanted) { try { info = statSync(path); } catch { if (wanted) incomplete.add('loose-unreadable'); continue; } }
       if (info.isDirectory()) {
         // The player's saved characters and pictures are not game files.
         if (!(parents.length === 0 && ['profiles', 'screenshots'].includes(low))) walk(path, low + '/', [...parents, real]);
       } else if (wanted && info.isFile() && info.size > 0 && info.size <= 0x7fffffff && !files.has(fixed ?? low)) {
         if (fixed && info.size !== FIXED_LOOSE_SIZES.get(fixed)) continue;
         if (files.size >= MAX_LOOSE) { over.add(low); continue; }
-        try { files.set(fixed ?? low, realpathSync.native(path)); } catch { /* the file disappeared */ }
+        try { files.set(fixed ?? low, realpathSync.native(path)); } catch { incomplete.add('loose-changed'); }
       }
     }
   };
   for (const root of searchFolders(folder, settings, rows, skipped)) walk(root, '', []);
+  skipped.push(...incomplete);
   return { files: [...files].map(([name, path]) => ({ name, path })), more: over.size, skipped };
 }

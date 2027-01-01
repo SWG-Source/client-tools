@@ -7,6 +7,9 @@
 
 #include "clientAudio/FirstClientAudio.h"
 #include "clientAudio/Audio.h"
+#include "clientAudio/WasmSoundTag.h"
+#include "WasmResources.h"
+#include "GameAudio.h"
 #include "AudioFileCallbacks.h"
 
 #include "clientAudio/AudioSampleInformation.h"
@@ -66,6 +69,49 @@ namespace ClientMilesDevelopment { void removeAudioCache(); }
 #endif // PRODUCTION
 
 // ============================================================================
+
+namespace WasmSoundTag
+{
+	// One short nonverbal event. Rapid opens coalesce to the newest sound.
+	// The game thread owns identity and presentation eligibility independently.
+	static int pendingId = 0;
+	static bool tagged = false;
+	static bool listening = false;
+	static unsigned serial = 0;
+	static unsigned pendingCaption = 0;
+
+	void backpackOpen(SoundId const & sound)
+	{
+		tagged = sound.isValid();
+		pendingId = sound.getId();
+		pendingCaption = 0;
+		if (tagged && listening && serial != ~0u)
+			pendingCaption = ++serial;
+	}
+
+	static bool takeBackpackOpen(SoundId const & sound)
+	{
+		if (!tagged || pendingId != sound.getId())
+			return false;
+		tagged = false;
+		return true;
+	}
+
+	void listenForCaption(bool visible)
+	{
+		listening = visible;
+		if (!visible)
+			pendingCaption = 0;
+	}
+
+	bool takeCaption()
+	{
+		if (!pendingCaption || GameAudio::heardBackpack() != pendingCaption)
+			return false;
+		pendingCaption = 0;
+		return true;
+	}
+}
 
 namespace AudioNamespace
 {
@@ -1567,6 +1613,8 @@ bool Audio::install()
 //-----------------------------------------------------------------------------
 void Audio::remove()
 {
+	WasmSoundTag::tagged = false;
+	WasmSoundTag::listenForCaption(false);
 #if defined(CLIENT_MILES_DEV_FACADE)
 	if (s_devAudioRemovalComplete)
 		return;
@@ -3172,8 +3220,30 @@ void Audio::startSample(Sound2 &sound)
 			U32 fileSize = iterSample->second.m_fileSize;
 			DEBUG_FATAL((fileSize == 0), ("File size is 0 %s", iterSampleIdToSample2dMap->second.getPath()));
 			HSAMPLE sample2d = iterSampleIdToSample2dMap->second.m_sample;
+			bool const backpackOpen = WasmSoundTag::takeBackpackOpen(sound.getSoundId()) &&
+				sound.getTemplate()->getSoundCategory() == Audio::SC_userInterface &&
+				!sound.getTemplate()->isInfiniteLooping() && sound.getTemplate()->getSampleCount() == 1 &&
+				sound.getLoopCount() <= 1;
 
-			if (AIL_set_named_sample_file(sample2d, extension, sampleRawData, fileSize, 0))
+			int begin = 0;
+			int end = 0;
+			bool const verifiedBackpack = backpackOpen &&
+				!Audio::getLoopOffsets(*iterSampleIdToSample2dMap->second.getPath(), begin, end) &&
+				WasmResources::backpackSource(sampleRawData, fileSize);
+			bool const requested = backpackOpen && WasmResources::selection(WasmResources::Sound);
+			if (requested && !verifiedBackpack)
+				WasmResources::reject(WasmResources::Sound);
+			bool const quiet = requested && verifiedBackpack;
+			// Only this voice gets the quieter PCM. The stock cache, clock,
+			// category, mute and volume controls are unchanged.
+			int loaded = AIL_set_named_sample_file(sample2d, extension,
+				quiet ? WasmResources::backpackWave() : sampleRawData, fileSize, 0);
+			if (!loaded && quiet)
+			{
+				WasmResources::reject(WasmResources::Sound);
+				loaded = AIL_set_named_sample_file(sample2d, extension, sampleRawData, fileSize, 0);
+			}
+			if (loaded)
 			{
 				setSampleVolume(iterSampleIdToSample2dMap->first, sound.getVolume());
 
@@ -3220,7 +3290,11 @@ void Audio::startSample(Sound2 &sound)
 
 				// Play the sample
 
+				if (verifiedBackpack && WasmSoundTag::pendingCaption)
+					GameAudio::tagBackpack(sample2d, WasmSoundTag::pendingCaption);
 				AIL_start_sample(sample2d);
+				if (quiet)
+					WasmResources::applied(WasmResources::Sound);
 
 				sound.setSampleId(sampleId);
 

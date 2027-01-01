@@ -786,6 +786,9 @@ CuiWidget3dObjectListViewer * CuiIconManager::createObjectIcon (Object & obj, co
 	viewer->SetBackgroundTint    (UIColor::white);
 
 	viewer->setAlterObjects (false);
+#ifdef __EMSCRIPTEN__
+	viewer->useInventoryIcons();
+#endif
 	viewer->addObject                (obj);
 	viewer->setCameraPitch           (0.4f);
 	viewer->setCameraLookAtCenter    (true);
@@ -817,6 +820,9 @@ CuiWidget3dObjectListViewer * CuiIconManager::createObjectIcon (Object & obj, co
 		dragWidget->SetParent   (0);
 		
 		dragWidget->setAlterObjects (false);
+#ifdef __EMSCRIPTEN__
+		dragWidget->useInventoryIcons();
+#endif
 		dragWidget->addObject               (obj);
 		dragWidget->SetLocation             (UIPoint::zero);
 		dragWidget->SetSize                 (UISize (64L, 64L));

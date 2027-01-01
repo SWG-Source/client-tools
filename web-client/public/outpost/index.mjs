@@ -8,8 +8,16 @@ import { renderUpdates, bindUpdates } from './ui/updates.mjs';
 import { renderRegistries, bindRegistries } from './ui/registries.mjs';
 import { renderLibrary, bindLibrary } from './ui/library.mjs';
 import { createBrowserShelf, refreshShelfButtons } from './ui/browser-shelf.mjs';
+import { renderAccent, bindAccent } from './ui/accent.mjs';
 import { renderPalette, bindPalette } from './ui/palette.mjs';
 import { renderStudio, bindStudio } from './ui/studio.mjs';
+import { renderInterfaces, bindInterfaces } from './ui/interfaces.mjs';
+import { renderAdapterEditor, bindAdapterEditor } from './ui/adapter-editor.mjs';
+import { renderDecorationEditor, bindDecorationEditor } from './ui/decoration-editor.mjs';
+import { renderExtensions, bindExtensions } from './ui/extension-editor.mjs';
+import { renderReleaseEditor, bindReleaseEditor } from './ui/release-editor.mjs';
+import { renderDefinitionsEditor, bindDefinitionsEditor } from './ui/definitions-editor.mjs';
+import { renderTypography, bindTypography } from './ui/typography.mjs';
 import { renderHud, bindHud } from './ui/hud.mjs';
 import { renderGuides, bindGuides } from './ui/guides.mjs';
 
@@ -146,7 +154,7 @@ const groups = [
   ['collections', ['collections', 'collection', 'open']],
   ['library', ['library', 'share', 'review', 'updates', 'registries']],
   ['galaxies', ['galaxies']],
-  ['tools', ['tools', 'studio', 'compose', 'palette', 'import', 'guides', 'hud']],
+  ['tools', ['tools', 'studio', 'compose', 'palette', 'accent', 'import', 'guides', 'hud', 'interfaces', 'typography', 'adapters', 'definitions', 'release', 'extensions', 'decorations']],
 ];
 
 function navigation() {
@@ -224,8 +232,16 @@ group('new updates', renderUpdates, bindUpdates);
 group('registries', renderRegistries, bindRegistries);
 group('tools studio import', renderStudio, bindStudio);
 group('hud', renderHud, bindHud);
+group('interfaces', renderInterfaces, bindInterfaces);
+group('typography', renderTypography, bindTypography);
+group('adapters', renderAdapterEditor, bindAdapterEditor);
+group('definitions', renderDefinitionsEditor, bindDefinitionsEditor);
+group('release', renderReleaseEditor, bindReleaseEditor);
+group('extensions', renderExtensions, bindExtensions);
+group('decorations', renderDecorationEditor, bindDecorationEditor);
 group('guides', renderGuides, bindGuides);
 group('palette', renderPalette, bindPalette);
+group('accent', renderAccent, bindAccent);
 
 const tools = new Map([
   ['texture', 'Texture'], ['painting', 'Painting'], ['iff', 'Iff'],

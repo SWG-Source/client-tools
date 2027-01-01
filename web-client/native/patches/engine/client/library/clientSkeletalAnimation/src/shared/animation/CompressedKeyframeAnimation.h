@@ -120,6 +120,9 @@ private:
 	mutable int                m_translationStartKeyIndex;
 
 	const float               &m_scale;
+#ifdef __EMSCRIPTEN__
+	int                        m_waveWrist = -1;
+#endif
 };
 
 // ======================================================================

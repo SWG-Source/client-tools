@@ -16,6 +16,7 @@
 #include "clientGame/Countermeasure.h"
 #include "clientGame/Game.h"
 #include "clientGame/MissileManager.h"
+#include "clientGame/OutpostMissileFlight.h"
 #include "clientGame/ShipObject.h"
 #include "clientGame/ShipObjectAttachments.h"
 #include "clientGraphics/RenderWorld.h"
@@ -72,6 +73,8 @@ Missile::Missile(const int missileId, const int missileTypeId, Object * const ta
 	if (appearance)
 		setAppearance(appearance->createAppearance());
 	
+	if (OutpostMissileFlight::View * flight = OutpostMissileFlight::find(m_missileId))
+		flight->visual = true;
 	setTransform_o2p(sourceLocation);
 	m_initialVelocity = rotate_o2p(Vector::unitZ * m_minSpeed);
 	m_velocity = m_initialVelocity;
@@ -107,6 +110,7 @@ Missile::Missile(const int missileId, const int missileTypeId, Object * const ta
 
 Missile::~Missile()
 {
+	OutpostMissileFlight::views().erase(m_missileId);
 	MissileManager::removeMissile(m_missileId);	
 	if (m_hitEffect)
 		m_hitEffect->release();
@@ -124,6 +128,28 @@ Missile::~Missile()
 
 float Missile::alter(float elapsedTime)
 {	
+	// Do not let the stock arrival timer or local proximity invent a hit.
+	if (OutpostMissileFlight::View const * flight = OutpostMissileFlight::find(m_missileId))
+	{
+		setPosition_w(flight->nose);
+		if (flight->forward != Vector::zero)
+			lookAt_p(flight->nose + flight->forward);
+		if (flight->result || Clock::timeMs() - flight->stamp >= flight->remaining)
+		{
+			detachTrail();
+			if (flight->result == 1)
+			{
+				playHitEffect();
+				if (m_target.getPointer() == Game::getPlayerContainingShip())
+					ClientShipTargeting::onPlayerShipHit(m_target.getPointer());
+			}
+			kill();
+			return Object::alter(elapsedTime);
+		}
+		IGNORE_RETURN(Object::alter(elapsedTime));
+		return AlterResult::cms_alterNextFrame;
+	}
+
 	// if we can still see the target, aim for it.  Otherwise, aim for the location the server gave us or the last known location
 	const Object * const targetObject=m_target.getPointer();
 	if (targetObject)

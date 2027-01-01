@@ -145,6 +145,8 @@
 #include "sharedNetworkMessages/ClientOpenContainerMessage.h"
 #include "sharedNetworkMessages/CreateClientPathMessage.h"
 #include "sharedNetworkMessages/CreateMissileMessage.h"
+#include "OutpostMissileFlight.h"
+#include "OutpostCannonCue.h"
 #include "sharedNetworkMessages/CreateNebulaLightningMessage.h"
 #include "sharedNetworkMessages/CreateProjectileMessage.h"
 #include "sharedNetworkMessages/DeltasMessage.h"
@@ -876,6 +878,8 @@ void GroundScene::init (const char* const terrainFilename, CreatureObject* const
 	connectToMessage (UpdatePvpStatusMessage::MessageType);
 	connectToMessage ("CreateProjectileMessage");
 	connectToMessage (CreateNebulaLightningMessage::MessageType);
+	connectToMessage ("OutpostCannonV1");
+	connectToMessage ("OutpostMissileV1");
 	connectToMessage ("CreateMissileMessage");
 	connectToMessage ("UpdateMissileMessage");
 	connectToMessage ("ShipUpdateTransformMessage");
@@ -1212,6 +1216,8 @@ GroundScene::GroundScene(
 
 GroundScene::~GroundScene (void)
 {
+	OutpostMissileFlight::views().clear();
+	OutpostCannonCue::clear();
 	IGNORE_RETURN (CuiCachedAvatarManager::saveScenePlayer ());
 
 	Audio::stopAllSounds ();
@@ -3447,6 +3453,17 @@ void GroundScene::receiveMessage(const MessageDispatch::Emitter &, const Message
 
 	//----------------------------------------------------------------------
 
+	else if (message.isType("OutpostCannonV1"))
+	{
+		Archive::ReadIterator ri = NON_NULL(gnm)->getByteStream().begin();
+		OutpostCannonCue::receive(ri);
+	}
+	else if (message.isType("OutpostMissileV1"))
+	{
+		Archive::ReadIterator ri = NON_NULL(gnm)->getByteStream().begin();
+		ShipObject const * const local = Game::getPlayerContainingShip();
+		OutpostMissileFlight::receive(ri, local ? local->getNetworkId() : NetworkId::cms_invalid);
+	}
 	else if(message.isType("CreateMissileMessage"))
 	{
 		Archive::ReadIterator ri = NON_NULL (gnm)->getByteStream().begin();
@@ -3454,6 +3471,11 @@ void GroundScene::receiveMessage(const MessageDispatch::Emitter &, const Message
 
 		// Add to the missile manager.
 		MissileManager::addMissile(cmm.getMissileId(), cmm.getSource(), cmm.getTarget(), cmm.getSourceLocation(), cmm.getTargetLocation(), cmm.getImpactTime(), cmm.getMissileTypeId(), cmm.getWeaponId(), cmm.getTargetComponent());
+
+		// The native seeker announces a lock only when its signed acquisition
+		// window completes. Ordinary incoming alarms stay on their stock path.
+		if (OutpostMissileFlight::seeker(cmm.getMissileId()))
+			return;
 
 		// Send this to the target ship.
 		Object * const object = NetworkIdManager::getObjectById(cmm.getTarget());
@@ -3479,14 +3501,17 @@ void GroundScene::receiveMessage(const MessageDispatch::Emitter &, const Message
 		switch (umm.getUpdateType())
 		{
 			case UpdateMissileMessage::UT_hit:
+				OutpostMissileFlight::end(umm.getMissileId(), 1);
 				MissileManager::onServerMissileHitTarget(umm.getMissileId());
 				break;
 
 			case UpdateMissileMessage::UT_miss:
+				OutpostMissileFlight::end(umm.getMissileId(), -1);
 				MissileManager::onServerMissileMissedTarget(umm.getMissileId());
 				break;
 
 			case UpdateMissileMessage::UT_countermeasured:
+				OutpostMissileFlight::end(umm.getMissileId(), 0);
 				MissileManager::onServerMissileCountermeasured(umm.getMissileId(), umm.getCountermeasureType());
 				break;
 

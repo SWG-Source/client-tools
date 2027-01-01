@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { stable, HUD_FEATURES } from '../public/outpost/model.mjs';
+import { decodeEffects, supportsSettings } from '../public/outpost/adapters/index.mjs';
 import { resolveProfile } from '../public/outpost/resolve.mjs';
 import { requireState } from './storage.mjs';
 
@@ -17,7 +18,8 @@ export function currentMode(state, mode) {
 function eligibility(context) {
   if (!context) return 'Select a patched game folder and a Web Client build on the start page.';
   if (context.edition !== 'source') return 'This edition cannot load mod profiles.';
-  if ((!context.supportsPalette && !context.supportsHud && !context.supportsPainting) || !context.memory64)
+  if ((!context.supportsPalette && !context.supportsHud && !context.supportsPainting &&
+      !context.supportsPresentation && !context.supportsResources) || !context.memory64)
     return 'Build the Web Client from the current source to enable mod profiles.';
   return '';
 }
@@ -31,13 +33,19 @@ function binding(context) {
 function renderProfile(catalog, profile) {
   const resolved = resolveProfile(catalog, profile);
   const hud = resolved.hud.reduce((mask, key) => mask | HUD_FEATURES[key], 0);
-  requireState(resolved.palette || hud || resolved.painting, resolved.issues[0] || 'Choose at least one mod and resolve any conflicts first.');
-  const payload = stable({ palette: resolved.palette, hud, ...(resolved.painting && { painting: resolved.painting }) });
-  return { generation: hash(payload), payload, hud: hud !== 0, palette: !!resolved.palette, painting: !!resolved.painting };
+  requireState(resolved.palette || hud || resolved.painting || resolved.effects.length, resolved.issues[0] || 'Choose at least one mod and resolve any conflicts first.');
+  // Preserve the exact canonical bytes of profiles from earlier versions.
+  const { palette, painting, typography } = resolved;
+  const effects = resolved.effects.map(row => row.record);
+  const payload = stable({ palette, hud, ...(painting && { painting }), ...(typography && { typography }),
+    ...(effects.length > 0 && { effects }) });
+  return { generation: hash(payload), payload, hud: hud !== 0, palette: !!palette, painting: !!painting,
+    typography: !!typography, effects: effects.length ? decodeEffects(effects) : [] };
 }
 
 function supported(context, render) {
-  return (!render.painting || context?.supportsPainting) && (!render.hud || context?.supportsHud) && (!render.palette || context?.supportsPalette);
+  return supportsSettings(context, render.effects) && (!render.typography || context?.supportsTypography) &&
+    (!render.painting || context?.supportsPainting) && (!render.hud || context?.supportsHud) && (!render.palette || context?.supportsPalette);
 }
 
 // A gateway never reads its next profile after construction. All current
@@ -83,9 +91,48 @@ export function createActivation(store, mode, readCatalog) {
     return pinned;
   }
 
-  function ready({ context, generation, isCurrent }) {
+  // This process owns one pinned setup. Views may use different layouts.
+  // Store only the set of reported outcomes for this gateway lifetime.
+  const layouts = new Set();
+  const states = new Map();
+  const failures = new Set();
+  let acceptedBoot = null, paintingFailed = false;
+  function remember(effects, failed) {
+    pinned.effects.forEach(({slot}, i) => {
+      // A Multi tab waiting for a cue cannot erase a sibling's observed use.
+      if (states.get(slot) !== 2) states.set(slot, effects[i]);
+      if (failed?.[i]) failures.add(slot);
+    });
+  }
+  function validEffects(effects) {
+    return Array.isArray(effects) && effects.length === pinned.effects.length &&
+      effects.every(code => code === 2 || code === 3);
+  }
+  // An observation can report first use and later failure independently, even
+  // within one view. It never writes the library or accepts a pending setup.
+  function observe({ context, generation, bootId, isCurrent, effects, failed, paintingFailed: failedPicture }) {
+    if (!approved || !acknowledged || !acceptedBoot || bootId !== acceptedBoot || !isCurrent() ||
+        verify(context).generation !== generation || (!pinned.effects.length && !pinned.painting) ||
+        !validEffects(effects) || !Array.isArray(failed) || failed.length !== effects.length ||
+        failed.some(value => typeof value !== 'boolean') || typeof failedPicture !== 'boolean' ||
+        (failedPicture && !pinned.painting)) return false;
+    remember(effects, failed);
+    if (failedPicture) paintingFailed = true;
+    return true;
+  }
+  function ready({ context, generation, bootId, isCurrent, typography, effects }) {
     if (!approved || verify(context).generation !== generation || !isCurrent()) return false;
-    if (acknowledged) return true;
+    if (pinned.typography ? ![2, 3, 4].includes(typography) : typography !== undefined) return false;
+    if (pinned.effects.length ? !validEffects(effects) : effects !== undefined) return false;
+    function registered() {
+      acceptedBoot = bootId;
+      if (pinned.typography) layouts.add(typography);
+      remember(effects);
+    }
+    if (acknowledged) {
+      registered();
+      return true;
+    }
     store.write(context.folder, saved => {
       checkSchema(saved);
       const launch = saved?.launches[mode];
@@ -103,6 +150,7 @@ export function createActivation(store, mode, readCatalog) {
       return saved;
     });
     acknowledged = store.read(context.folder).state?.launches[mode]?.active.id === candidate.id;
+    if (acknowledged) registered();
     return acknowledged;
   }
 
@@ -113,6 +161,15 @@ export function createActivation(store, mode, readCatalog) {
     const mismatch = approved && (!pinned || !supported(context, pinned) || candidate.binding !== key || candidate.generation !== pinned.generation);
     return {
       mode, binding: key, available: !reason, reason,
+      supportsTypography: !!context?.supportsTypography,
+      supportsPresentation: !!context?.supportsPresentation, supportsResources: !!context?.supportsResources,
+      supportsPresentationV2: !!context?.supportsPresentationV2, supportsResourcesV2: !!context?.supportsResourcesV2,
+      launchEffects: !mismatch && launch.active.id === candidate?.id
+        ? (pinned?.effects ?? []).map(({ slot, title }) => ({
+            slot, title, state: states.get(slot) ?? 0, failed: failures.has(slot)
+          })) : [],
+      paintingFailed: !mismatch && launch.active.id === candidate?.id && paintingFailed,
+      launchLayouts: !mismatch && launch.active.id === candidate?.id ? [...layouts].sort() : [],
       supportsPalette: !!context?.supportsPalette, supportsPainting: !!context?.supportsPainting, supportsHud: !!context?.supportsHud,
       active: stored(launch.active), activeName: label(launch.active),
       pending: stored(launch.next), pendingName: label(launch.next), pendingStock: !!launch.next?.stock,
@@ -173,7 +230,7 @@ export function createActivation(store, mode, readCatalog) {
   }
 
   return {
-    hooks: { enabled: !!approved, pin: verify, ready },
+    hooks: { enabled: !!approved, pin: verify, ready, observe },
     describe, schedule,
   };
 }

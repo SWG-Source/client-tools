@@ -33,6 +33,7 @@ public:
 
 	//-- Modeling
 	void model(float elapsedTime, float yawPosition, float pitchPosition, float rollPosition, float throttlePosition, ShipObjectInterface const & shipObjectInterface);
+	void modelFlight(float elapsedTime, float yawPosition, float pitchPosition, float rollPosition, float throttlePosition, ShipObjectInterface const & shipObjectInterface, bool boundSpeed, bool boundHeading);
 
 	//-- Prediction
 	void predict(float elapsedTime, ShipObjectInterface const & shipObjectInterface);

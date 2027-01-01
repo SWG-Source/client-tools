@@ -11,6 +11,11 @@
 #include "clientGame/ClientObject.h"
 #include "clientGame/CreatureController.h"
 #include "clientGame/CreatureObject.h"
+#ifdef __EMSCRIPTEN__
+#include "clientGame/Game.h"
+#include "WasmResources.h"
+#include <string.h>
+#endif
 #include "clientSkeletalAnimation/SkeletalAnimation.h"
 #include "clientSkeletalAnimation/SkeletalAppearance2.h"
 #include "clientSkeletalAnimation/StateHierarchyAnimationController.h"
@@ -71,6 +76,14 @@ bool CuiAnimationManager::attemptPlayEmote (ClientObject & source, ClientObject 
 
 	if (skelApp)
 	{
+#ifdef __EMSCRIPTEN__
+		// An identical clip reached by any other action, actor or rig must
+		// remain unchanged. Face-tracked emotes take the earlier path.
+		bool const requested = !target && emoteName == "wave2" && &source == Game::getPlayer() &&
+			WasmResources::selection(WasmResources::Emote);
+		char const * const rig = requested ? skelApp->getAppearanceTemplateName() : NULL;
+		WasmResources::WaveScope const scope(rig && !strcmp(rig, "appearance/hum_m.sat") ? &source : NULL);
+#endif
 		skelApp->getAnimationResolver ().playAction (CrcLowerString (emoteName.c_str ()), animationId, animationIsAdd, NULL);
 		return true;
 	}

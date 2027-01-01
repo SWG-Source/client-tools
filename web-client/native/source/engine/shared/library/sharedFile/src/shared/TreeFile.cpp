@@ -835,6 +835,39 @@ AbstractFile* TreeFile::open(const char *fileName, AbstractFile::PriorityType pr
 
 #ifdef __EMSCRIPTEN__
 
+AbstractFile *TreeFile::openForInspection(char const *fileName)
+{
+	// open() hands a one-use preload to its caller. Leave the entire cache
+	// untouched, even on failure. A different stream could verify the wrong
+	// source if the loader has already supplied a replacement for this name.
+	char fixed[Os::MAX_PATH_LENGTH];
+	if (!fileName || !*fileName || strlen(fileName) >= sizeof(fixed))
+		return NULL;
+	fixUpFileName(fileName, fixed);
+	auto const preloaded = [&fixed]() {
+		ms_criticalSection.enter();
+		bool const found = cachedFilesMap.find(fixed) != cachedFilesMap.end();
+		ms_criticalSection.leave();
+		return found;
+	};
+	if (preloaded())
+		return NULL;
+
+	// Walk the same nodes and honor deletion markers. Never hold the lock
+	// during I/O. An asynchronous preload added mid-open must win too.
+	bool deleted = false;
+	AbstractFile *file = NULL;
+	SearchNodes::iterator const end = ms_searchNodes.end();
+	for (SearchNodes::iterator i = ms_searchNodes.begin(); !file && !deleted && i != end; ++i)
+		file = (*i)->open(fixed, AbstractFile::PriorityData, deleted);
+	if (file && preloaded())
+	{
+		delete file;
+		return NULL;
+	}
+	return file;
+}
+
 bool TreeFile::isPrefetching()
 {
 	return ms_prefetchFiles;

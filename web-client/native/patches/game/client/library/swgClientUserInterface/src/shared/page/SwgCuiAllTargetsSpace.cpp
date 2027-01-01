@@ -38,6 +38,7 @@
 #include "clientGame/Game.h"
 #include "clientGame/GroundScene.h"
 #include "clientGame/MissileManager.h"
+#include "clientGame/OutpostCannonCue.h"
 #include "clientGame/PlayerShipController.h"
 #include "clientGame/ProjectileManager.h"
 #include "clientGame/ShipWeaponGroupManager.h"
@@ -331,6 +332,8 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 	bool isTargetOutOfRange = true;
 
 	CreatureObject const * const player = Game::getPlayerCreature();
+	if (!player || player->getShipStation() != ShipStation::ShipStation_Pilot || !Game::isSpace())
+		OutpostCannonCue::lostFocus();
 	if (player)
 	{
 		int const gunnerWeaponIndex = ShipStation::getWeaponIndexForGunnerStation(player->getShipStation());
@@ -402,6 +405,10 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 
 
 				Vector newTargetLocation_w;
+				OutpostCannonCue::Mode const cue = Game::isSpace() && gunnerWeaponIndex == -1
+					? OutpostCannonCue::read(*ship, lookAtTarget ? lookAtTarget->getNetworkId() : NetworkId::cms_invalid,
+						newTargetLocation_w)
+					: OutpostCannonCue::Stock;
 				if (atmosphericGroundTarget)
 				{
 					Appearance const * const targetAppearance = lookAtTarget->getAppearance();
@@ -418,7 +425,9 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 					isTargetOutOfRange = false;
 				}
 				else
-					isTargetOutOfRange = !lookAtTarget || !ship->getTargetLeadPosition_w(newTargetLocation_w, *lookAtTarget);
+					isTargetOutOfRange = cue == OutpostCannonCue::Stock
+						? !lookAtTarget || !ship->getTargetLeadPosition_w(newTargetLocation_w, *lookAtTarget)
+						: cue != OutpostCannonCue::Visible;
 
 				if (isTargetOutOfRange) 
 				{
@@ -533,7 +542,7 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 				}
 				
 				//-- Draw target lead indicator.
-				if (lookAtTarget && m_targetLeadIndicator && m_targetLeadIndicatorOutOfRange)
+				if (lookAtTarget && cue != OutpostCannonCue::Hidden && m_targetLeadIndicator && m_targetLeadIndicatorOutOfRange)
 				{
 					bool validLeadTarget = false;
 					
@@ -549,7 +558,7 @@ void SwgCuiAllTargetsSpace::updateShipTarget(Camera const & camera)
 					if (validLeadTarget)
 					{						
 						//-- Smooth out the lead indicator position relative to the target
-						if (s_useTargetLeadSmoothing && !atmosphericGroundTarget)
+						if (s_useTargetLeadSmoothing && !atmosphericGroundTarget && cue == OutpostCannonCue::Stock)
 						{
 							Vector const &newTargetLocation_o = lookAtTarget->rotateTranslate_w2o(newTargetLocation_w);
 							s_lastTargetLeadLocation_o = Vector::linearInterpolate(s_lastTargetLeadLocation_o, newTargetLocation_o, std::min(m_timeDelta, 1.f));

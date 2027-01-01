@@ -74,6 +74,8 @@ namespace GameAudio
     int speakers();   // the MSS_MC_SPEC in use (never MSS_MC_USE_SYSTEM_CONFIG)
     void shutdown();
     void mix(float *output, unsigned frames);
+    void tagBackpack(HSAMPLE sample, unsigned ticket);
+    unsigned heardBackpack();
     bool describe(const void *data, unsigned bytes, GameSoundInfo &info);
     const char *version();
     void listener(float x, float y, float z, float fx, float fy, float fz, float ux, float uy, float uz);

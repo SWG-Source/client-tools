@@ -9,6 +9,11 @@
 
 #include "clientObject/FirstClientObject.h"
 #include "clientObject/DetailAppearance.h"
+#ifdef __EMSCRIPTEN__
+#include "clientObject/MeshAppearance.h"
+#include "WasmResources.h"
+#include <string.h>
+#endif
 
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/Graphics.h"
@@ -548,6 +553,22 @@ Appearance* DetailAppearance::_getAppearance(int detailLevel)
 			owner->scheduleForAlter();
 		}
 		appearance->setScale(getScale());
+#ifdef __EMSCRIPTEN__
+		// In this DTLA the slots run far to near. The middle and far
+		// meshes have identical visual boxes and one identical material.
+		if (detailLevel == 1 && WasmResources::selection(WasmResources::StaticMesh) &&
+			!strcmp(appearanceTemplate->getName(), "appearance/lod/item_lifeday_ornament_09.lod"))
+		{
+			MeshAppearance * const middle = dynamic_cast<MeshAppearance *>(appearance);
+			MeshAppearance const * const farMesh = dynamic_cast<MeshAppearance const *>(m_appearanceList[0]);
+			if (m_appearanceListSize == 3 && middle && farMesh &&
+				!strcmp(middle->getAppearanceTemplateName(), "appearance/mesh/item_lifeday_ornament_09_l1.msh") &&
+				!strcmp(farMesh->getAppearanceTemplateName(), "appearance/mesh/item_lifeday_ornament_09_l2.msh"))
+				middle->useOrnamentVisual(*farMesh);
+			else
+				WasmResources::reject(WasmResources::StaticMesh);
+		}
+#endif
 	}
 
 	return appearance;

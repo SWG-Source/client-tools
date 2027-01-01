@@ -1,17 +1,22 @@
 import { resolveProfile } from '../resolve.mjs';
+import { adapterFor, describeSetting, selection } from '../adapters/index.mjs';
 import { compareVersions, selectionProblem, validateCollectionExport, validateProfile } from '../model.mjs';
 import { downloadListing, renderSignals } from './community.mjs';
 import { copyViewLink } from './view-link.mjs';
 import { bindCapture, captureCover, capturePanel } from './captures.mjs';
 import {
-  bindPaintingThumbnails, hudInfo, hudLabels, isPainting, paintingLabel, paintingThumbnail, targetLabel
+  bindPaintingThumbnails, hudInfo, hudLabels, isPainting, isTypography, paintingLabel, paintingThumbnail,
+  adapterAvailable, conflictingHuds, targetChoice, typographyKey, typographyLabel
 } from './catalog.mjs';
 
 // Back can return to a different revision or to a different collection.
 // Keep a small number of forms in this tab, never profile details in links.
 // A change of profile invalidates all of those previews.
 const drafts = new WeakMap();
-const draftKey = (route, revision) => route + ':' + revision.revision;
+// A conflicting edit stays on the last shareable URL. Back can restore that
+// edit, while a fresh visit to the same URL must start with the linked extras.
+const draftKey = (route, revision) =>
+  JSON.stringify([window.history.state?.outpostEntry, route, revision.revision]);
 function storeDraft(book, draft, key) {
   if (draft.key) book.forms.delete(draft.key);
   draft.key = key;
@@ -57,8 +62,9 @@ const projectMap = catalog => new Map(catalog.projects.map(project => [project.i
 
 function collectionType(projects, revision) {
   const members = [...revision.required, ...revision.optional].map(ref => manifest({ projects }, ref));
-  if (members.every(isHud)) return 'Ground HUD';
+  if (members.every(m => isHud(m) || isTypography(m))) return 'Ground HUD';
   if (members.every(isPainting)) return 'Paintings';
+  if (members.every(m => adapterFor(m?.capability))) return 'Client adapters';
   return '';
 }
 
@@ -95,7 +101,7 @@ function card(ctx, collection, profile, projects) {
   return `<article class="tile collection-tile wrap">
     <div class="photo">${captureCover(ctx, 'collection', collection, false, latest.revision) ||
       `<img loading="lazy" src="${esc(art(collection.art))}" alt="">`}
-      <span class="tag">${icon(type === 'Ground HUD' ? 'monitor' : type ? 'image' : 'layers')}
+      <span class="tag">${icon(type === 'Ground HUD' ? 'monitor' : type === 'Paintings' ? 'image' : type === 'Client adapters' ? 'settings' : 'layers')}
         ${type ? type + ' · ' : ''}${modCount(latest.required.length + latest.optional.length)}</span>
     </div>
     <div class="detail">
@@ -216,7 +222,9 @@ function swatch(value) {
 
 function sample({ esc, icon }, m) {
   if (!m) return '';
+  if (adapterFor(m.capability)) return `<span class="collection-capability">${icon('settings')} ${esc(selection(m).choice.label)}</span>`;
   if (isPainting(m)) return `<span class="collection-capability">${icon('image')} ${paintingLabel}</span>`;
+  if (isTypography(m)) return `<span class="collection-capability">${icon('user')} ${m.step === 'largest' ? 'Largest' : 'Larger'} vitals</span>`;
   if (isHud(m)) {
     const key = m.features.length === 1 ? m.features[0] : null;
     const label = key ? hudLabels[key] : `${m.features.length} HUD readouts`;
@@ -250,9 +258,11 @@ function member(page, ref, optional) {
       `<img alt="" src="${esc(art(project.art))}">` : ''}
     <div class="flex">
       <h4><a class="featureTitle" href="${path}">${name}</a> <span class="small">v${esc(ref.version)}</span></h4>
-      ${project ? `<span class="small">${isHud(m) ? 'Ground HUD · ' : isPainting(m) ? 'Painting · ' : ''}By ${esc(project.by)}${project.source
+      ${project ? `<span class="small">${isHud(m) ? 'Ground HUD · ' : isTypography(m) ? 'Text size · ' : isPainting(m) ? 'Painting · ' : ''}By ${esc(project.by)}${project.source
         ? ` · <a href="${esc(project.source)}" target="_blank" rel="noopener noreferrer"${referral}>Source</a>` : ''}</span>` : ''}
       ${m ? `<p>${esc(project.description)}</p>` : '<p class="warn">This release is unavailable.</p>'}
+      ${isTypography(m) ? `<p>${esc(typographyLabel(m))}</p>` : ''}
+      ${adapterFor(m?.capability) ? `<p>${esc(describeSetting(m))}</p>` : ''}
       ${requirements.length ? `<span class="small">Requires ${requirements.join(', ')}</span>` : ''}
       ${pin ? `<p class="positive">Pinned separately in ${esc(profile.name)} at ${esc(pin.version)}</p>` : ''}
       ${latest && latest !== ref.version ? `<p><a href="#project/${id}/${esc(latest)}">View newer release v${esc(latest)}</a>.
@@ -270,16 +280,33 @@ function member(page, ref, optional) {
 function contents(page) {
   const { ctx: { esc }, revision, draft, groups, overlap } = page;
   const choices = [...groups].filter(([, ids]) => ids.length > 1);
-  // Multiple HUD readouts can coexist. Paintings and palette dependencies
-  // can compete for one slot, so never select those in bulk.
+  // Only independent HUD readouts are unconditionally safe to add in bulk.
+  // Multiple text sizes stay selectable so a player can review alternatives.
   const bulk = revision.optional.length > 1 && revision.optional.every(ref => isHud(manifest(page, ref)));
   const clear = draft.choices.length === revision.optional.length;
   const paintings = [...revision.required, ...revision.optional].filter(ref => isPainting(manifest(page, ref)));
+  const selectedRows = selectedMembers(page).map(ref => manifest(page, ref));
+  const sizes = selectedRows.filter(isTypography);
+  const hudConflicts = conflictingHuds(selectedRows);
+  const settings = new Set(sizes.map(typographyKey));
+  const presets = new Map();
+  for (const row of selectedRows) {
+    const item = selection(row);
+    if (!item) continue;
+    if (!presets.has(item.adapter)) presets.set(item.adapter, []);
+    presets.get(item.adapter).push(item.key);
+  }
   return `<section class="box">
     <div class="pair full"><h2>Inside the collection</h2>
       <span class="small">${revision.required.length} required · ${revision.optional.length} optional</span></div>
     ${paintings.length ? `<p>One picture appears in every matching ${paintingLabel} frame on your Web Client.
       ${paintings.length > 1 ? 'If you include several paintings, choose one in profile review.' : ''}</p>` : ''}
+    ${sizes.length ? `<p>Text size applies to your health and action on the ground.
+      ${hudConflicts.size ? `These extras need different versions of ${esc([...hudConflicts].map(id => title(page, id)).join(', '))}. Deselect incompatible extras or review the HUD versions first.`
+        : settings.size > 1 ? 'Choose one setting in review. Separately selected HUD mods stay active.'
+        : sizes.length > 1 ? 'These mods share a single text setting.' : 'The required HUD release comes with this selection.'}</p>` : ''}
+    ${[...presets].filter(([, rows]) => rows.length > 1).map(([adapter, rows]) =>
+      `<p>${esc(adapter.title)} · ${new Set(rows).size > 1 ? 'Choose one setting in profile review.' : 'These releases share one setting.'}</p>`).join('')}
     ${revision.required.length ? `<div class="list">${revision.required.map(ref => member(page, ref, false)).join('')}</div>` : ''}
     ${revision.optional.length ? `<div class="pair full"><h3>Optional extras</h3>
       <div class="row"><span aria-live="polite" class="small">${draft.choices.length} of ${revision.optional.length} selected</span>
@@ -354,8 +381,7 @@ function profileDraft(page) {
   if (remove) next.collections = next.collections.filter(item => item.id !== collection.id);
   else if (position < 0) next.collections.push(entry);
   else next.collections[position] = entry;
-  // A palette can supply its own original highlight. A release still needed
-  // through another collection or an accent must keep its saved choice.
+  // Keep preferences while the release still has a source in the profile.
   if (position >= 0 && Object.keys(next.winners).length) {
     const { items } = resolveProfile(page.ctx.state.catalog, { ...next, name: profile.name });
     const retained = new Set(items.map(ref => ref.project));
@@ -383,11 +409,16 @@ function summary(page) {
   const proposal = profileDraft(page);
   // A partially typed name must not change the release preview.
   const after = resolveProfile(state.catalog, { ...proposal, name: profile.name });
+  const hudConflicts = conflictingHuds(after.items.map(ref => manifest(page, ref)));
   const row = (label, entries) => entries.length
     ? `<div><span>${label}</span><strong>${esc(entries.join(', '))}</strong></div>` : '';
   const old = new Map(before.items.map(ref => [ref.project, ref.version]));
   const changed = [], kept = [], added = [];
   for (const { project, version } of after.items) {
+    if (hudConflicts.has(project)) {
+      old.delete(project);
+      continue;
+    }
     const name = title(page, project);
     if (!old.has(project)) added.push(name);
     else if (old.get(project) !== version) changed.push(`${name} ${old.get(project)} → ${version}`);
@@ -399,19 +430,36 @@ function summary(page) {
   const inactive = draft.destination !== 'remove' && !after.issues.length && !after.conflicts.length
     ? selectedMembers(page).filter(ref => !after.active.some(item => item.project === ref.project)) : [];
   const messages = after.conflicts.map(({ target, options }) => {
-    return `Choose a ${targetLabel(target)} in review. Options include ${options.map(id => title(page, id)).join(', ')}.`;
+    return `Choose ${targetChoice(target)} in review. Options include ${options.map(id => title(page, id)).join(', ')}.`;
   });
   const painting = after.active.find(ref => isPainting(manifest(page, ref)));
   const hiddenArt = inactive.filter(ref => isPainting(manifest(page, ref)));
-  const hiddenColors = inactive.filter(ref => !isPainting(manifest(page, ref)));
+  const hiddenSizes = inactive.filter(ref => isTypography(manifest(page, ref)));
+  const hiddenPresets = inactive.filter(ref => adapterFor(manifest(page, ref)?.capability));
+  if (hiddenPresets.length) messages.push(`${names(hiddenPresets).join(', ')} will stay inactive. Choose a different setting in review.`);
+  if (state.mode === 'local' && after.effects.some(row => !adapterAvailable(state.boot, row)))
+    messages.push('You can save this profile. Some settings need a compatible Web Client build.');
+  const hiddenColors = inactive.filter(ref => ['web.palette/1', 'web.accent/1'].includes(manifest(page, ref)?.capability));
   if (hiddenArt.length) messages.push(`${names(hiddenArt).join(', ')} will stay inactive. You can change the painting in review.`);
   if (hiddenColors.length) messages.push(`Your saved colors take priority over ${names(hiddenColors).join(', ')}. Check the colors in review.`);
+  if (hiddenSizes.length) {
+    const active = new Set(after.active.map(ref => ref.project));
+    const unused = new Set(hiddenSizes.flatMap(ref => Object.keys(manifest(page, ref).requires))
+      .filter(id => !active.has(id)).map(id => title(page, id)));
+    messages.push(`${[...names(hiddenSizes), ...unused].join(', ')} will stay inactive. Change your vitals text size in review.`);
+  }
+  if (after.typography && state.mode === 'local' && !state.boot?.supportsTypography)
+    messages.push('You can save this profile. Applying its text size requires a compatible Web Client build.');
+  if (hudConflicts.size) messages.push('Choose one HUD version in review before picking a text size. You’ll see which personal pins, extras or collections would change.');
   if (after.issues.length) messages.push(after.issues[0]);
   return `<div class="full collection-summary" aria-live="polite">
     ${after.issues.length && !after.items.length ? '' : `
+      ${row('Review HUD versions', [...hudConflicts].map(id => title(page, id)))}
       ${row('Added', added)}${row('Version', changed)}${row('Kept', kept)}
       ${row(draft.destination === 'new' ? 'Left out' : 'Removed', removed)}`}
     ${hudSummary(page.ctx, after.hud)}
+    ${after.typography ? row('Text size', [typographyLabel(after.typography)]) : ''}
+    ${after.effects.length ? row('Client settings', after.effects.map(describeSetting)) : ''}
     ${painting ? row('Painting', [`${title(page, painting.project)} v${painting.version}`]) : ''}
     ${highlights(page.ctx, after.palette)}
     ${messages.map(item => `<p class="callout attn">${esc(item)}</p>`).join('')}
@@ -462,6 +510,13 @@ function reviewPanel(page) {
 function selectionSummary(page) {
   const { ctx: { esc, icon }, revision, draft } = page;
   const members = selectedMembers(page);
+  const dependencies = new Map();
+  for (const ref of members) {
+    for (const [id, version] of Object.entries(manifest(page, ref)?.requires ?? {})) {
+      if (!members.some(row => row.project === id && row.version === version))
+        dependencies.set(id + '@' + version, { project: id, version });
+    }
+  }
   return `<div class="collection-selection full">
     <div class="pair full">
       <h2>Your selection</h2><span class="badge gold" role="status">${modCount(members.length)}</span>
@@ -478,6 +533,10 @@ function selectionSummary(page) {
         <small>${extra ? 'Extra · ' : ''}v${esc(version)}</small>
       </li>`;
     }).join('')}</ul>` : '<p>No mods selected. Choose an extra to build your setup.</p>'}
+    ${dependencies.size ? `<small>Required releases for review</small>
+      <ul>${[...dependencies.values()].map(({ project, version }) => `<li>
+        <a href="#project/${esc(project)}/${esc(version)}">${esc(title(page, project))}</a>
+        <small>v${esc(version)}</small></li>`).join('')}</ul>` : ''}
   </div>`;
 }
 
@@ -487,7 +546,8 @@ function toolsPanel(page) {
   const choices = esc(draft.choices.join(','));
   const canRevise = profile && state.localCollectionIds?.includes(collection.id);
   const local = new Set(profile ? state.localIds : []);
-  const localRefs = collection.revisions.some(row => [...row.required, ...row.optional].some(ref => local.has(ref.project)));
+  const localRefs = collection.revisions.some(row => [...row.required, ...row.optional].some(ref =>
+    local.has(ref.project) || Object.keys(manifest(page, ref)?.requires ?? {}).some(id => local.has(id))));
   const loopback = /^(localhost|127(?:\.\d+){3}|\[::1\])$/.test(location.hostname);
   return `<section class="box collection-export" id="collection-selection" tabindex="-1" aria-label="Selected mods and sharing">
     ${selectionSummary(page)}

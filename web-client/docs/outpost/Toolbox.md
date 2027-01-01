@@ -4,6 +4,12 @@ Use the [command-line editor](../../outpost/studio/mod.mjs) to make ground HUD p
 
 Run the commands from `web-client` with Node.js 24 or newer. No extra packages are needed for the JSON editor. Replace **Your credit** with your public creator name. Keep drafts outside the game folder and any directory you serve or publish. Each JSON editor `--out` needs an existing parent directory and a **new filename**.
 
+## Choose a client or server interface
+
+- Use [Client settings](Client-adapters.md) to choose or customize one of 15 additional targets. The command line supports `init adapter` with a preset or a set of typed fields. The [resource guide](Resource-settings.md) explains the exact installed inputs.
+- Use [Galaxy projects](Definitions.md) to group related entries. The [operator workflow](Operations.md) covers the 44 file and server operations, including a direct import of a verified two-part ship release.
+- Run `node outpost/studio/operations.mjs list` to find an action. Use `describe --id` with its exact ID for the author fields, maintainer bindings, operator choices and live checks.
+
 ## Compare models before a release
 
 Use the [model comparison guide](Previews.md) to pack matching meshes, shaders and textures into a private gallery. You can inspect the differences in your browser while the project remains in development.

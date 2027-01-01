@@ -37,6 +37,24 @@ function checkShape(width, height) {
   check(width * height <= limit.cells, 'Use at most 250,000 data cells.');
 }
 
+// The release reader needs the full fixed-width item catalogue. Do not
+// raise the general editor limit or accept arbitrary larger table shapes.
+export const ITEM_MASTER_ROWS = 32768;
+const masterShape = expected => (width, height) => {
+  check(width === expected && height >= 0 && height <= ITEM_MASTER_ROWS,
+    'Expected the native master item layout with at most 32,768 rows.');
+};
+
+/** @param {Uint8Array} bytes @returns {Table} */
+export function readMasterTab(bytes) {
+  return parseTab(bytes, masterShape(16));
+}
+
+/** @param {Uint8Array} bytes @returns {Table} */
+export function readMasterDtii(bytes) {
+  return parseDtii(bytes, masterShape(13));
+}
+
 // Use true byte-to-code-point identity, like Buffer.toString('latin1') in lib/datatable.js.
 // The browser's TextDecoder("latin1") would translate several bytes to Windows-1252.
 function latin1(bytes) {
@@ -182,9 +200,13 @@ function quote(text) {
 
 /** Guard structural limits and return the expanded source size. @param {Table} table */
 export function checkTableBounds(table) {
+  return tableBounds(table, checkShape);
+}
+
+function tableBounds(table, shape) {
   check(Array.isArray(table?.columns) && Array.isArray(table.rows), 'Expected columns and rows.');
   const { columns, rows } = table;
-  checkShape(columns.length, rows.length);
+  shape(columns.length, rows.length);
   let size = columns.length * (rows.length + 2);
   function field(value, max) {
     check(typeof value === 'string' && value.length <= max, 'Fields must be text within the editor limits.');
@@ -212,6 +234,10 @@ export function editedTableSize(size, previous, value, maximum) {
 
 /** Read a SWG spreadsheet without invoking an external compiler. @param {string|Uint8Array} input @returns {Table} */
 export function readTab(input) {
+  return parseTab(input, checkShape);
+}
+
+function parseTab(input, shape) {
   check(typeof input === 'string' || input instanceof Uint8Array, 'Expected .tab text or bytes.');
   checkSize(input.length);
   const text = typeof input === 'string' ? input : latin1(input);
@@ -233,7 +259,7 @@ export function readTab(input) {
     return field;
   }
   const names = line();
-  checkShape(names.length, 0);
+  shape(names.length, 0);
   check(names.every(s => s.length <= limit.name), 'Column names must fit in 255 bytes.');
   const types = line();
   check(names.length === types.length, 'The type line must match the number of column names.');
@@ -241,7 +267,7 @@ export function readTab(input) {
   const columns = names.map((name, i) => ({ name, type: decode(types[i]) }));
   const rows = [];
   while (pos < text.length) {
-    checkShape(columns.length, rows.length + 1);
+    shape(columns.length, rows.length + 1);
     const row = line();
     check(row.length <= names.length, 'Too many fields on line ' + (rows.length + 3) + '.');
     check(row.every(value => value.length <= 16383), 'A quoted field exceeds 16,383 bytes on line ' + (rows.length + 3) + '.');
@@ -254,7 +280,7 @@ export function readTab(input) {
   if (changedQuotes) notes.push(changedQuotes + ' fields had quotes removed under native spreadsheet rules.');
   /** @type {Table} */
   const table = { columns, rows, version: 'tab', notes };
-  checkTableBounds(table);
+  tableBounds(table, shape);
   return table;
 }
 
@@ -303,6 +329,10 @@ function unpackNumber(type, n) {
 /** Decode a complete FORM DTII, retaining non-invertible integers explicitly.
  * @param {Uint8Array|ArrayBuffer} bytes @returns {Table} */
 export function readDtii(bytes) {
+  return parseDtii(bytes, checkShape);
+}
+
+function parseDtii(bytes, shape) {
   checkSize(bytes?.byteLength);
   const doc = parseIff(bytes), [root, body, names, types, data] = doc.nodes;
   check(doc.roots.length === 1 && root?.kind === 'form' && root.tag === 'DTII', 'Choose a single FORM DTII table.');
@@ -313,7 +343,7 @@ export function readDtii(bytes) {
   const get = node => reader(chunkBytes(doc, node.id), node.tag);
   const cols = get(names), formats = get(types), cells = get(data);
   const width = cols.number(), height = cells.number();
-  checkShape(width, height);
+  shape(width, height);
   check(width > 0, 'Missing DTII columns.');
   let expanded = width * (height + 2), aliases = false;
   const parsed = [], columns = [], notes = [];

@@ -8,6 +8,9 @@
 
 #include "clientTerrain/FirstClientTerrain.h"
 #include "clientTerrain/StarAppearance.h"
+#ifdef __EMSCRIPTEN__
+#include "WasmResources.h"
+#endif
 
 #include "clientGraphics/Camera.h"
 #include "clientGraphics/DynamicVertexBuffer.h"
@@ -518,10 +521,37 @@ void StarAppearance::setAlpha(bool const /* opaqueEnabled */, float const /* opa
 	PackedArgb color(PackedArgb::solidWhite);
 	color.setA(static_cast<uint8>(alphaAlpha * 255));
 
+#ifdef __EMSCRIPTEN__
+	// GroundEnvironment drives this appearance's private, modifiable
+	// shader. Keep the sky fade and per-point color ramp untouched.
+	unsigned char rgb[3];
+	bool const tint = WasmResources::starTint(rgb);
+	if (tint)
+	{
+		// The operation's originalSha256 covers the three white RGB bytes.
+		if (color.getR() != 255 || color.getG() != 255 || color.getB() != 255 ||
+			!m_shader->getStaticShader() || !m_shader->getStaticShader()->hasTextureFactor(TAG_MAIN))
+		{
+			WasmResources::reject(WasmResources::Material);
+			if (!m_shader->getStaticShader())
+				return;
+		}
+		else
+		{
+			color.setR(rgb[0]);
+			color.setG(rgb[1]);
+			color.setB(rgb[2]);
+		}
+	}
+#endif
 	if (color.getArgb() != m_lastColor && m_shader->getStaticShader()->hasTextureFactor(TAG_MAIN))
 	{
 		m_lastColor = color.getArgb();
 		m_shader->getStaticShader()->setTextureFactor(TAG_MAIN, color.getArgb());
+#ifdef __EMSCRIPTEN__
+		if (tint && color.getA())
+			WasmResources::applied(WasmResources::Material);
+#endif
 	}
 }
 

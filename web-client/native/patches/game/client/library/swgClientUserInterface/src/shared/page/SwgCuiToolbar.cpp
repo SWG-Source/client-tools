@@ -7,6 +7,7 @@
 
 #include "swgClientUserInterface/FirstSwgClientUserInterface.h"
 #include "swgClientUserInterface/SwgCuiToolbar.h"
+#include "clientUserInterface/WasmPresentation.h"
 
 #include "clientGame/ClientCommandQueue.h"
 #include "clientGame/ClientCommandQueueEntry.h"
@@ -648,7 +649,11 @@ m_textStyleManager(UITextStyleManager::GetInstance()) // hook singleton of this 
 SwgCuiToolbar::~SwgCuiToolbar ()
 {
 	if(s_activeToolbar == this)
+	{
+		if (m_sceneType == Game::ST_ground)
+			WasmPresentation::hideToolbar(getPage());
 		s_activeToolbar = NULL;
+	}
 
 	s_chatFontSizeCallbackReceiver[m_sceneType].toolbar = 0;
 
@@ -756,6 +761,8 @@ void SwgCuiToolbar::performActivate()
 		onPetToggledCommandsChanged(*po);
 	}
 
+	if (s_activeToolbar && s_activeToolbar != this && s_activeToolbar->m_sceneType == Game::ST_ground)
+		WasmPresentation::hideToolbar(s_activeToolbar->getPage());
 	s_activeToolbar = this;
 	
 
@@ -766,6 +773,8 @@ void SwgCuiToolbar::performActivate()
 
 void SwgCuiToolbar::performDeactivate()
 {
+	if (m_sceneType == Game::ST_ground && s_activeToolbar == this)
+		WasmPresentation::hideToolbar(getPage());
 	setIsUpdating (false);
 
 	m_callback->disconnect (*this, &SwgCuiToolbar::onCommandTimerDataReceived,    static_cast<ClientCommandQueue::Messages::CommandTimerDataUpdated *>(0));
@@ -2526,7 +2535,6 @@ void SwgCuiToolbar::onCommandAdded (const CreatureObject::Messages::CommandAdded
 void SwgCuiToolbar::update (float deltaTimeSecs)
 {
 	CuiMediator::update (deltaTimeSecs);
-
 	if(m_mouseOverPage)
 		m_mouseOverPage->SetVisible(false);
 	
@@ -2790,6 +2798,8 @@ void SwgCuiToolbar::update (float deltaTimeSecs)
 										// due to loss of precision from floating point conversion in cooldown time & ms to sec
 										cooldownTimer->SetText(Unicode::intToWide(time + 1));
 										cooldownTimer->SetVisible(true);
+										if (!pet && m_sceneType == Game::ST_ground && m_volumeKeyBindings)
+											WasmPresentation::cooldown(*cooldownTimer, *toolWidget, *m_volumeKeyBindings, time + 1);
 									}
 									else
 									{
@@ -3129,6 +3139,9 @@ void SwgCuiToolbar::update (float deltaTimeSecs)
 
 	if (size.x != m_lastSize.x)
 		updateFromSizes ();
+	if (m_sceneType == Game::ST_ground && s_activeToolbar == this &&
+		WasmPresentation::updateToolbar(getPage()))
+		updateKeyBindings();
 	
 	updatePrimaryThrottleBar();
 
@@ -3615,12 +3628,18 @@ void SwgCuiToolbar::updateKeyBindings ()
 			bindStr.clear ();
 
 			if (!CuiInputNames::getInputValueString (*inputMap, cmdname, bindStr))
+			{
 				WARNING (true, ("no binding string for [%s]", cmdname));
+				if (m_sceneType == Game::ST_ground && WasmPresentation::enabled(WasmPresentation::InputHints))
+					text->SetLocalText(Unicode::emptyString);
+			}
 			else
 			{
 				text->SetPreLocalized (true);
 				text->SetLocalText    (bindStr);
 			}
+			if (m_sceneType == Game::ST_ground)
+				WasmPresentation::binding(*text);
 			
 			++index;
 		}
@@ -4509,6 +4528,8 @@ ClientObject * SwgCuiToolbar::getObjectFromSlot(int const slot, bool pet)
 
 void SwgCuiToolbar::onSceneChanged(bool const &)
 {
+	if (s_activeToolbar && s_activeToolbar->m_sceneType == Game::ST_ground)
+		WasmPresentation::hideToolbar(s_activeToolbar->getPage());
 	s_activeToolbar = NULL;
 }
 

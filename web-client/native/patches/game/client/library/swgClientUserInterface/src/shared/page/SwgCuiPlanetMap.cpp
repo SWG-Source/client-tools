@@ -21,6 +21,7 @@
 #endif
 #line 9
 #include "swgClientUserInterface/SwgCuiPlanetMap.h"
+#include "clientUserInterface/WasmPresentation.h"
 
 #include "UIButton.h"
 #include "UICheckbox.h"
@@ -1703,6 +1704,8 @@ void SwgCuiPlanetMap::setupMarkersForType (uint8 category, uint8 subCategory, co
 		textLoc.y = std::max (0L, textLoc.y);
 		
 		text->SetLocation (textLoc);
+		WasmPresentation::mapMarker(*button, *text, *m_textSample,
+			isCityCategory && ml.m_category == PlanetMapManager::getCityCategory() && !waypointColorSet);
 	}
 	
 	{

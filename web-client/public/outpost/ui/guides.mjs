@@ -12,13 +12,40 @@ const guides = [
   ['Datatables', 'Data tables', 'Edit spreadsheet rows and compile a DTII file.', 'grid', 'tools/table', 'Open data tables'],
   ['Strings', 'Strings and translations', 'Edit STF entries or exchange a translation sheet with a contributor.', 'book', 'tools/stf', 'Open strings'],
   ['IFF', 'IFF editor', 'Inspect the structure of a file and compare individual chunks.', 'layers', 'tools/iff', 'Open IFF editor'],
+  ['Interface-browser', 'Find an interface', 'Start with a player goal and check who can implement each part.', 'layers', 'interfaces', 'Explore interfaces'],
+  ['Accents', 'Palette accents', 'Choose one scene and preview a new highlight on an exact palette version.', 'palette', 'accent', 'Edit an accent'],
+  ['Typography', 'Health and action text', 'Set up larger readouts and understand why the size can change.', 'settings', 'typography', 'Edit text size'],
+  ['Client-adapters','Personal settings','Choose a native setting, save it as a mod and resolve two mods that request different values.','settings','adapters','Choose a setting'],
+  ['Resource-settings','Colors, motion and sound','Fine-tune a native material, effect, gesture or sound.','palette','adapters','Choose a setting'],
+  ['Decoration-editor','Build a decoration pack','Choose a reference, add names and descriptions and save the item list.','layers','decorations','Open decoration packs'],
+  ['Pack-release','Register a decoration pack','Connect reviewed items to templates, string files and the galaxy item table.','layers','decorations','Open decoration packs'],
+  ['Table-api','Supported data tables','Find the allowed row operations and references for a game table.','grid','definitions','Open galaxy projects'],
+  ['Definitions','Create a galaxy project','Write a definition with just the fields a creator supplies.','layers','definitions','Create a project'],
+  ['Release-editor','Combine galaxy projects','Fill in maintainer bindings and prepare a private, unsigned policy on this computer.','layers','release','Open release editor'],
+  ['Extensions','Galaxy extensions','Start from a decision and bind it to the correct release.','settings','extensions','Open extensions'],
+  ['Personal','Character and camera controls','Equipment, surveys, tours, combat and telescope controls.','layers','extensions','Browse decisions'],
+  ['Ledger','Ownership and payments','Plan inventory changes, payments and recovery after interruption.','box','extensions','Browse decisions'],
+  ['Social','Events and permissions','Configure consent, group access, launch reservations and social displays.','layers','extensions','Browse decisions'],
+  ['Motion','Vehicles and flight','Set movement, crew, interception and attachment rules.','ship','extensions','Browse decisions'],
+  ['Geography','World and travel rules','Prepare room links, boundaries, weather, terrain and return routes.','globe','extensions','Browse decisions'],
+  ['Operations','Review and build a release','Resolve competing changes and prepare a signed release from approved sources.','box','definitions','Open galaxy projects'],
+  ['Required-assets','Required player files','Connect a specific galaxy release to compatible local files.','layers','galaxies','View galaxies'],
+  ['Travel-api','Ships and vehicles','Check crew, launch, seating and mount restrictions in the native flow.','ship','definitions','Open galaxy projects'],
+  ['World-api','Places and world data','Plan interiors, travel and terrain with explicit world boundaries.','layers','definitions','Open galaxy projects'],
+  ['Items-api','Items and player interactions','Bind objects, menus and persistent actions to installed definitions.','book','definitions','Open galaxy projects'],
+  ['Systems-api','Activities and social systems','Wire quests, encounters and civic activities to a galaxy release.','ship','definitions','Open galaxy projects'],
+  ['Surface', 'Inspect a build', 'Identify candidate support in a locally compiled Web Client.', 'box', 'interfaces', 'Browse interfaces'],
+  ['Appearance', 'Trace an appearance', 'Inspect both snowball redirects and identify missing resources.', 'image', 'tools/iff', 'Open IFF editor'],
+  ['Packs', 'Create a decoration pack', 'Prepare new item keys, paired templates and labels from reviewed art.', 'box', 'tools/stf', 'Open strings'],
+  ['Content', 'Plan shared content', 'Find compatible titles, Chronicler relics and assembly recipes.', 'grid', 'tools/table', 'Open data tables'],
+  ['Review-set', 'Review a release', 'Check a group of packs and gameplay projects against its previous release.', 'book', 'interfaces', 'Check interfaces'],
   ['Interfaces', 'Author interfaces', 'Check accepted formats, release requirements and how mods combine.', 'settings', 'hud', 'Build a HUD project'],
   ['Toolbox', 'Creator command line', 'Prepare a project and revise a collection from the command line.', 'pencil', 'compose', 'Build a collection'],
   ['Hosting', 'Catalog hosting', 'Sign a catalog, serve it over HTTPS and connect player updates.', 'globe', 'import', 'Check a repository'],
 ].map(([id, title, summary, symbol, tool, button]) => ({ id, title, summary, symbol, tool, button }));
 const lookup = id => guides.find(page => page.id === id);
 const file = page => 'guides/' + page.id + '.md';
-const routes = new Set([...guides.flatMap(p => [p.tool, 'guides/' + p.id]), 'discover', 'open', 'palette', 'tools', 'updates', 'new', 'library', 'guides', 'feature/razor-crest-pob']);
+const routes = new Set([...guides.flatMap(p => [p.tool, 'guides/' + p.id]), 'discover', 'open', 'palette', 'typography', 'interfaces', 'tools', 'updates', 'new', 'library', 'guides', 'feature/razor-crest-pob']);
 const related = new Map([
   ['Getting-started', ['Registries', 'Galaxy-files', 'Community']],
   ['Registries', ['Verified-files', 'Galaxy-files', 'Hosting']],
@@ -26,6 +53,25 @@ const related = new Map([
   ['Galaxy-files', ['Getting-started', 'Community']],
   ['Community', ['Galaxy-files', 'Hosting']],
   ['Hosting', ['Community', 'Galaxy-files', 'Previews']],
+  ['Interfaces', ['Interface-browser', 'Surface', 'Typography']],
+  ['Interface-browser', ['Extensions','Client-adapters','Definitions']],
+  ['Extensions',['Interface-browser','Release-editor','Operations']],
+  ...['Personal','Ledger','Social','Motion','Geography'].map(key=>[key,['Extensions','Release-editor','Operations']]),
+  ['Definitions',['World-api','Items-api','Systems-api']],
+  ['Operations',['Definitions','Required-assets','Surface']],
+  ['Client-adapters',['Interfaces','Surface','Typography']],
+  ['Required-assets',['Galaxy-files','Surface','Operations']],
+  ['World-api',['Definitions','Operations','Required-assets']],
+  ['Items-api',['Definitions','Systems-api','Operations']],
+  ['Systems-api',['Definitions','Items-api','Operations']],
+  ['Surface', ['Interfaces', 'Typography', 'Appearance']],
+  ['Typography', ['Interfaces', 'Surface', 'Toolbox']],
+  ['Packs', ['Decoration-editor','Pack-release','Review-set']],
+  ['Decoration-editor',['Packs','Pack-release','Strings']],
+  ['Pack-release',['Decoration-editor','Operations','Required-assets']],
+  ['Appearance', ['Archives', 'IFF', 'Surface']],
+  ['Content', ['Datatables', 'Packs', 'Review-set']],
+  ['Review-set', ['Packs', 'Content', 'Galaxy-files']],
   ['Previews', ['Archives', 'Textures', 'Hosting']],
 ]);
 
@@ -34,6 +80,10 @@ function directory({ icon, art, esc }, missing) {
   const groups = [
     ['Artwork and archives', ['Paintings', 'Textures', 'Archives', 'Previews']],
     ['Game resources', ['Datatables', 'Strings', 'IFF']],
+    ['Engine interfaces', ['Interface-browser','Client-adapters','Resource-settings','Typography','Surface','Appearance']],
+    ['Galaxy extensions',['Extensions','Personal','Ledger','Social','Motion','Geography']],
+    ['Galaxy projects',['Definitions','Operations','Required-assets','Table-api','World-api','Travel-api','Items-api','Systems-api']],
+    ['Galaxy content', ['Decoration-editor','Packs','Pack-release', 'Content', 'Review-set']],
     ['Projects and publishing', ['Interfaces', 'Toolbox', 'Verified-files', 'Hosting']],
   ];
   const entry = id => {
@@ -69,7 +119,7 @@ export function renderGuides(ctx) {
     <div class="guide-reader">
       <aside>
         ${page.tool === 'registries' && ctx.state.mode !== 'local' ? link('discover', 'Browse mods', 'btn primary') : link(page.tool, page.button, 'btn primary')}
-        ${id === 'Interfaces' ? link('palette', 'Edit interface colors') : ''}
+        ${id === 'Interfaces' ? link('interfaces', 'Browse engine interfaces') + link('typography', 'Enlarge HUD text') + link('palette', 'Edit interface colors') : ''}
         <details hidden><summary>On this page</summary><nav aria-label="On this page"></nav></details>
         <a class="lnk" download href="${file(page)}">${icon('download')} Download Markdown</a>
       </aside>

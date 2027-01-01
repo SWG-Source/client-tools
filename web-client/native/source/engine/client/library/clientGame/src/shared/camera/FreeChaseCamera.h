@@ -86,6 +86,9 @@ private:
 private:
 
 	void                   alterCheckPostureOffsets ();
+	void                   restoreLookoutView();
+	float                  m_lookoutOriginalFov = 0.0f;
+	float                  m_lookoutAppliedFov = 0.0f;
 
 	const MessageQueue*    m_queue;
 	ConstWatcher<Object>   m_target;

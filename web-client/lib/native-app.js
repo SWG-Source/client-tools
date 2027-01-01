@@ -17,7 +17,8 @@
 // success: each read checks the file identity before and after.
 import { parseRelayAllowList, relayPolicy } from './udp-relay.js';
 import { validHost, validPort } from '../public/endpoint.js';
-import { validatePainting } from '../public/outpost/model.mjs';
+import { decodeEffects, supportsSettings } from '../public/outpost/adapters/index.mjs';
+import { typographyArgs, validatePainting } from '../public/outpost/model.mjs';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync,
@@ -45,8 +46,13 @@ const MAX_CFG = 1024 * 1024;
 const MAX_HEAD = 16 * 1024 * 1024;
 const MAX_INDEX = 8 * 1024 * 1024;
 const MAX_MOD_SETTINGS = 4096;
+// Up to 15 length-bounded records (at most 128 bytes each in decimal JSON).
+const MAX_EXTENDED_SETTINGS = 12288;
 const MAX_MOD_PROFILE = 245760;
 const PROFILE_CAPABILITY = 'web.profile/1';
+// Older launchers must never acknowledge a profile while ignoring a new effect.
+const VITALS_PROFILE = 'web.profile.vitals/1';
+const ADAPTER_PROFILE = 'web.profile.adapters/1';
 const INT_MAX = 2147483647;
 const PREFIX = '/native/';
 const ARCHIVE = '/native/archive/';
@@ -743,11 +749,17 @@ function manualSignInFiles(files) {
   return result;
 }
 
+// Both the launch and the file inspection worker must visit login.cfg
+// at the same point. It can contain ordinary SharedFile directives too.
+export function launchSettings(files, selected, sharedGpu) {
+  return applyLoginTarget(sharedGpu ? manualSignInFiles(files) : files, selected);
+}
+
 // appDir: trusted operator directory. game: GameFiles (status() -> {ready, folder}).
 // Optional outpost.pin(context) returns an approved {generation, payload} or
 // null for stock. outpost.ready acknowledges registration for the same boot.
 export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present = DEFAULT_NATIVE_PRESENT, pins, udpStats, coverage, udpAllow = [], archiveIdSecret, resolveHost = dnsLookup, perfDir, selectedServer = null, relayAllow = null, onBlockedResolve = null, followGame = false,
-  sharedGpu = process.env.SWG_NATIVE_SHARED_GPU === '1', outpost = null } = {}) {
+  sharedGpu = process.env.SWG_NATIVE_SHARED_GPU === '1', outpost = null, admission = null } = {}) {
   if (!appDir) return null;
   if (typeof sharedGpu !== 'boolean' || (sharedGpu && present !== 'draw'))
     throw Error('Shared GPU requires an explicit opt-in and the draw display.');
@@ -755,6 +767,9 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
   // Historical leaves out the server archives, which this client does not start without.
   const edition = followGame ? 'source' : 'historical';
   const outpostEnabled = followGame && outpost?.enabled === true;
+  if (admission && (!followGame || present !== 'draw'))
+    throw Error('Galaxy requirements need a Source game folder and the draw display.');
+  const galaxyError = code => Object.assign(Error('Galaxy launch unavailable'), { galaxyError:code });
   let pinnedGeneration, profileBuild;
   const folderOf = state => state?.ready && typeof state.folder === 'string' && state.folder;
   // Frame records from ?perf=1 pages, kept in a private local folder only.
@@ -967,7 +982,8 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
     const loader = app.get(entry).path;
     const wasm = app.get('SwgClient.wasm')?.path;
     if (!wasm || entry !== 'SwgClient.mjs')
-      return { loaderSha256: null, wasmSha256: null, supportsPalette: false, supportsHud: false, supportsPainting: false };
+      return { loaderSha256: null, wasmSha256: null, supportsPalette: false, supportsHud: false, supportsTypography: false, supportsPainting: false,
+        supportsPresentation: false, supportsResources: false, supportsPresentationV2: false, supportsResourcesV2: false, supportsAdmission: false };
     const script = lstatSync(loader, { bigint: true });
     const scriptStamp = identity(script);
     const wasmStamp = identity(lstatSync(wasm, { bigint: true }));
@@ -985,6 +1001,13 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
       wasmSha256: tagDigest(wasmTag),
       supportsPalette: compatible && source.includes('_swg_palette_set_v1') && source.includes('_swg_palette_status_v1'),
       supportsHud: compatible && source.includes('_swg_hud_set_v1') && source.includes('_swg_hud_status_v1'),
+      supportsTypography: compatible && source.includes('_swg_hud_set_v1') && source.includes('_swg_hud_status_v1') &&
+        source.includes('_swg_typography_set_v1') && source.includes('_swg_typography_status_v1'),
+      supportsPresentationV2: compatible && source.includes('_swg_presentation_revision_v1'),
+      supportsResourcesV2: compatible && source.includes('_swg_resources_revision_v1'),
+      supportsAdmission: compatible && source.includes('_swg_admission_set_v1') && source.includes('_swg_admission_status_v1'),
+      supportsPresentation: compatible && source.includes('_swg_presentation_set_v1') && source.includes('_swg_presentation_status_v1'),
+      supportsResources: compatible && source.includes('_swg_resources_set_v1') && source.includes('_swg_resources_status_v1'),
       supportsPainting: compatible && source.includes('_swg_painting_set_v1') && source.includes('_swg_painting_status_v1'),
     };
     profileBuild = { scriptStamp, wasmStamp, memory64, info };
@@ -1001,8 +1024,8 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
     if (!own?.files.has('client.cfg') || own.unstable) return null;
     const { folder } = chosen;
     const build = await inspectProfileBuild(memory64);
-    const settings = sharedGpu ? manualSignInFiles(own.files) : own.files;
-    const mounts = playerArchives(folder, folderNames(folder), applyLoginTarget(settings, selected));
+    const settings = launchSettings(own.files, selected, sharedGpu);
+    const mounts = playerArchives(folder, folderNames(folder), settings);
     if (mounts.missing.length || !mounts.rows.length) return null;
     const dataFingerprint = hash(JSON.stringify([cfgKey, mounts.rows.map(mountIdentity)]));
     if (chosen !== await selection() || selectedKey(readSelected()) !== selectedKey(selected))
@@ -1013,18 +1036,27 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
 
   // Each requested interface must be available in this build. Omitting artwork
   // keeps existing approvals byte-for-byte identical and at the smaller limit.
-  function supportsProfile(profile, context, bytes) {
+  function supportsProfile(profile, context, bytes, capability) {
     if (!profile || typeof profile !== 'object' ||
         !Object.hasOwn(profile, 'palette') || !Object.hasOwn(profile, 'hud')) return false;
     const hasPainting = Object.hasOwn(profile, 'painting');
-    if (Object.keys(profile).length !== (hasPainting ? 3 : 2)) return false;
+    const hasTypography = Object.hasOwn(profile, 'typography');
+    const hasEffects = Object.hasOwn(profile, 'effects');
+    if (hasEffects !== (capability === ADAPTER_PROFILE) ||
+        (!hasEffects && hasTypography !== (capability === VITALS_PROFILE)) ||
+        Object.keys(profile).length !== 2 + Number(hasPainting) + Number(hasTypography) + Number(hasEffects)) return false;
+    if (hasEffects && !supportsSettings(context, decodeEffects(profile.effects))) return false;
+    if (hasTypography) {
+      if (!context.supportsTypography) return false;
+      typographyArgs(profile.typography, profile.hud);
+    }
     if (hasPainting) {
       if (!context.supportsPainting || profile.painting === null) return false;
       validatePainting(profile.painting);
-    } else if (bytes > MAX_MOD_SETTINGS) return false;
+    } else if (bytes > (hasEffects ? MAX_EXTENDED_SETTINGS : MAX_MOD_SETTINGS)) return false;
     const { palette, hud } = profile;
     if (!Number.isInteger(hud) || hud < 0 || hud > 7 || (hud !== 0 && !context.supportsHud)) return false;
-    if (palette === null) return hud !== 0 || hasPainting;
+    if (palette === null) return hud !== 0 || hasPainting || hasEffects;
     return context.supportsPalette && typeof palette === 'object' && Object.keys(palette).length === 4 &&
       ['key', 'label', 'ground', 'space'].every(key => Object.hasOwn(palette, key));
   }
@@ -1040,21 +1072,24 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
     const payload = Buffer.from(approved.payload);
     const generation = hash(payload);
     if (generation !== approved.generation) throw Error('invalid JAFFM Outpost generation');
-    const descriptor = { generation, capability: PROFILE_CAPABILITY, bytes: payload.length };
+    const capability = approved.effects?.length ? ADAPTER_PROFILE : approved.typography === true ? VITALS_PROFILE : PROFILE_CAPABILITY;
+    const descriptor = { generation, capability, bytes: payload.length };
     const key = hash(JSON.stringify([descriptor, context]));
     // Probes must still recheck approval, bytes and build. Avoid decoding
     // the same mip chain again for each probe or additional child.
     if (packet?.mods?.key === key) return packet.mods;
     const text = utf8Fatal.decode(payload);
     const profile = parseUniqueJson(text, { maxDepth: 3 });
-    if (JSON.stringify(profile) !== text || !supportsProfile(profile, context, payload.length))
+    if (JSON.stringify(profile) !== text || !supportsProfile(profile, context, payload.length, capability))
       throw Error('invalid JAFFM Outpost profile');
-    return { descriptor, payload, context, key };
+    const smaller = profile.typography?.step === 'largest' && profile.typography.overflow === 'step-down';
+    return { descriptor, payload, context, key, smaller, hasTypography: !!profile.typography, hasPainting: !!profile.painting,
+      effectCount: profile.effects?.length ?? 0 };
   }
 
   // Read the current launch snapshot without advancing the active bootId.
   // Only opaque ids and the profile namespace leave the gateway, never the local path.
-  async function readLaunch(chosen, managed = outpostEnabled) {
+  async function readLaunch(chosen, managed = outpostEnabled || !!admission) {
     const selected = readSelected();
     const selKey = selectedKey(selected);
     const folder = realpathSync.native(chosen.folder);
@@ -1064,12 +1099,20 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
     const wasmStamp = memory64 ? width.stamp : null;
     const cfgStamps = () => own ? settingsKey(own) : probeLaunchCfgStamps(folder, seeds);
     const cfgKey = cfgStamps();
-    let mods = null;
+    let mods = null, galaxy = null;
     if (managed) {
       try {
         const context = await outpostContext(chosen, selected, own, cfgKey, memory64);
-        mods = await bindOutpost(context);
+        if (admission) {
+          const issue = admission.checkClient(context);
+          if (issue) throw galaxyError(issue);
+          const key = hash(JSON.stringify([admission.key,context]));
+          galaxy = { key,context,descriptor:admission.descriptor };
+        }
+        if (outpostEnabled) mods = await bindOutpost(context);
       } catch (cause) {
+        if (cause?.galaxyError) throw cause;
+        if (admission && !galaxy) throw galaxyError('galaxy-unverified');
         throw Object.assign(Error('JAFFM Outpost profile unavailable', { cause }), { code: 'outpost' });
       }
     }
@@ -1077,7 +1120,7 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
       throw Error('selection changed');
     const cached = launchCache;
     if (cached &&
-        cached.outpostKey === mods?.key &&
+        cached.galaxyKey === galaxy?.key && cached.outpostKey === mods?.key &&
         cached.folder === folder &&
         cached.selectedKey === selKey &&
         cached.wasmStamp === wasmStamp &&
@@ -1104,7 +1147,7 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
     }
     for (const [name, data] of own?.files ?? []) { source.set(name, data); sourceSha.set(name, hash(data)); }
     const baseFiles = chosen.edition === 'historical' ? historicalFiles(source, rows) : source;
-    const files = applyLoginTarget(sharedGpu ? manualSignInFiles(baseFiles) : baseFiles, selected);
+    const files = launchSettings(baseFiles, selected, sharedGpu);
     const udpAllowEntries = effectiveUdpAllow(selected);
     const cfgs = [...files.keys()];
     const args = [...NATIVE_ARGS];
@@ -1112,6 +1155,7 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
     const selPublic = selected ? { host: selected.ip, port: selected.port } : null;
     const fingerprint = hash(JSON.stringify([profileNamespace, args, wasmStamp,
       ...(mods ? [mods.key] : []),
+      ...(galaxy ? [galaxy.key] : []),
       ...(selected ? [udpAllowEntries, selKey] : []),
       cfgs.map(k => {
         const buf = files.get(k);
@@ -1119,14 +1163,14 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
       })]));
     if (chosen !== await selection() || realpathSync.native(chosen.folder) !== folder ||
         selectedKey(readSelected()) !== selKey) throw Error('selection changed');
-    const snapshot = { fingerprint, settings: own, files, args, cfgs, profileNamespace, memory64, wasmStamp, udpAllow: udpAllowEntries, selectedServer: selPublic, mods };
+    const snapshot = { fingerprint, settings: own, files, args, cfgs, profileNamespace, memory64, wasmStamp, udpAllow: udpAllowEntries, selectedServer: selPublic, mods, galaxy };
     const stableRead = !discovered.rejected.some(r => r.reason === 'changed' || r.reason === 'io-error');
     let postCfgKey = null;
     if (stableRead) {
       try { postCfgKey = cfgStamps(); } catch {}
     }
     if (postCfgKey === cfgKey) {
-      launchCache = { folder, selectedKey: selKey, wasmStamp, memory64, cfgKey, outpostKey: mods?.key, snapshot };
+      launchCache = { folder, selectedKey: selKey, wasmStamp, memory64, cfgKey, outpostKey: mods?.key, galaxyKey: galaxy?.key, snapshot };
     } else {
       launchCache = null;
     }
@@ -1174,7 +1218,19 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
       ...(launch.udpAllow.length && { udpAllow: [...launch.udpAllow] }),
       ...(commit && launch.selectedServer && { selectedServer: launch.selectedServer }),
       ...(commit && launch.mods && { outpost: launch.mods.descriptor }),
+      ...(commit && launch.galaxy && { admission: launch.galaxy.descriptor }),
       ...(commit && { bootId }), ...(commit && launch.memory64 && { memory64: true }) };
+  }
+
+  function projectPlayerFiles(chosen, launch) {
+    const names = folderNames(chosen.folder);
+    const own = playerArchives(chosen.folder, names, launch.files);
+    own.loose = looseFiles(chosen.folder, launch.files, own.rows);
+    // Mount stamps also catch loose overrides that never appear in an
+    // archive header. No file paths or stamps leave the gateway.
+    own.launch = hash(JSON.stringify([launch.fingerprint, [...own.rows, ...own.loose.files].map(mountIdentity)]));
+    own.settings = launch.settings;
+    return own;
   }
 
   async function currentCatalog() {
@@ -1188,12 +1244,7 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
     if (followGame) {
       try {
         const launch = packet ?? await readLaunch(chosen);
-        const names = folderNames(chosen.folder);
-        own = playerArchives(chosen.folder, names, launch.files);
-        own.loose = looseFiles(chosen.folder, launch.files, own.rows);
-        // A changed file makes a new list too.
-        own.launch = hash(JSON.stringify([launch.fingerprint, [...own.rows, ...own.loose.files].map(mountIdentity)]));
-        own.settings = launch.settings;
+        own = projectPlayerFiles(chosen, launch);
       } catch { return { error: 'selection' }; }
       if (chosen !== current) return { error: 'selection' };
       if (own.missing.length) return { error: 'archives', missing: own.missing.slice(0, 20) };
@@ -1266,37 +1317,85 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
     if (req.headers.host !== local ||
         (req.headers.origin !== undefined && req.headers.origin !== cachedOrigin) ||
         (site !== undefined && site !== 'same-origin' && !((isPage || multiHost) && (site === 'none' || isVisit)))) return json(403, { error: 'origin' });
-    if (path === PREFIX + 'mod-profile' || path === PREFIX + 'mod-ready') {
+    if (path === PREFIX + 'galaxy-requirements') {
+      const launch = packet;
+      if (!admission || !launch?.galaxy) return json(404, { error:'missing' });
+      if (req.method !== 'GET') return send(405, { error:'method' }, 'application/json', { Allow:'GET' });
+      if (qIdx !== -1 || (dupFlags & 2) || req.headers.range !== undefined ||
+          hasDuplicateHeader(req,'origin') || hasDuplicateHeader(req,'sec-fetch-site'))
+        return json(400, { error:'invalid' });
+      const mounted = req.headers['x-swg-catalog'];
+      if (req.headers['x-swg-boot'] !== launch.bootId || !mounted || mounted !== catalog?.launch ||
+          hasDuplicateHeader(req, 'x-swg-catalog')) return json(409, { error:'selection' });
+      try {
+        const chosen = await selection();
+        const stillCurrent = async () => chosen && !poolClosed && !aborted() && launch === packet &&
+          (await readLaunch(chosen)).fingerprint === launch.fingerprint && launch === packet &&
+          mounted === catalog?.launch && !poolClosed && !aborted();
+        if (!await stillCurrent()) return json(409, { error:'selection' });
+        const { context } = launch.galaxy;
+        const mounts = playerArchives(context.folder,folderNames(context.folder),launch.files);
+        const issue = await admission.inspect(context,launch.files,mounts);
+        // Re-obtain config, SKU inputs, approved profile, build and selected
+        // destination after the worker finishes. Expose only the file pins.
+        if (!await stillCurrent()) return json(409, { error:'selection' });
+        if (issue) return json(409, { error:issue });
+        return send(200,admission.copy(),'application/octet-stream');
+      } catch (cause) {
+        return json(409, { error: cause?.galaxyError ?? (cause?.code === 'outpost' ? 'outpost' : 'galaxy-unverified') });
+      }
+    }
+    if (path === PREFIX + 'mod-profile' || path === PREFIX + 'mod-ready' || path === PREFIX + 'mod-observe') {
       const launch = packet;
       if (!launch?.mods) return json(404, { error: 'missing' });
-      const register = path === PREFIX + 'mod-ready';
-      const method = register ? 'POST' : 'GET';
+      const observation = path === PREFIX + 'mod-observe';
+      const report = path !== PREFIX + 'mod-profile';
+      const method = report ? 'POST' : 'GET';
       if (req.method !== method) return send(405, { error: 'method' }, 'application/json', { Allow: method });
       if (qIdx !== -1 || (dupFlags & 2) || req.headers.range !== undefined) return json(400, { error: 'invalid' });
       if (hasDuplicateHeader(req, 'origin') || hasDuplicateHeader(req, 'sec-fetch-site') ||
-          (register && req.headers.origin !== cachedOrigin)) return json(403, { error: 'origin' });
+          (report && req.headers.origin !== cachedOrigin)) return json(403, { error: 'origin' });
       const { bootId, mods } = launch;
       if (req.headers['x-swg-boot'] !== bootId) return json(409, { error: 'selection' });
       const { generation } = mods.descriptor;
+      let typography, effects, failed, paintingFailed;
       const isCurrent = () => launch === packet && !poolClosed && !aborted();
       try {
-        if (register) {
+        if (report) {
           if (hasDuplicateHeader(req, 'content-type') ||
               String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase() !== 'application/json')
             return json(415, { error: 'type' });
-          // The only accepted acknowledgment is the compact generation object.
-          const body = await readJsonBody(req, Buffer.byteLength(JSON.stringify({ generation })));
-          if (!body || body.generation !== generation || Object.keys(body).length !== 1)
+          // Registration is the only route allowed to promote a profile.
+          // Observations include every slot in that same immutable order.
+          if (observation && (typeof outpost.observe !== 'function' || (!mods.effectCount && !mods.hasPainting)))
+            return json(404, { error: 'missing' });
+          const vitals = !observation && mods.hasTypography;
+          const expected = { generation, ...(vitals && { typography: 2 }),
+            ...((observation || mods.effectCount) && { effects: Array(mods.effectCount).fill(3) }),
+            ...(observation && { failed: Array(mods.effectCount).fill(false), paintingFailed: false }) };
+          const body = await readJsonBody(req, Buffer.byteLength(JSON.stringify(expected)));
+          if (!body || body.generation !== generation || Object.keys(body).length !== Object.keys(expected).length ||
+              (vitals && ![2, 3, 4].includes(body.typography)) || (body.typography === 4 && !mods.smaller) ||
+              ((observation || mods.effectCount) && (!Array.isArray(body.effects) || body.effects.length !== mods.effectCount ||
+                body.effects.some(state => state !== 2 && state !== 3))) ||
+              (observation && (!Array.isArray(body.failed) || body.failed.length !== mods.effectCount ||
+                body.failed.some(value => typeof value !== 'boolean') || typeof body.paintingFailed !== 'boolean' ||
+                (body.paintingFailed && !mods.hasPainting))))
             return json(400, { error: 'invalid' });
+          if (vitals) typography = body.typography;
+          if (observation || mods.effectCount) effects = body.effects;
+          if (observation) ({ failed, paintingFailed } = body);
         }
         // A different tab may have switched the folder, build or server while
-        // this request was in flight. Never mint a new boot on either route.
+        // this request was in flight. Never mint a new boot for a receipt.
         const chosen = await selection();
         if (!chosen || !isCurrent()) return json(409, { error: 'selection' });
         const latest = await readLaunch(chosen);
         if (!isCurrent() || launch.fingerprint !== latest.fingerprint) return json(409, { error: 'selection' });
-        if (!register) return send(200, mods.payload, 'application/json');
-        const saved = await outpost.ready({ generation, bootId, context: mods.context, isCurrent });
+        if (!report) return send(200, mods.payload, 'application/json');
+        const receipt = { generation, bootId, context: mods.context, isCurrent, effects };
+        const saved = observation ? await outpost.observe({ ...receipt, failed, paintingFailed }) :
+          await outpost.ready({ ...receipt, typography });
         if (!isCurrent() || saved !== true) return json(409, { error: 'outpost' });
         return send(204);
       } catch { return json(409, { error: 'outpost' }); }
@@ -1370,6 +1469,13 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
             const snap = await readLaunch(chosen);
             if (aborted()) return true;
             const matched = Boolean(packet && packet.bootId === probeId && packet.fingerprint === snap.fingerprint);
+            // The enrolled browser echoes its original catalog on the last
+            // probe. Recheck the winners after any optional OPFS copy or
+            // sign-in delay, without retiring another tab's live catalog.
+            const mounted = req.headers['x-swg-catalog'];
+            if (snap.galaxy && mounted !== undefined && (!matched || hasDuplicateHeader(req, 'x-swg-catalog') ||
+                mounted !== catalog?.launch || projectPlayerFiles(chosen, snap).launch !== mounted))
+              return json(409, { error:'selection' });
             const { cfgs, args, profileNamespace } = snap;
             info = {
               ready: true,
@@ -1386,12 +1492,13 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
               ...(matched && { bootId: packet.bootId }),
               ...(matched && snap.memory64 && { memory64: true }),
               ...(matched && snap.mods && { outpost: snap.mods.descriptor }),
+              ...(matched && snap.galaxy && { admission: snap.galaxy.descriptor }),
             };
           }
         } else {
           info = await launchConfig(local, { commit: !isStatus, aborted });
         }
-      } catch (cause) { return json(409, { error: cause?.code === 'outpost' ? 'outpost' : 'selection' }); }
+      } catch (cause) { return json(409, { error: cause?.galaxyError ?? (cause?.code === 'outpost' ? 'outpost' : 'selection') }); }
       if (aborted() || !info) return true;
       if (isStatus) {
         const { ready, edition, cfgs, args, profileNamespace, archives, udp } = info;
@@ -1400,8 +1507,9 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
       if (!info.ready) return json(200, { ready: false, edition: null, profileNamespace: null });
       let scriptTag;
       if (probeId === undefined) {
-        if (info.outpost && packet?.bootId !== info.bootId) return json(409, { error: 'selection' });
-        scriptTag = info.outpost ? Buffer.from(packet.mods.context.loaderSha256, 'hex').toString('base64url') : await appTag(entry);
+        if ((info.outpost || info.admission) && packet?.bootId !== info.bootId) return json(409, { error: 'selection' });
+        scriptTag = info.outpost || info.admission ?
+          Buffer.from((packet.mods ?? packet.galaxy).context.loaderSha256, 'hex').toString('base64url') : await appTag(entry);
       }
       return send(200, sharedGpu ? { ...info, sharedGpu: true } : info, 'application/json', scriptTag ? { 'X-SWG-Entry-Tag': scriptTag } : {});
     }
@@ -1473,7 +1581,7 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
       catch { await handle.close().catch(() => {}); return json(409, { error: 'changed' }); }
       if (aborted() || res.headersSent || res.writableEnded) { await handle.close().catch(() => {}); return true; }
       // Do not serve a replacement loader or Wasm under an approved launch.
-      const build = packet?.mods?.context;
+      const build = (packet?.mods ?? packet?.galaxy)?.context;
       const expected = name === entry ? build?.loaderSha256 : name === 'SwgClient.wasm' ? build?.wasmSha256 : null;
       if (expected && tagDigest(tag.slice(1, -1)) !== expected) {
         await handle.close().catch(() => {});
@@ -1545,6 +1653,7 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
         if (error) return json(error === 'noCatalog' ? 503 : 409, { error, ...(missing && { missing }) });
         if (expected !== undefined && expected !== packet?.bootId) return binary(409);
         const { manifest } = current, headers = {};
+        if (packet?.galaxy && expected === packet.bootId) headers['X-SWG-Catalog'] = current.launch;
         // What differs from the usual game, for the page's messages (file names only, never a path).
         if (current.notes) headers['X-SWG-Game-Files'] = encodeURIComponent(JSON.stringify(current.notes));
         if (coverage) res.once('finish', () => coverage.start(current, rows, manifest));

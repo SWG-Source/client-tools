@@ -1,12 +1,14 @@
 import { compareVersions, stable, validateCollectionExportShape, validateProfile, validateProject } from '../model.mjs';
 import { emptySelection } from '../updates.mjs';
 import { resolveProfile } from '../resolve.mjs';
+import { adapterFor, describeSetting, selection } from '../adapters/index.mjs';
 import { browserNotice, successorOffer } from './browser-shelf.mjs';
 import { captureCover } from './captures.mjs';
 import { previewCover } from './preview.mjs';
 import { bindShipPosters, shipPoster } from './ship.mjs';
 import {
-  bindPaintingThumbnails, hudInfo, hudLabels, isPainting, paintingLabel, paintingThumbnail, showPaintingPreview, targetLabel
+  bindPaintingThumbnails, hudInfo, hudLabels, isPainting, paintingLabel, paintingThumbnail, showPaintingPreview,
+  adapterAvailable, conflictingHuds, isTypography, targetLabel, typographyKey, typographyLabel, vitalsTarget
 } from './catalog.mjs';
 
 const scenes = { ground: 'Ground', space: 'Space' };
@@ -36,7 +38,7 @@ function inspect(ctx, profile) {
 }
 
 // Resolve again after removing obsolete choices. A release may still be
-// provided by another collection, an independent pin or an accent.
+// provided by another collection, an independent pin or a dependency.
 function inspectDraft(ctx) {
   const draft = ctx.draft;
   const { catalog } = ctx.state;
@@ -52,7 +54,9 @@ function inspectDraft(ctx) {
     const row = included.get(winner);
     if (included.has(winner) && !row) continue; // Keep the choice until a missing pin is resolved.
     if (target === 'painting' && isPainting(row)) continue;
-    if (target !== 'painting' && isPalette(row)) continue;
+    if (target === vitalsTarget && isTypography(row)) continue;
+    if (adapterFor(row?.capability)?.target === target) continue;
+    if ((target === 'palette' || target.endsWith('.Highlight')) && isPalette(row)) continue;
     if (target.endsWith('.Highlight') && row?.capability === 'web.accent/1') continue;
     delete draft.winners[target];
     changed = true;
@@ -115,9 +119,89 @@ function sample(view, result, label) {
       <ul class="lib-benefits">${result.hud.map(id => `<li>
         ${icon(hudInfo[id].icon)}<span class="column"><strong>${esc(hudLabels[id])}</strong>
         <small>${esc(hudInfo[id].detail)}</small></span></li>`).join('')}</ul>` : ''}
+    ${result.typography ? `<strong>${esc(typographyLabel(result.typography))}</strong>
+      <small>Applies to your own health and action together on the ground.</small>` : ''}
+    ${result.effects.length ? `<strong>Client settings</strong>
+      <ul class="lib-benefits">${result.effects.map(effect => `<li>${icon('settings')}<span class="column">
+        <strong>${esc(describeSetting(effect))}</strong>
+        ${effect.contributors.length > 1 ? `<small>Shared by ${effect.contributors.length} releases</small>` : ''}
+      </span></li>`).join('')}</ul>` : ''}
     ${painting ? `<strong>${esc(paintingLabel)}</strong>${artwork(view, painting)}` : ''}
     ${result.palette ? `<strong>${esc(result.palette.label)}</strong>${paletteSample(ctx, result.palette)}` : ''}
   </div>`;
+}
+
+function typeChoices({ ctx: { esc }, result, profile, title, manifest }, rows) {
+  const groups = new Map();
+  for (const row of rows.filter(isTypography)) {
+    const key = typographyKey(row);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const conflict = result.conflicts.some(({ target }) => target === vitalsTarget);
+  if (!conflict && groups.size < 2) return '';
+  const winner = profile.winners[vitalsTarget];
+  return `<section class="box">
+    <h2>Choose your vitals text size</h2>
+    <p>Pick one setting for your health and action numbers. Matching releases share that setting.
+      HUD mods you selected separately stay active.</p>
+    <fieldset class="lib-group"${conflict ? ' data-lib-unsettled' : ''}>
+      <legend>Ground HUD ${conflict ? '<span class="badge yellow">Choose one</span>' : ''}</legend>
+      <div class="lib-options">${[...groups.values()].map(group => {
+        const row = group.find(m => m.id === winner) ?? group[0];
+        const sources = group.map(m => esc(title(m.id)) + ' v' + esc(m.version)).join(', ');
+        const [[project, version]] = Object.entries(row.requires);
+        const hud = manifest({ project, version });
+        const extras = hud?.features?.filter(key => key !== 'vitals').map(key => hudLabels[key]) ?? [];
+        return `<label class="choice lib-choice">
+          <input type="radio" data-lib-winner name="${vitalsTarget}" value="${esc(row.id)}"
+            id="lib-vitals-${esc(row.id)}"${checked(!conflict && winner === row.id)}>
+          <span class="column flex"><strong>${esc(typographyLabel(row))}</strong>
+            <small>${sources}</small><small>Requires ${esc(title(project))} v${esc(version)}</small>
+            ${extras.length ? `<small>Also includes ${esc(extras.join(' · '))}</small>` : ''}
+          </span></label>`;
+      }).join('')}</div>
+    </fieldset>
+  </section>`;
+}
+
+function adapterChoices({ ctx: { esc }, result, profile, title }, rows) {
+  // Group by the entire canonical record. Custom choices share a wire tag
+  // but can carry different colors, labels or timing.
+  const settings = new Map();
+  for (const row of rows) {
+    const preset = selection(row);
+    if (!preset) continue;
+    const { adapter, key } = preset;
+    if (!settings.has(adapter)) settings.set(adapter, new Map());
+    const groups = settings.get(adapter);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const controls = [...settings].map(([adapter, groups]) => {
+    const { target } = adapter;
+    const conflict = result.conflicts.some(row => row.target === target);
+    if (!conflict && groups.size < 2) return '';
+    const winner = profile.winners[target];
+    return `<fieldset class="lib-group"${conflict ? ' data-lib-unsettled' : ''}>
+      <legend>${esc(adapter.title)} ${conflict ? '<span class="badge yellow">Choose one</span>' : ''}</legend>
+      <div class="lib-options">${[...groups.values()].map(sources => {
+        const pick = sources.find(row => row.id === winner) ?? sources[0];
+        const { choice, custom } = selection(pick);
+        const tint = custom && adapter.custom.values(choice.value).tint;
+        return `<label class="choice lib-choice">
+          <input type="radio" data-lib-winner name="${esc(target)}" value="${esc(pick.id)}"
+            id="lib-adapter-${esc(pick.id)}"${checked(!conflict && pick.id === winner)}>
+          ${tint ? swatch(tint) : ''}
+          <span class="column flex"><strong>${esc(choice.label)}</strong>
+            <small>${esc(sources.map(row => `${title(row.id)} v${row.version}`).join(', '))}</small>
+          </span></label>`;
+      }).join('')}</div>
+    </fieldset>`;
+  }).join('');
+  return controls ? `<section class="box"><h2>Choose client settings</h2>
+    <p>Pick one option for each setting. Matching releases share it. Other options stay in the profile, inactive.</p>
+    ${controls}</section>` : '';
 }
 
 function choices(view) {
@@ -159,14 +243,14 @@ function choices(view) {
       groups += group(`${scene}.Highlight`, `${name} highlight`, [palette, ...accents], defaultId, scene);
     }
   }
-  const colors = groups ? `<section class="box">
+  const appearance = adapterChoices(view, rows) + typeChoices(view, rows) + (groups ? `<section class="box">
     <h2>Choose your colors</h2>
     <p>Only the selected colors appear. The other releases stay in this profile.</p>
     ${groups}
-  </section>` : '';
+  </section>` : '');
   const paintings = rows.filter(isPainting);
   const winner = paintings.find(row => row.id === profile.winners.painting);
-  if (paintings.length < 2 && !result.conflicts.some(row => row.target === 'painting')) return colors;
+  if (paintings.length < 2 && !result.conflicts.some(row => row.target === 'painting')) return appearance;
   return `<section class="box">
     <h2>Choose a painting</h2>
     ${paintingScope(ctx)}
@@ -178,11 +262,11 @@ function choices(view) {
         ${artwork(view, row)}
       </label>`).join('')}</div>
     </fieldset>
-  </section>${colors}`;
+  </section>${appearance}`;
 }
 
 // A version choice must reconcile every source of an exact pin. Never
-// rewrite a collection revision or override the dependency of an accent.
+// rewrite a collection revision or override a mod's exact dependency.
 function versionPlan(view, project, version) {
   const { profile, manifest, title, revision, collections } = view;
   const changes = [];
@@ -190,26 +274,32 @@ function versionPlan(view, project, version) {
     const pin = ref.project === project ? ref.version : manifest(ref)?.requires[project];
     return pin && pin !== version;
   }
+  function reason(ref) {
+    const release = title(ref.project) + ' v' + ref.version;
+    return ref.project === project ? release
+      : release + ' requires ' + title(project) + ' v' + manifest(ref).requires[project];
+  }
   const items = [];
   for (const ref of profile.items) {
     if (!incompatible(ref)) items.push(ref);
     else if (ref.project === project) {
       items.push({ project, version });
-      changes.push(`Change your pin from ${ref.version} to ${version}`);
-    } else changes.push(`Remove the personal pin for ${title(ref.project)} ${ref.version}`);
+      changes.push(`Change your ${title(project)} pin from v${ref.version} to v${version}`);
+    } else changes.push(`Remove your personal pin · ${reason(ref)}`);
   }
   const kept = [];
   for (const pin of profile.collections) {
     const row = revision(pin);
     const name = collections.get(pin.id)?.title ?? pin.id;
-    if (row?.required.some(incompatible)) {
-      changes.push(`Remove ${name} revision ${pin.revision}`);
+    const required = row?.required.filter(incompatible);
+    if (required?.length) {
+      changes.push(`Remove the whole ${name} collection (revision ${pin.revision}) · ${required.map(reason).join(', ')}`);
       continue;
     }
     const choices = pin.choices.filter(id => {
       const ref = row?.optional.find(r => r.project === id);
       if (!ref || !incompatible(ref)) return true;
-      changes.push(`Turn off ${title(id)} in ${name}`);
+      changes.push(`Turn off the extra in ${name} · ${reason(ref)}`);
       return false;
     });
     kept.push({ ...pin, choices });
@@ -233,6 +323,7 @@ export function reconcileUpdates(ctx, draft, choices) {
 function problems(view) {
   const { ctx: { esc }, result, title, manifest } = view;
   if (!result.issues.length) return '';
+  const hudConflicts = conflictingHuds(result.items.map(manifest));
   const versions = new Map();
   for (const ref of result.items) {
     if (!versions.has(ref.project)) versions.set(ref.project, []);
@@ -241,14 +332,18 @@ function problems(view) {
   let fixes = '';
   for (const [id, refs] of versions) {
     if (refs.length < 2) continue;
-    fixes += `<div class="info full"><h3>${esc(title(id))}</h3>${refs.filter(manifest).map(ref => {
+    fixes += `<div class="info full"><h3>${esc(title(id))}</h3>
+      ${hudConflicts.has(id) ? '<p>Choose one HUD version first. Each text size requires its exact HUD, even when another size is selected. These changes affect your draft until you save.</p>' : ''}
+      ${refs.filter(manifest).map(ref => {
       const { changes } = versionPlan(view, id, ref.version);
       if (!changes.length) return '';
       const row = manifest(ref);
       return `<div class="rowEntry">
         ${isPainting(row) ? artwork(view, row) : ''}
+        ${adapterFor(row.capability) ? `<small>${esc(describeSetting(row))}</small>` : ''}
         <ul class="flex">${changes.map(change => `<li>${esc(change)}</li>`).join('')}</ul>
-        <button class="smallbtn" data-lib-version="${esc(id)}" value="${esc(ref.version)}">Use v${esc(ref.version)}</button>
+        <button class="smallbtn" data-lib-version="${esc(id)}" value="${esc(ref.version)}"
+          aria-label="Use ${esc(title(id))} v${esc(ref.version)} in this draft">Use v${esc(ref.version)}</button>
       </div>`;
     }).join('')}</div>`;
   }
@@ -280,19 +375,26 @@ function inventory(view) {
       const cover = project && !isPainting(project.releases[0].manifest)
         ? `<img src="${esc(art(project.art))}" loading="lazy" alt="">` : '';
       const picture = route === 'library' && versions.length === 1 && view.manifest({ project: id, version: versions[0] });
+      const setting = versions.length === 1 && view.manifest({ project:id, version:versions[0] });
       return `<article class="rowEntry lib-release">
         ${isPainting(picture) ? paintingThumbnail(view.ctx, picture) : cover}
         <div class="flex column"><div class="row">
           <h4>${esc(title(id))}</h4>${badge}</div>
           <small>${links.join(' · ')}${project ? ' · ' + esc(project.by) : ''}</small>
+          ${isTypography(picture) ? `<small>${esc(typographyLabel(picture))}</small>
+            <a class="lnk small" href="#typography/${esc(id)}/${esc(picture.version)}">Edit text size</a>` : ''}
+          ${adapterFor(setting?.capability) ? `<small>${esc(describeSetting(setting))}</small>
+            ${route === 'library' ? `<a class="lnk small" href="#adapters/${esc(id)}/${esc(setting.version)}">Edit setting</a>` : ''}` : ''}
           <div class="lib-paths">${result.providers[id].map(text => `<p>${esc(text)}</p>`).join('')}</div>
         </div></article>`;
     }).join('')}</div></section>`;
 }
 
 function sources(view) {
-  const { profile, projects, collections, revision, title, ctx: { esc } } = view;
+  const { profile, projects, collections, revision, title, manifest, result, ctx: { esc } } = view;
   if (!profile.collections.length && !profile.items.length) return '';
+  const requiredHuds = new Set(result.items.map(manifest).filter(isTypography)
+    .map(row => Object.keys(row.requires)[0]));
   function remove(group, id, name) {
     return `<button class="smallbtn soft" data-lib-drop="${group}" value="${esc(id)}"
       aria-label="Remove ${esc(name)} from this profile">Remove</button>`;
@@ -321,10 +423,14 @@ function sources(view) {
   const pins = profile.items.map(ref => {
     const releases = projects.get(ref.project)?.releases.map(row => row.manifest.version) ?? [];
     const name = title(ref.project);
+    const row = manifest(ref);
+    const [[hud, needed] = []] = isTypography(row) ? Object.entries(row.requires) : [];
     const versions = releases.includes(ref.version) ? releases : [ref.version, ...releases];
     return `<article class="rowEntry">
       <div class="column flex"><strong>${esc(name)}</strong>
         <small>Personal pin${versions.length > 1 ? '' : ' · v' + esc(ref.version)}</small>
+        ${hud ? `<small>Requires ${esc(title(hud))} v${esc(needed)}</small>` : ''}
+        ${requiredHuds.has(ref.project) ? '<small>This HUD stays selected if you remove the text size.</small>' : ''}
       </div>
       ${versions.length > 1 ? `<select class="selector" data-lib-pin="${esc(ref.project)}" id="lib-pin-${esc(ref.project)}"
         aria-label="Version of ${esc(name)}">${versions.sort((a, b) => compareVersions(b, a)).map(version =>
@@ -387,6 +493,14 @@ function changeSummary(view, before, original, isNew) {
     line('Now used', result.active.filter(ref => !prior.has(ref.project) &&
       before?.items.some(item => item.project === ref.project)).map(ref => title(ref.project)));
     line('Inactive', result.items.filter(ref => !used.has(ref.project)).map(ref => title(ref.project)));
+    const past = new Map((before?.effects || []).map(effect => [effect.target, effect]));
+    for (const effect of result.effects) {
+      const previous = past.get(effect.target);
+      if (previous?.record.join('.') !== effect.record.join('.')) line(targetLabel(effect.target),
+        [`${previous ? selection(previous).choice.label : 'Original'} → ${selection(effect).choice.label}`]);
+      past.delete(effect.target);
+    }
+    if (!before || !blocked(before)) line('Return to original', [...past.keys()].map(targetLabel));
   }
   if (lines.length) return `<dl class="lib-changes">${lines.join('')}</dl>`;
   return blocked(result) ? '' : '<p>Same releases and settings.</p>';
@@ -404,8 +518,11 @@ function stageBlocker(boot, result) {
   if (!canStage(boot)) return boot.reason || 'Open a supported Web Client build through your local gateway to apply mods.';
   const missing = [];
   if (result.hud.length && !boot.supportsHud) missing.push('HUD mods');
+  if (result.typography && !boot.supportsTypography) missing.push('vitals text size');
   if (result.painting && !boot.supportsPainting) missing.push('paintings');
   if (result.palette && !boot.supportsPalette) missing.push('palettes');
+  for (const effect of result.effects)
+    if (!adapterAvailable(boot, effect)) missing.push(targetLabel(effect.target));
   if (missing.length) return `This build doesn’t support ${missing.join(' or ')}. You can still save the profile.`;
   return '';
 }
@@ -489,9 +606,12 @@ function snapshotDetails(ctx, slot) {
   const view = inspect(ctx, profile);
   const saved = current ? stable(current) === stable(profile) ? 'Matches the saved profile.' :
     'Differs from the saved profile.' : 'The original profile is no longer in the library.';
+  const used = new Set(view.result.active.map(ref => ref.project));
   const rows = [
     ...profile.collections.map(pin => `${view.collections.get(pin.id)?.title ?? pin.id} · revision ${pin.revision} · extras ${pin.choices.map(view.title).join(', ') || 'none'}`),
-    ...view.result.items.map(ref => `${view.title(ref.project)} · v${ref.version}`),
+    ...view.result.items.map(ref => `${view.title(ref.project)} · v${ref.version}${!blocked(view.result) && !used.has(ref.project) ? ' · Inactive' : ''}`),
+    ...(view.result.typography ? [typographyLabel(view.result.typography)] : []),
+    ...view.result.effects.map(describeSetting),
     ...Object.entries(profile.winners).map(([target, id]) => `${targetLabel(target)} · ${view.title(id)}`)
   ];
   return `<details class="full wrap">
@@ -501,6 +621,32 @@ function snapshotDetails(ctx, slot) {
     ${view.result.issues.map(issue => `<p class="warm">${esc(issue)}</p>`).join('')}
     ${state.profiles.length >= 64 ? '<p>Free a profile slot to review a copy.</p>' :
       `<button class="smallbtn soft" data-lib-action="snapshot" value="${slot}">Review as a new profile</button>`}
+  </details>`;
+}
+
+function launchLayouts(boot) {
+  const labels = { 2: 'requested size', 3: 'original size', 4: 'smaller enlargement' };
+  const observed = (boot.launchLayouts ?? []).filter(code => [2, 3, 4].includes(code)).map(code => labels[code]);
+  if (!observed.length) return '';
+  return `<small>At startup this gateway reported ${observed.join(' · ')} for health and action.
+    Each view adjusts as space changes.</small>`;
+}
+
+function launchEffects({ esc }, boot) {
+  const rows = boot.launchEffects ?? [];
+  const failed = rows.filter(row => row.failed).length;
+  const painting = boot.paintingFailed ?
+    '<p class="callout attn full">The gallery painting became unavailable after startup. Check the original game files before restarting.</p>' : '';
+  if (!rows.length) return painting;
+  function label(row) {
+    if (row.failed) return row.state === 2 ? 'Use and failure both reported' : 'Failed after startup';
+    return row.state === 2 ? 'Applied' : row.state === 3 ? 'Ready · awaiting use' : 'No receipt yet';
+  }
+  return `${painting}<details class="full wrap">
+    <summary>Client setting receipts · ${rows.length}${failed ? ` · <span class="warm">${failed} failed</span>` : ''}</summary>
+    <ul>${rows.map(row => `<li${row.failed ? ' class="warm"' : ''}>${esc(row.title)} · ${label(row)}</li>`).join('')}</ul>
+    <small>Applied means at least one view used the setting. Some settings wait for a matching view, file or sound.</small>
+    ${failed ? '<p>Reports include all views on this gateway. Check the affected settings and original files before restarting.</p>' : ''}
   </details>`;
 }
 
@@ -518,6 +664,8 @@ function gateway(ctx) {
       <small>Last accepted setup</small>
       <strong>${esc(boot.active ? boot.activeName ?? boot.active : stockName)}</strong>
       ${snapshotDetails(ctx, 'active')}
+      ${launchLayouts(boot)}
+      ${launchEffects(ctx, boot)}
     </div>
     ${boot.needsReview ? '<div class="callout attn full">The game folder or build changed. Review the profile again or return to the original settings.</div>' : ''}
     ${boot.restartRequired ? `<div class="callout attn full">Restart required. This gateway still has the earlier
@@ -587,6 +735,7 @@ function profiles(ctx) {
           }).join('')}</div>` : ''}
           <div class="actions">${link('discover', 'Browse mods', view.result.items.length ? 'smallbtn' : 'btn primary')}
             ${link('collections', 'Browse collections', 'smallbtn soft')}
+            ${link('adapters', 'Client adapters', 'smallbtn soft')}
             ${view.result.painting ? '' : link('tools/painting', 'Painting Studio', 'smallbtn soft')}</div>
           ${current.id !== 'main' ? `<details><summary>Remove profile</summary>
             <p>Remove ${esc(current.name)} from the library? The editor returns to your main profile. Gateway snapshots stay intact.</p>
@@ -789,7 +938,9 @@ function browserCard(ctx, key, following) {
     <div class="detail">
       ${change ? `<span class="badge yellow">${esc(change)}</span>` : ''}
       ${row ? `<h3><a href="#${esc(key)}">${esc(label)}</a></h3>
-        <small>By ${esc(row.item.by)}</small><p>${esc(change ? row.notes : row.item.description)}</p>`
+        <small>By ${esc(row.item.by)}</small>
+        ${adapterFor(row.manifest?.capability) ? `<small>${esc(describeSetting(row.manifest))}</small>` : ''}
+        <p>${esc(change ? row.notes : row.item.description)}</p>`
         : `<h3>${esc(label)}</h3><p>This listing is missing from the current catalog.</p>${successorOffer(ctx, key)}`}
       <div class="card-bottom">
         ${row ? action(!following, false) : ''}
@@ -879,7 +1030,9 @@ function shelf(ctx, tab) {
           : `<img loading="lazy" src="${esc(art(entry.art))}" alt="">`}</div>` : ''}
         <div class="detail">
           ${entry ? `<h3><a href="#${esc(key)}">${esc(entry.title)}</a></h3>
-            <small>By ${esc(entry.by)} · ${esc(version)}</small><p>${esc(entry.description)}</p>`
+            <small>By ${esc(entry.by)} · ${esc(version)}</small>
+            ${adapterFor(latest?.capability) ? `<small>${esc(describeSetting(latest))}</small>` : ''}
+            <p>${esc(entry.description)}</p>`
             : `<h3>${esc(key)}</h3><p>This listing is unavailable.</p>`}
           ${state.mode === 'local' ? `<div class="card-bottom"><button type="button" class="smallbtn soft lib-shelf-action"
             data-${following ? 'follow' : 'bookmark'}="${esc(key)}" data-remove aria-pressed="true"

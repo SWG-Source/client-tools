@@ -1,10 +1,11 @@
 import { resolveProfile } from '../resolve.mjs';
+import { adapterFor, describeSetting } from '../adapters/index.mjs';
 import { emptySelection, selectedMembers, sharedUpdates, updatedProfile } from '../updates.mjs';
 import { browserNotice } from './browser-shelf.mjs';
 import { followedUpdates, reconcileUpdates } from './library.mjs';
 import { bindShipPosters } from './ship.mjs';
 import {
-  bindPaintingThumbnails, isPainting, paintingLabel, paintingThumbnail, targetLabel
+  bindPaintingThumbnails, isPainting, paintingLabel, paintingThumbnail, targetChoice
 } from './catalog.mjs';
 
 const manifestAt = (project, version) => project?.releases.find(row => row.manifest.version === version)?.manifest;
@@ -95,7 +96,9 @@ function membership(ctx, projects, { previous, next, selection, shared }) {
     if (selection.choices.includes(project) && mandatory.has(project))
       details.push(`${title(project)} is now required. It can no longer be switched off separately.`);
     if (old?.version === version) continue;
-    if (isPainting(manifestAt(projects.get(project), version))) {
+    const manifest = manifestAt(projects.get(project), version);
+    if (adapterFor(manifest?.capability)) details.push(`${title(project)} · ${describeSetting(manifest)}`);
+    if (isPainting(manifest)) {
       pictures.push(`<a href="#project/${esc(project)}/${esc(version)}">${esc(title(project))} v${esc(version)}</a>`);
     }
     details.push(old ? `${title(project)} ${old.version} → ${version}`
@@ -130,7 +133,8 @@ function updateRow(ctx, projects, change) {
   const key = esc(changeKey(change));
   const path = `${collection ? 'collection' : 'project'}/${entry.id}/${to}`;
   const painting = isPainting(next.manifest);
-  const previous = painting && manifestAt(entry, from);
+  const preset = adapterFor(next.manifest?.capability);
+  const previous = (painting || preset) && manifestAt(entry, from);
   return `<article class="rowEntry">
     ${painting ? paintingThumbnail(ctx, next.manifest) : `<img src="${esc(art(entry.art))}" alt="">`}
     <div class="info flex wrap">
@@ -142,6 +146,7 @@ function updateRow(ctx, projects, change) {
         <p>${previous ? `<a href="#project/${esc(entry.id)}/${esc(from)}">View v${esc(from)}</a> · ` : ''}
           <a href="#${esc(path)}">Preview v${esc(to)}</a></p>` : ''}
       <p>${esc(change.notes)}</p>
+      ${preset ? `<p>${esc(previous ? describeSetting(previous) + ' → ' : '')}${esc(describeSetting(next.manifest))}</p>` : ''}
       ${collection ? membership(ctx, projects, change) : ''}
       <div class="actions">
         ${shared.length ? `<button class="smallbtn primary" data-update-review="${key}" data-with-pins>Review with personal pins</button>` : ''}
@@ -174,7 +179,7 @@ function batchChoice({ esc }, changes, projects) {
   if (!plans.length) return '';
   return `<section class="callout attn full stack">
     <strong>Choose versions for Review all together</strong>
-    <small>Updates that need a different version will stay available for later.</small>
+    <small>You’ll confirm any removals before review. When you save, this profile stops checking for updates to removed pins and collections.</small>
     ${plans.map(([id, targets]) => `<label class="field">${esc(projects.get(id)?.title ?? id)}
       <select class="selector" data-update-pin="${esc(id)}" required>
         <option value="">Choose a version</option>
@@ -189,7 +194,7 @@ function profileSection(ctx, projects, profile) {
   const { issues, conflicts } = resolveProfile(state.catalog, profile);
   if (!changes.length && !issues.length && !conflicts.length) return '';
   const problems = [...issues, ...conflicts.map(({ target, options }) =>
-    `Choose a ${targetLabel(target)} from ${options.map(id => projects.get(id)?.title ?? id).join(', ')}.`)];
+    `Choose ${targetChoice(target)} from ${options.map(id => projects.get(id)?.title ?? id).join(', ')}.`)];
   return `<section class="box wrap" data-update-profile="${esc(profile.id)}">
     <div class="pair full">
       <div class="column"><span class="eyebrow">Profile</span><h2>${esc(profile.name)}</h2></div>
@@ -350,9 +355,20 @@ function reviewChanges(ctx, button) {
       plan.changes.join('\n') + '\n\nContinue to review?')) return;
     draft = plan.draft;
   }
-  if (all && selected.length < changes.length)
-    ctx.notify(`Deferred ${changes.length - selected.length} updates with different version requirements.`);
-  return ctx.review(draft);
+  const previous = ctx.draft;
+  const review = ctx.review(draft);
+  if (choices.size && ctx.draft !== previous) {
+    // Matching a version can remove the source of an update entirely.
+    const deferred = changes.filter(({ kind, id, to }) => kind === 'mod'
+      ? draft.items.some(pin => pin.project === id && pin.version !== to)
+      : draft.collections.some(pin => pin.id === id && pin.revision !== to)).length;
+    const removed = profile.items.length + profile.collections.length - draft.items.length - draft.collections.length;
+    const summary = [];
+    if (removed) summary.push(`Saving removes ${removed} ${removed === 1 ? 'selection' : 'selections'} from this profile.`);
+    if (deferred) summary.push(`${deferred} ${deferred === 1 ? 'update remains' : 'updates remain'} available for later.`);
+    if (summary.length) ctx.notify(summary.join(' '));
+  }
+  return review;
 }
 
 export function bindUpdates(ctx) {

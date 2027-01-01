@@ -169,8 +169,23 @@ async function getJson(url, headers = {}, inspect, outerSignal = null) {
 
 // config.json answers 409 {error:'selection'} when the game folder or its files could
 // not be read; say so in a sentence instead of the bare code.
+const galaxyMessages = Object.freeze({
+  'galaxy-enrollment':'The selected enrollment file changed or is unavailable. Check the file and restart the gateway.',
+  'galaxy-endpoint':'Choose the login server in your galaxy enrollment. Check the login port and connection address.',
+  'galaxy-build':'This galaxy requires a different Web Client build. Check the approved Solo or Multi build with the operator.',
+  'galaxy-sku':'A required expansion is unavailable. Check the game folder and installed expansion settings.',
+  'galaxy-timeout':'The galaxy file check timed out. Finish any patching and reload the client.',
+  'galaxy-ambiguous':'More than one file could supply the same required name. Review duplicate archive entries and aliases.',
+  'galaxy-preload':'A required file is preloaded. Check the preload settings with the operator before starting again.',
+  'galaxy-busy':'Another game folder is being checked for this galaxy. Retry after its file check finishes.',
+  'galaxy-missing':'Some required galaxy files are missing. Install the approved player files and check the selected game folder.',
+  'galaxy-version':'A required file has a different size or digest. Review your installed version and higher priority files.',
+  'galaxy-unverified':'The galaxy files could not be verified. Check the game folder, active archives and release with the operator.'
+});
+
 function configError(error) {
   const code = safeErrorText(error);
+  if (Object.hasOwn(galaxyMessages,code)) return Error(galaxyMessages[code]);
   if (code === 'outpost')
     return Error('This JAFFM Outpost profile is unavailable for the selected game or Web Client build. Open Mods on the start page to review the profile or disable it.');
   if (code === 'selection' || code === '409')
@@ -540,9 +555,54 @@ function exactFields(value, fields) {
     Object.keys(value).length === fields.length && fields.every(key => Object.hasOwn(value, key));
 }
 
+const ADMISSION_FIELDS = ['generation','bytes','capabilities'];
+function validAdmission({ edition, archives, memory64, selectedServer, admission }) {
+  return admission === undefined || (edition === 'source' && memory64 === true && archives === true &&
+    !!selectedServer && exactFields(admission, ADMISSION_FIELDS) &&
+    typeof admission.generation === 'string' && /^[a-f0-9]{64}$/.test(admission.generation) &&
+    Array.isArray(admission.capabilities) && admission.capabilities.length <= 20 &&
+    new Set(admission.capabilities).size === admission.capabilities.length &&
+    Object.keys(admission.capabilities).length === admission.capabilities.length &&
+    admission.capabilities.every(id => typeof id === 'string' && /^web\.[a-z][a-z-]{0,56}\/1$/.test(id)) &&
+    Number.isInteger(admission.bytes) && admission.bytes > 46 && admission.bytes <= 8 + 1024*(38+259));
+}
+
+// Shared APIs expose multiple independently addressable slots. Check each
+// requested slot on this module before staging any personal settings.
+async function checkGalaxyCapabilities(Module, ids) {
+  if (!ids.length) return;
+  const direct = { 'web.hud/1':'hud', 'web.palette/1':'palette', 'web.accent/1':'palette',
+    'web.painting/1':'painting', 'web.typography/1':'typography' };
+  const supports = (family, ...args) => typeof Module['_swg_' + family + '_set_v1'] === 'function' &&
+    typeof Module['_swg_' + family + '_status_v1'] === 'function' && Module['_swg_' + family + '_status_v1'](...args) === 0;
+  let adapters;
+  for (const id of ids) {
+    if (Object.hasOwn(direct,id)) {
+      if (!supports(direct[id]) || (id === 'web.typography/1' && !supports('hud')))
+        throw Error(galaxyMessages['galaxy-build']);
+    } else {
+      adapters ??= await import('../outpost/adapters/index.mjs').catch(() => { throw Error(galaxyMessages['galaxy-build']); });
+      const adapter = adapters.adapterFor(id);
+      if (!adapter || !supports(adapters.familyOf(adapter), adapter.slot)) throw Error(galaxyMessages['galaxy-build']);
+    }
+  }
+}
+
+function admissionError(state) {
+  switch (state) {
+    case -1: return 'The client rejected the required file list. Reload with the approved galaxy release.';
+    case -2: return galaxyMessages['galaxy-sku'];
+    case -3: return 'A personal setting changes a file required by this galaxy. Disable the conflicting setting in Mods and restart.';
+    case -4: return 'A mounted galaxy file is unavailable or preloaded. Check your files and preload settings with the operator.';
+    case -5: return galaxyMessages['galaxy-version'];
+    case -6: return 'The game could not read or decompress a required file. Check file integrity and available memory.';
+    default: return galaxyMessages['galaxy-unverified'];
+  }
+}
+
 function validOutpost({ edition, outpost }) {
   return outpost === undefined || (edition === 'source' && exactFields(outpost, OUTPOST_FIELDS) &&
-    outpost.capability === 'web.profile/1' && typeof outpost.generation === 'string' &&
+    ['web.profile/1', 'web.profile.vitals/1', 'web.profile.adapters/1'].includes(outpost.capability) && typeof outpost.generation === 'string' &&
     /^[0-9a-f]{64}$/.test(outpost.generation) && Number.isInteger(outpost.bytes) &&
     outpost.bytes > 0 && outpost.bytes <= 245760);
 }
@@ -566,6 +626,51 @@ function paletteColors(palette) {
     }
   }
   return colors;
+}
+
+async function readGalaxyRequirements(Module, {bootId,admission}, catalogGeneration, signal) {
+  const unavailable = Error(galaxyMessages['galaxy-unverified']);
+  if (typeof Module._swg_admission_status_v1 !== 'function' ||
+      typeof Module._swg_admission_set_v1 !== 'function' || Module._swg_admission_status_v1() !== 0 ||
+      !globalThis.crypto?.subtle || typeof AbortController !== 'function') throw Error(galaxyMessages['galaxy-build']);
+  await checkGalaxyCapabilities(Module, admission.capabilities);
+  const data = await withTimeout(async inner => {
+    const response = await fetch(BASE+'galaxy-requirements', {
+      mode:'same-origin',credentials:'omit',cache:'no-store',redirect:'error',
+      headers:{'X-SWG-Boot':bootId,'X-SWG-Catalog':catalogGeneration},signal:inner
+    }).catch(() => { throw inner?.reason?.name === 'TimeoutError' ? Error(galaxyMessages['galaxy-timeout']) : unavailable; });
+    if (response.status === 409 && !hasUnexpectedMime(response,'application/json')) {
+      const reason = await response.json().catch(() => null);
+      if (reason?.error === 'selection' || reason?.error === 'outpost' || Object.hasOwn(galaxyMessages,reason?.error))
+        throw configError(Error(reason.error));
+      throw unavailable;
+    }
+    if (response.status !== 200 || !response.body?.getReader || !response.headers.has('content-type') ||
+        hasUnexpectedMime(response,'application/octet-stream')) {
+      await cancelBody(response);
+      throw unavailable;
+    }
+    return readProfileBytes(response,admission.bytes,unavailable.message,inner);
+  },310_000,signal);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256',data);
+  const generation = Array.from(new Uint8Array(digest),b => b.toString(16).padStart(2,'0')).join('');
+  if (data.length !== admission.bytes || generation !== admission.generation) throw unavailable;
+  return data;
+}
+
+function stageGalaxyRequirements(Module, data) {
+  const fail = Error(galaxyMessages['galaxy-unverified']);
+  const ptr = Module._malloc(data.length);
+  if (!ptr) throw fail;
+  try {
+    const heap = Module.HEAPU8;
+    const offset = Number(ptr);
+    if (!Number.isSafeInteger(offset) || offset < 1 || !(heap?.byteLength >= offset+data.length)) throw fail;
+    heap.set(data,offset);
+    const result = Module._swg_admission_set_v1(offset,data.length);
+    if (result !== 1) throw Error(admissionError(result));
+    if (Module._swg_admission_status_v1() !== 1) throw fail;
+  } finally { Module._free(ptr); }
 }
 
 async function readOutpostProfile({ bootId, outpost }, outerSignal) {
@@ -593,9 +698,15 @@ async function readOutpostProfile({ bootId, outpost }, outerSignal) {
     profile = JSON.parse(text);
   } catch { throw invalid; }
   const hasPainting = Object.hasOwn(profile ?? {}, 'painting');
-  if (!exactFields(profile, hasPainting ? ['palette', 'hud', 'painting'] : ['palette', 'hud']) ||
+  const extended = outpost.capability === 'web.profile.adapters/1';
+  const styled = outpost.capability === 'web.profile.vitals/1' || (extended && Object.hasOwn(profile ?? {}, 'typography'));
+  const fields = ['palette', 'hud'];
+  if (hasPainting) fields.push('painting');
+  if (styled) fields.push('typography');
+  if (extended) fields.push('effects');
+  if (!exactFields(profile, fields) ||
       !Number.isInteger(profile.hud) || profile.hud < 0 || profile.hud > 7 ||
-      (!hasPainting && (data.length > 4096 || (profile.palette === null && profile.hud === 0)))) throw invalid;
+      (!hasPainting && (data.length > (extended ? 12288 : 4096) || (!extended && profile.palette === null && profile.hud === 0)))) throw invalid;
   const palette = profile.palette === null ? null : paletteColors(profile.palette);
   let painting = null;
   if (hasPainting) {
@@ -608,7 +719,20 @@ async function readOutpostProfile({ bootId, outpost }, outerSignal) {
   }
   // The gateway sends compact JSON. Round-trip it to reject duplicate keys.
   if (JSON.stringify(profile) !== text) throw invalid;
-  return { palette, hud: profile.hud, painting };
+  let typography = null;
+  if (styled) {
+    const { typographyArgs } = await import('../outpost/model.mjs').catch(() => { throw unavailable; });
+    if (typeof typographyArgs !== 'function') throw unavailable;
+    try { typography = typographyArgs(profile.typography, profile.hud); }
+    catch { throw invalid; }
+  }
+  let effects = [];
+  if (extended) {
+    const { decodeEffects } = await import('../outpost/adapters/index.mjs').catch(() => { throw unavailable; });
+    try { effects = decodeEffects(profile.effects); }
+    catch { throw invalid; }
+  }
+  return { palette, hud: profile.hud, painting, typography, effects };
 }
 
 function stagePainting(Module, painting) {
@@ -626,18 +750,90 @@ function stagePainting(Module, painting) {
   } finally { Module._free(pointer); }
 }
 
-function stageOutpost(Module, { palette, hud, painting }) {
+function effectStatus(Module, effect) {
+  return Module['_swg_' + effect.family + '_status_v1'](effect.slot);
+}
+
+function stageEffect(Module, effect) {
+  const fail = () => { throw Error(`Could not stage ${effect.title}. Check the Web Client build in Mods.`); };
+  const pointer = Module._malloc(effect.bytes.length);
+  if (!pointer) fail();
+  try {
+    const heap = Module.HEAPU8;
+    const offset = Number(pointer);
+    if (!Number.isSafeInteger(offset) || offset < 1 || !(heap?.byteLength >= offset + effect.bytes.length)) fail();
+    heap.set(effect.bytes, offset);
+    const install = Module['_swg_' + effect.family + '_set_v1'];
+    if (install(effect.slot, offset, effect.bytes.length) !== 1 || effectStatus(Module, effect) !== 1) fail();
+  } finally { Module._free(pointer); }
+}
+
+function effectStates(Module, mods) {
+  if (!mods.effects.length) return undefined;
+  return mods.effects.map(effect => {
+    const state = effectStatus(Module, effect);
+    if (![1, 2, 3].includes(state))
+      throw Error(`${effect.title} could not use the expected game resources. Check Mods and restart with a compatible setup.`);
+    return state;
+  });
+}
+
+function stageOutpost(Module, { palette, hud, painting, typography, effects }) {
   if (palette && (Module._swg_palette_set_v1(...palette) !== 1 || Module._swg_palette_status_v1() !== 1))
     throw Error('The Web Client could not prepare the JAFFM Outpost palette. Check Mods on the start page.');
   if (hud && (Module._swg_hud_set_v1(hud) !== 1 || Module._swg_hud_status_v1() !== 1))
     throw Error('The Web Client could not prepare the JAFFM Outpost HUD. Check Mods on the start page.');
+  if (typography && (Module._swg_typography_set_v1(...typography) !== 1 || Module._swg_typography_status_v1() !== 1))
+    throw Error('The Web Client could not prepare the text size. Check your HUD and text selections in Mods.');
   if (painting) stagePainting(Module, painting);
-  return { palette: !!palette, hud: !!hud, painting: !!painting };
+  for (const effect of effects) stageEffect(Module, effect);
+  return { effects, palette: !!palette, hud: !!hud, painting: !!painting, typography: !!typography,
+    smaller: typography?.[0] === 2 && typography[1] === 1 };
+}
+
+// Keep status local to this view. Avoid flashing a message on every meter
+// update, taking focus, or covering a control during play.
+function layoutNotice(doc, signal, isVisible) {
+  const node = doc.getElementById('vitals-notice');
+  let last, shown = 0, clear, lastAt = -Infinity;
+  signal.addEventListener('abort', hide, { once: true });
+  function hide() {
+    clearTimeout(clear);
+    if (node) node.hidden = true;
+  }
+  return state => {
+    if (!node || signal.aborted) return;
+    // A hidden Multi slot may have its first placement before the player
+    // selects it. Defer the notice while keeping its receipt independent.
+    if (!isVisible()) {
+      last = undefined;
+      hide();
+      return;
+    }
+    if (last === state) return;
+    hide();
+    const now = performance.now();
+    // Rate-limit brief fluctuations, but report recovery from an unusable
+    // layout right away. Never mark a suppressed status as already shown.
+    if (state >= 2 && state <= 4 && last >= 2 && last <= 4 && now - lastAt < 15_000) return;
+    last = state;
+    if (state === 1 || (state === 2 && !shown)) return;
+    node.textContent = state === 2 ? 'Health and action now fit at your chosen size.' :
+      state === 3 ? 'Health and action use the original size in this layout.' :
+      state === 4 ? 'Health and action use the smaller enlargement in this layout.' :
+      state === 5 ? 'Widen your status window so both health and action can fit.' :
+      'Health and action text unavailable. Check your HUD in Mods.';
+    node.hidden = false;
+    shown = state === 2 ? 0 : state;
+    lastAt = now;
+    clear = setTimeout(hide, 5800);
+  };
 }
 
 // Each module, including a shared graphics child, reports its own registration.
 // The game runs on a pthread. The setters only stage the requested changes.
-async function acknowledgeOutpost(Module, { bootId, outpost }, mods, signal) {
+async function acknowledgeOutpost(Module, { bootId, outpost }, mods, signal, reportLayout, warn) {
+  let typography, effects;
   const deadline = performance.now() + 120_000;
   while (!signal.aborted) {
     let pending = false;
@@ -653,6 +849,17 @@ async function acknowledgeOutpost(Module, { bootId, outpost }, mods, signal) {
       if (state === 1) pending = true;
       else if (state !== 2) throw Error('The game could not apply the JAFFM Outpost HUD. Check Mods before your next launch.');
     }
+    if (mods.typography) {
+      // An accepted launch records the first usable layout. A later resize
+      // or a different Multi view can make a different choice.
+      typography = Module._swg_typography_status_v1();
+      if (typography === 4 && !mods.smaller)
+        throw Error('The game reported a text size outside the selected fallback policy.');
+      reportLayout(typography);
+      if (typography === 1 || typography === 5) pending = true;
+      else if (![2, 3, 4].includes(typography))
+        throw Error('The game could not apply the selected text size. Review the HUD in Mods.');
+    }
     if (mods.painting) {
       // The base can be verified at startup (2) before a matching frame is seen (3).
       const state = Module._swg_painting_status_v1();
@@ -660,24 +867,117 @@ async function acknowledgeOutpost(Module, { bootId, outpost }, mods, signal) {
       else if (state !== 2 && state !== 3)
         throw Error('The game could not verify the original painting. Check your game files and Mods before your next launch.');
     }
+    // A sealed preset (3) can be registered before its widget, object
+    // or cue is encountered. A payload merely staged in memory (1) cannot.
+    effects = effectStates(Module, mods);
+    if (effects?.includes(1)) pending = true;
     if (!pending) break;
     // Ground HUD registration can wait through sign-in, character selection and space travel.
     if (!mods.hud && performance.now() >= deadline) throw Error('The game did not confirm the JAFFM Outpost profile in time.');
     await new Promise(done => setTimeout(done, mods.hud ? 1000 : 200));
   }
   if (signal.aborted) return;
-  const accepted = await withTimeout(async signal => {
-    const response = await fetch(BASE + 'mod-ready', {
+  const report = (route, body) => withTimeout(async signal => {
+    const response = await fetch(BASE + route, {
       method: 'POST', mode: 'same-origin', credentials: 'omit', cache: 'no-store', redirect: 'error',
       referrerPolicy: 'same-origin',
       headers: { 'X-SWG-Boot': bootId, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ generation: outpost.generation }), signal,
+      body, signal,
     });
-    if (response.status === 204) return true;
-    await cancelBody(response);
-    return false;
-  }, FETCH_TIMEOUT_MS, signal).catch(() => false);
-  if (!accepted) throw Error('The launcher could not confirm the JAFFM Outpost profile. Check Mods before your next launch.');
+    if (response.status !== 204) await cancelBody(response);
+    return response.status;
+  }, FETCH_TIMEOUT_MS, signal).catch(() => 0);
+  const accepted = await report('mod-ready', JSON.stringify({ generation: outpost.generation, typography, effects }));
+  if (accepted !== 204) throw Error('The launcher could not confirm the JAFFM Outpost profile. Check Mods before your next launch.');
+  // Redrawing a mediator or changing scenes can invalidate a binding after
+  // registration. These two statuses belong to this view only. The gateway
+  // accepts later observations for paintings and adapter slots.
+  const refreshes = [];
+  if (mods.hud) refreshes.push(['HUD', () => Module._swg_hud_status_v1()]);
+  if (mods.palette) refreshes.push(['Palette and accents', () => Module._swg_palette_status_v1()]);
+  // Only the complete receipt above can accept a setup. Subsequent observations
+  // are cumulative. One rejected setting must not hide first use of a sibling.
+  if ((effects || mods.painting || refreshes.length) && !signal.aborted) {
+    const observed = { generation: outpost.generation, effects: effects ?? [],
+      failed: mods.effects.map(() => false), paintingFailed: false };
+    let sending = false, changed = false, retryAt = 0, retries = 0;
+    const delays = [3000, 15000, 60000];
+    const watch = setInterval(async () => {
+      if (signal.aborted) return;
+      const rejected = [];
+      if (mods.painting && !observed.paintingFailed) {
+        let state;
+        try { state = Module._swg_painting_status_v1(); } catch { state = -1; }
+        if (state !== 2 && state !== 3) {
+          observed.paintingFailed = true;
+          rejected.push('Gallery painting');
+        }
+      }
+      mods.effects.forEach((effect, i) => {
+        if (observed.failed[i]) return;
+        let state;
+        try { state = effectStatus(Module, effect); } catch { state = -1; }
+        if (state === observed.effects[i]) return;
+        if (state === 2) {
+          observed.effects[i] = 2;
+          changed = true;
+        } else {
+          observed.failed[i] = true;
+          rejected.push(effect.title);
+        }
+      });
+      if (rejected.length) changed = true;
+      // Only an explicit negative status is a failure. The palette can
+      // return to pending while the game rebuilds the ground or space HUD.
+      for (let i = refreshes.length - 1; i >= 0; --i) {
+        const [title, status] = refreshes[i];
+        let state;
+        try { state = status(); } catch { continue; }
+        if (state < 0) {
+          rejected.push(title);
+          refreshes.splice(i, 1);
+        }
+      }
+      if (rejected.length) warn(Error(`Unavailable after startup · ${rejected.join(', ')}. Check Mods before restarting.`));
+      if (!refreshes.length && !effects && !mods.painting) clearInterval(watch);
+      // Keep sampling while a previous report is in flight. Send only a new
+      // snapshot or a bounded retry. Never register again after a refusal.
+      if (sending || !changed || performance.now() < retryAt) return;
+      changed = false;
+      sending = true;
+      const status = await report('mod-observe', JSON.stringify(observed));
+      sending = false;
+      if (signal.aborted) return;
+      if (status === 204) {
+        retries = 0;
+        retryAt = 0;
+      } else if ((!status || status >= 500) && retries < delays.length) {
+        changed = true;
+        retryAt = performance.now() + delays[retries++];
+      } else {
+        // A stale gateway can no longer receive this view's observations.
+        // Continue checking the local module so later failures stay visible.
+        retryAt = Infinity;
+        warn(Error('The launcher could not record later setting changes. Check Mods before restarting.'));
+      }
+    }, 1500);
+    signal.addEventListener('abort', () => clearInterval(watch), { once: true });
+  }
+  // Local feedback only. No subsequent observation can change the approved profile.
+  if (mods.typography && !signal.aborted) {
+    const watch = setInterval(() => {
+      if (signal.aborted) return;
+      try {
+        const layout = Module._swg_typography_status_v1();
+        reportLayout(layout === 4 && !mods.smaller ? -1 : layout);
+      }
+      catch {
+        clearInterval(watch);
+        reportLayout(-1);
+      }
+    }, 1500);
+    signal.addEventListener('abort', () => clearInterval(watch), { once: true });
+  }
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -719,6 +1019,8 @@ function blockedServerText(state) {
   const at = row => typeof row?.ip === 'string' && /^\d{1,3}(\.\d{1,3}){3}$/.test(row.ip)
     ? row.ip + (Number.isInteger(row.port) && row.port > 0 ? ':' + row.port : '') : '';
   if (!state?.selected) return '';
+  if (at(state.refused) && state.refused.reason === 'enrollment')
+    return 'The requested connection address is outside the local enrollment. Confirm the address with the operator before updating your enrollment.';
   if (at(state.blocked))
     return `This server sends players on to ${at(state.blocked)}, which is blocked until you allow it. Open the start page in another tab, allow the address there, then connect again.`;
   if (at(state.refused))
@@ -769,6 +1071,7 @@ export function checkLaunch(config) {
       (selectedServer !== undefined && selectedServer !== null && !cfgs.includes(LOGIN_CFG)) ||
       !denseStrings(args) || !sameStringList(args, expected))
     throw Error('Invalid native selection. Reload the page.');
+  if (!validAdmission(config)) throw Error(galaxyMessages['galaxy-unverified']);
   if (!validOutpost(config)) throw Error('Invalid or unsupported JAFFM Outpost selection. Check Mods on the start page.');
 }
 
@@ -816,6 +1119,8 @@ export function sameLaunch(a, b) {
     sameStringList(udpAllowList(a), udpAllowList(b)) &&
     (a.sharedGpu === true) === (b.sharedGpu === true) &&
     (a.memory64 === true) === (b.memory64 === true) &&
+    validAdmission(a) && validAdmission(b) && a.admission?.generation === b.admission?.generation &&
+    a.admission?.bytes === b.admission?.bytes && sameStringList(a.admission?.capabilities ?? [], b.admission?.capabilities ?? []) &&
     validOutpost(a) && validOutpost(b) && OUTPOST_FIELDS.every(key => a.outpost?.[key] === b.outpost?.[key]) &&
     sameSelectedServer(a.selectedServer, b.selectedServer) &&
     sameStringList(a.args, b.args) && sameStringList(a.cfgs, b.cfgs);
@@ -2250,9 +2555,12 @@ export async function boot(doc = document) {
       'Safari cannot run this client; Firefox is untested.'
     );
   }
-  async function confirmSelection() {
+  let catalogGeneration;
+  async function confirmSelection(recheckFiles = false) {
     assertCurrent();
-    const latest = await getJson(BASE + 'config.json', { 'X-SWG-Boot': config.bootId }, undefined, bootSignal)
+    const headers = { 'X-SWG-Boot': config.bootId };
+    if (recheckFiles === true && config.admission) headers['X-SWG-Catalog'] = catalogGeneration;
+    const latest = await getJson(BASE + 'config.json', headers, undefined, bootSignal)
       .catch(error => { throw configError(error); });
     assertCurrent();
     if (!sameLaunch(config, latest))
@@ -2268,11 +2576,13 @@ export async function boot(doc = document) {
     getJson(BASE + 'archive/manifest', { 'X-SWG-Archive': 'range-v1', 'X-SWG-Boot': config.bootId },
       headers => {
         if (!isCurrent()) return;
+        if (config.admission) catalogGeneration = headers?.get?.('X-SWG-Catalog');
         gameFiles = gameFileNotes(headers);
         if (gameFiles.stop) console.warn('native client: ' + gameFiles.stop);
       }, bootSignal).catch(err => { throw manifestError(err); }));
   assertCurrent();
   if (!catalog) throw Error('The requested game archive catalog is empty. Check the game folder in the web client, then reload the page.');
+  if (config.admission && !/^[a-f0-9]{64}$/.test(catalogGeneration ?? '')) throw Error(galaxyMessages['galaxy-unverified']);
   if (catalog.edition !== config.edition) throw Error('The game edition changed. Reload the page.');
   const input = doc.getElementById('canvas'), draw = doc.getElementById('draw');
   // #canvas is the input window. In direct mode the renderer shows #draw
@@ -2325,10 +2635,23 @@ export async function boot(doc = document) {
   // One crash path for onAbort, a rejected callMain promise and errors that escape
   // the runtime (a trap in a pthread arrives as a window error from the Worker, not as onAbort).
   let crashed = false, perf = null, fatal = '';
+  let admissionStatus, refusal;
+  const galaxyRefusal = () => {
+    if (admissionStatus && !refusal) {
+      // Some runtimes drop access to exports during teardown. Preserve a
+      // verdict already observed on this module before reporting its exit.
+      try {
+        const state = admissionStatus();
+        if (state < 0) refusal = admissionError(state);
+      } catch {}
+    }
+    return refusal;
+  };
   // The status always shows the latest report (onAbort may fire more than once); the
   // side effects run on the first.
   const crash = (mod, what) => {
     if (cardLost) return;   // its threads were ended on purpose, and the message for the player stands
+    const rejected = galaxyRefusal();
     perf?.stop();
     if (!crashed) {
       crashed = true;
@@ -2346,7 +2669,7 @@ export async function boot(doc = document) {
       stopHaptics();
       save();
     }
-    say('The native client stopped: ' + stopReason(what, fatal) + (gameFiles.stop ? ' ' + gameFiles.stop : ''), 'error');
+    say(rejected || 'The native client stopped: ' + stopReason(what, fatal) + (gameFiles.stop ? ' ' + gameFiles.stop : ''), 'error');
     if (isCurrent()) { clientEnded = true; offerWayOn(doc, status, true, navigate); }
   };
   let cardLost = false, cardWait = null;
@@ -2419,16 +2742,18 @@ export async function boot(doc = document) {
     print: t => console.log(t),
     printErr: t => { fatal = fatalLine(t) || fatal; console.error(t); },
     onExit: code => {
+      const rejected = galaxyRefusal();
       sharedGpu?.dispose();
       if (cardLost) return;
       perf?.stop();
       unwatchCrash();
       stopHaptics();
       save();
-      say('The native client exited (' + safeText(code) + ').');
+      if (rejected) say(rejected, 'error');
+      else say('The native client exited (' + safeText(code) + ').');
       startup?.finish();
       const off = perfPage?.graphicsOff?.();
-      if (off) say(GRAPHICS_OFF, 'error');
+      if (off && !refusal) say(GRAPHICS_OFF, 'error');
       if (isCurrent()) { clientEnded = true; offerWayOn(doc, status, !off, navigate); }
     },
     onAbort: what => crash(crashedModule, what),
@@ -2450,6 +2775,14 @@ export async function boot(doc = document) {
   if (!adapter &&
       ['_swg_archive_add', '_swg_archive_seal', '_swg_archive_count'].some(key => typeof Module[key] === 'function'))
     throw Error('The native archive adapter is incomplete. Use a matching client build.');
+  let requirements;
+  if (config.admission) {
+    if (!adapter || !memory64) throw Error(galaxyMessages['galaxy-build']);
+    startup?.phase('Verifying the required galaxy files…');
+    requirements = await readGalaxyRequirements(Module,config,catalogGeneration,bootSignal);
+    admissionStatus = () => Module._swg_admission_status_v1();
+    assertCurrent();
+  }
   let mods;
   if (config.outpost) {
     if (!globalThis.crypto?.subtle || typeof AbortController !== 'function')
@@ -2465,6 +2798,16 @@ export async function boot(doc = document) {
     if (mods.hud && (typeof Module._swg_hud_set_v1 !== 'function' ||
         typeof Module._swg_hud_status_v1 !== 'function' || Module._swg_hud_status_v1() !== 0))
       throw Error('This Web Client build cannot load the JAFFM Outpost HUD. Rebuild the selected client or disable HUD mods.');
+    if (mods.typography && (typeof Module._swg_typography_set_v1 !== 'function' ||
+        typeof Module._swg_typography_status_v1 !== 'function' || Module._swg_typography_status_v1() !== 0))
+      throw Error('This build cannot resize the HUD numbers. Rebuild the selected client or disable the text mod.');
+    for (const effect of mods.effects) {
+      const prefix = '_swg_' + effect.family;
+      if (typeof Module[prefix + '_set_v1'] !== 'function' || typeof Module[prefix + '_status_v1'] !== 'function' ||
+          (effect.bytes.length > 3 && (typeof Module[prefix + '_revision_v1'] !== 'function' ||
+            Module[prefix + '_revision_v1']() !== 2)) || effectStatus(Module, effect) !== 0)
+        throw Error(`This build cannot load ${effect.title}. Rebuild it or remove the setting in Mods.`);
+    }
     if (mods.painting && (typeof Module._swg_painting_set_v1 !== 'function' ||
         typeof Module._swg_painting_status_v1 !== 'function' || Module._swg_painting_status_v1() !== 0))
       throw Error('This Web Client build cannot load JAFFM Outpost paintings. Rebuild the selected client or disable the painting.');
@@ -2619,7 +2962,7 @@ export async function boot(doc = document) {
       }
     }
     // For a managed launch, check again just before staging its settings below.
-    if (!mods) await confirmSelection();
+    if (!mods && !requirements) await confirmSelection();
     if (!crashed && !runtimeEnded) {
       onPagehide = () => { perf?.stop(); unwatchCrash(); unwatchFullscreen(); detachFrame(); stopHaptics(); save(); };
       if (activePagehide) globalThis.removeEventListener?.('pagehide', activePagehide);
@@ -2632,10 +2975,16 @@ export async function boot(doc = document) {
       console.warn('native client:' + notice + ' TRE archives are not bound.');
     }
     FS.chdir('/swg');
-    if (!crashed && !runtimeEnded) say((config.edition === 'source'
+    const runningText = (config.edition === 'source'
       ? 'Running.' + (config.historicalNotUsed ? ' Historical Preservation applies to the browser view only: this client needs your server archives, so it uses them.' : '')
-      : 'Running (' + config.edition + ').') + (gameFiles.start ? ' ' + gameFiles.start : ''), 'running');
-    if (config.selectedServer) watchBlockedServer(() => isCurrent() && !crashed && !runtimeEnded, text => say(text, 'error'));
+      : 'Running (' + config.edition + ').') + (gameFiles.start ? ' ' + gameFiles.start : '');
+    const showRunning = () => {
+      if (!crashed && !runtimeEnded) say(runningText, 'running');
+      if (config.selectedServer) watchBlockedServer(() => isCurrent() && !crashed && !runtimeEnded, text => say(text, 'error'));
+    };
+    // Reserve the viewport for the game before it measures the canvas.
+    if (requirements) say('Checking the mounted galaxy files…', 'running');
+    else showRunning();
     publishTelemetry();
     if (config.present === 'draw') {
       installScreenReader(Module, screenEpoch);
@@ -2651,7 +3000,7 @@ export async function boot(doc = document) {
     // like an abort instead of becoming an unhandled rejection.
     perf = await startPerfRecorder(Module, doc, { config, jspi });
     assertCurrent();
-    if (mods && !crashed && !runtimeEnded) await confirmSelection();
+    if ((mods || requirements) && !crashed && !runtimeEnded) await confirmSelection(true);
     if (crashed || runtimeEnded) {
       if (onPagehide && activePagehide === onPagehide) {
         globalThis.removeEventListener?.('pagehide', onPagehide);
@@ -2661,15 +3010,16 @@ export async function boot(doc = document) {
       unwatchCrash();
       return Module;
     }
-    startup?.phase('Preparing the first frame…');
+    startup?.phase(requirements ? 'Checking the mounted galaxy files…' : 'Preparing the first frame…');
     const stagedMods = mods && stageOutpost(Module, mods);
+    if (requirements) stageGalaxyRequirements(Module,requirements);
     if (userProfile.managed) userProfile.running = () => !runtimeEnded;
     const ran = Module.callMain(launchArgs);
-    if (startup) {
+    if (startup && !requirements) {
       if (config.present === 'draw' && !crashed && !runtimeEnded) startup.running(() => screenSnapshot(Module));
       else startup.finish();
     }
-    if (!runtimeEnded) perf?.mark('running');
+    if (!requirements && !runtimeEnded) perf?.mark('running');
     if (ran && typeof ran.then === 'function') {
       ran.then(undefined, error => crash(Module, error));
     }
@@ -2686,7 +3036,7 @@ export async function boot(doc = document) {
         try { detachRuntime(); } catch {}
         throw error;
       }
-      const receipt = stagedMods ? new AbortController() : null;
+      const receipt = stagedMods || requirements ? new AbortController() : null;
       let crashDetached = false;
       const detachCrash = () => {
         runtimeEnded = true;
@@ -2706,7 +3056,30 @@ export async function boot(doc = document) {
       if (crashed || runtimeEnded || !isCurrent()) unwatchCrash();
       else {
         activeCrashDetach = detachCrash;
-        if (receipt) acknowledgeOutpost(Module, config, stagedMods, receipt.signal).catch(error => {
+        if (receipt) (async () => {
+          // Presentation slots can register at main's seal. A personal
+          // profile must never be acknowledged on a refused galaxy launch.
+          if (requirements) {
+            while (!receipt.signal.aborted && isCurrent()) {
+              const state = admissionStatus();
+              if (state === 2) break;
+              if (state !== 1) {
+                refusal = admissionError(state);
+                throw Error(refusal);
+              }
+              await new Promise(done => setTimeout(done, 200));
+            }
+            if (receipt.signal.aborted || !isCurrent()) return;
+            showRunning();
+            startup?.phase('Preparing the first frame…');
+            startup?.running(() => screenSnapshot(Module));
+            perf?.mark('running');
+          }
+          if (stagedMods) await acknowledgeOutpost(Module, config, stagedMods, receipt.signal,
+            stagedMods.typography && layoutNotice(doc, receipt.signal,
+              () => !doc.hidden && (!sharedGpu || sharedGpu.active)),
+            error => { if (isCurrent()) say(safeText(error), 'error'); });
+        })().catch(error => {
           if (!receipt.signal.aborted && isCurrent()) say(safeText(error), 'error');
         });
       }

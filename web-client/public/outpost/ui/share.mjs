@@ -1,12 +1,14 @@
 import {
-  compareVersions, stable, validateCatalog, validateCollectionExport, validateCollectionExportShape,
-  setupPlan, setupSources, validateProfile, validateProject, validateManifest, validateSetup
+  compareVersions, dependencyIssue, stable, TYPOGRAPHY, validateCatalog, validateCollectionExport, validateCollectionExportShape,
+  setupPlan, setupSources, validateProfile, validateProject, validateManifest, validateSetup, validateRef
 } from '../model.mjs';
 import { parseData } from '../parse.mjs';
+import { parseDefinition, projectFormat, maintenanceFormat, policyFormat, maximumEntries } from '../operations/contracts.mjs';
 import { resolveProfile } from '../resolve.mjs';
+import { adapterFor, describeSetting } from '../adapters/index.mjs';
 import { savedReference } from '../github.mjs';
 import {
-  bindPaintingThumbnails, isPainting, paintingLabel, paintingThumbnail, targetLabel
+  bindPaintingThumbnails, isPainting, isTypography, paintingLabel, paintingThumbnail, targetChoice, typographyLabel
 } from './catalog.mjs';
 
 const limit = 2 * 1024 * 1024;
@@ -44,11 +46,19 @@ export function shareCode(data) {
   return encode(bytes, data.schema === 2 ? verifiedPrefix : prefix);
 }
 
+function openDocument(raw) {
+  requireValue(encoder.encode(raw).length <= limit, tooLarge);
+  const data = parseData(raw);
+  // Preserve the definition reader's stricter decimal grammar before the
+  // document is passed between views. Do not round an unsafe numeric field.
+  return data?.schema === projectFormat ? parseDefinition(raw) : data;
+}
+
 function readData(raw) {
   requireValue(raw.length <= maxLength, tooLarge);
   const text = raw.trim();
   requireValue(text, 'Paste a complete share code or JAFFM Outpost JSON.');
-  if (!text.startsWith('OUTPOST')) return parseData(raw);
+  if (!text.startsWith('OUTPOST')) return openDocument(raw);
   const start = text.startsWith(verifiedPrefix) ? verifiedPrefix : prefix;
   requireValue(text.startsWith(start), 'Choose a complete OUTPOST1 or OUTPOST2 code.');
   let json;
@@ -91,7 +101,7 @@ function separateProfile(state, data) {
 }
 
 function issuesFor(result) {
-  return [...result.issues, ...result.conflicts.map(({ target }) => 'Choose a ' + targetLabel(target) + ' in profile review.')];
+  return [...result.issues, ...result.conflicts.map(({ target }) => 'Choose ' + targetChoice(target) + ' in profile review.')];
 }
 
 async function checkSetup(catalog, data) {
@@ -114,7 +124,7 @@ async function checkSetup(catalog, data) {
   if (!issues.length && result.active.length !== data.items.length)
     issues.push('The setup includes inactive releases. Ask for an export with only the selected mods.');
   return { title: data.name, subtitle: 'Shared setup', rows: result.items, issues, groups: plan.groups, profile: plan.profile,
-    palette: result.palette, hud: result.hud, painting: !!result.painting };
+    palette: result.palette, hud: result.hud, typography: result.typography, painting: !!result.painting, effects:result.effects };
 }
 
 // Existing catalog entries are immutable. An update to a local project or
@@ -224,7 +234,7 @@ function checkProject({ catalog, localIds }, project) {
   for (const { manifest } of project.releases) {
     for (const [id, version] of Object.entries(manifest.requires)) {
       if (!rows.some(r => r.project === id && r.version === version))
-        rows.push({ project: id, version, tag: 'Required palette' });
+        rows.push({ project: id, version, tag: isTypography(manifest) ? 'Required HUD' : 'Required palette' });
     }
   }
   const version = project.releases.map(r => r.manifest.version).sort(compareVersions).at(-1);
@@ -244,12 +254,23 @@ function findRelease(catalog, ref) {
   return { project, release };
 }
 
+function typographyDetails({ esc, state }, m) {
+  const [[id, version]] = Object.entries(m.requires);
+  const { project, release } = findRelease(state.catalog, { project: id, version });
+  const available = !dependencyIssue(m, release?.manifest);
+  const title = esc(project?.title ?? id) + ' v' + esc(version);
+  return `<p>${esc(typographyLabel(m))}</p>
+    <small>${available ? `Requires <a href="#project/${esc(id)}/${esc(version)}">${title}</a>`
+      : `<strong class="warm">Missing required HUD · ${title} with health and action</strong>`}</small>`;
+}
+
 function releaseRow(ctx, ref) {
   const { esc, art, icon, state } = ctx;
   const { project, release } = findRelease(state.catalog, ref);
   const m = release?.manifest;
   const hud = m?.capability === 'web.hud/1';
-  const kind = hud ? 'Ground HUD' : isPainting(m) ? 'Painting' : m?.capability === 'web.palette/1' ? 'Palette' :
+  const preset = adapterFor(m?.capability);
+  const kind = preset ? 'Client adapter' : hud ? 'Ground HUD' : isTypography(m) ? 'Vitals text size' : isPainting(m) ? 'Painting' : m?.capability === 'web.palette/1' ? 'Palette' :
     m?.scene === 'ground' ? 'Ground highlight' : 'Space highlight';
   const label = ref.tag ?? kind;
   const picture = isPainting(m) ? paintingThumbnail(ctx, m) : release ? `<img src="${esc(art(project.art))}" alt="">` :
@@ -263,7 +284,13 @@ function releaseRow(ctx, ref) {
       <div class="pair full"><strong>${title}</strong>${m || ref.tag ? `<span class="badge">${esc(label)}</span>` : ''}</div>
       <span class="small">${esc(ref.project)} · v${esc(ref.version)} · ${description}</span>
       ${isPainting(m) ? `<p>${paintingLabel} · All matching frames on your client</p>` : ''}
+      ${preset ? `<p>${esc(describeSetting(m))}</p>
+        ${ref.incoming ? `<small>${esc(preset.description)}</small>` : !ref.tag ?
+          `<a class="lnk small" href="#adapters/${esc(m.id)}/${esc(m.version)}">Edit setting</a>` : ''}` : ''}
       ${hud && (ref.incoming || ref.tag) ? `<p>${m.features.map(id => esc(hudLabels[id])).join(' · ')}</p>` : ''}
+      ${isTypography(m) && (ref.incoming || ref.tag) ? typographyDetails(ctx, m) : ''}
+      ${isTypography(m) && !ref.incoming && !ref.tag
+        ? `<a class="lnk small" href="#typography/${esc(m.id)}/${esc(m.version)}">Edit text size</a>` : ''}
       ${ref.incoming && m?.capability === 'web.palette/1' ? colors(ctx, m) : ''}
       ${ref.incoming && m?.capability === 'web.accent/1' ? accent(ctx, m) : ''}
       ${ref.incoming ? `<p>${esc(release.notes)}</p>` : ''}
@@ -271,17 +298,47 @@ function releaseRow(ctx, ref) {
   </div>`;
 }
 
+// A v2 setup preserves the visible result but flattens dependency ownership.
+// Use the actual transmitted order to locate a HUD in a split setup.
+function setupPins({ state, esc }, refs, sending) {
+  const projects = new Map(state.catalog.projects.map(row => [row.id, row]));
+  const ref = refs.find(row => isTypography(projects.get(row.project)?.releases[0].manifest));
+  const style = ref && findRelease(state.catalog, ref).release?.manifest;
+  if (!style) return '';
+  const [[id, version]] = Object.entries(style.requires);
+  const index = refs.findIndex(ref => ref.project === id && ref.version === version);
+  if (index < 0) return '';
+  const hud = projects.get(id);
+  const name = esc(hud?.title ?? id) + ' v' + esc(version);
+  const part = refs.length > 64 ? Math.floor(index / 64) + 1 : 0;
+  const where = part ? 'as a required mod in Part ' + part : 'as a separate personal pin';
+  const action = part
+    ? 'Choosing another text size keeps the HUD. Removing Part ' + part + ' removes its other selections too.'
+    : 'Changing or removing the text size keeps the HUD. To drop it too, remove its pin and any mods that still require it.';
+  return `<div class="callout info full wrap">
+    ${sending ? 'Your friend gets' : 'You get'} <strong>${name}</strong> ${where}.
+    ${action}
+  </div>`;
+}
+
 // Show each HUD feature once. The share file retains every contributing release.
-function setupDetails(ctx, { hud, palette, painting }) {
+function setupDetails(ctx, { hud, palette, painting, typography, effects = [] }) {
   const summary = hud.length ? `<div class="shareHud info full">
     <span class="eyebrow">${ctx.icon('monitor')} Ground HUD</span>
     <div class="row">${hud.map(id => `<span class="badge green">${ctx.esc(hudLabels[id])}</span>`).join('')}</div>
+    ${typography ? `<strong>${ctx.esc(typographyLabel(typography))}</strong>
+      <small>Changes your health and action text together.</small>` : ''}
   </div>` : '';
   const picture = painting ? `<div class="shareHud info full">
     <span class="eyebrow">${ctx.icon('image')} Painting · ${paintingLabel}</span>
     <small>The setup names the selected release. It includes no image data. Each player needs the same release in their catalog.</small>
   </div>` : '';
-  return summary + picture + (palette ? colors(ctx, palette) : '');
+  const settings = effects.length ? `<div class="shareHud info full">
+    <span class="eyebrow">${ctx.icon('settings')} Client settings</span>
+    ${effects.map(row => `<strong>${ctx.esc(describeSetting(row))}</strong>`).join('')}
+    <small>Matching releases share a setting. Each player needs a compatible local build.</small>
+  </div>` : '';
+  return summary + picture + settings + (palette ? colors(ctx, palette) : '');
 }
 
 function colors({ esc }, palette) {
@@ -316,7 +373,7 @@ function issuesList(ctx, issues) {
 
 function openView({ icon, art, esc, state }) {
   return `<nav class="crumb" aria-label="Breadcrumb"><a href="#collections">Collections</a>${icon('next')}<strong>Open</strong></nav>
-    <div class="lead"><h1>Open a shared setup</h1><p>Check a setup, collection or project, or edit a standalone HUD or palette manifest.</p></div>
+    <div class="lead"><h1>Open a shared setup</h1><p>Open a setup, collection, personal mod or galaxy project. You can also edit a personal manifest.</p></div>
     <div class="opOpen">
       <div class="split" data-entry>
         <section class="box" aria-label="Open a JAFFM Outpost export">
@@ -360,24 +417,38 @@ function openView({ icon, art, esc, state }) {
 // Keep one file in this tab. The ordinary Open flow rechecks its exact
 // history, dependencies and collisions before offering any import.
 export function reviewFile(ctx, bytes) {
-  inspections.set(ctx.root, parseData(decoder.decode(bytes)));
+  inspections.set(ctx.root, openDocument(decoder.decode(bytes)));
   ctx.go('open');
 }
 
 function reportFor(ctx, data) {
   requireValue(data && typeof data === 'object' && !Array.isArray(data), 'Choose a JAFFM Outpost project, collection or setup.');
+  if (data.schema === projectFormat) {
+    validateRef({project:data.project,version:data.version});
+    requireValue(Array.isArray(data.entries) && data.entries.length && data.entries.length <= maximumEntries,
+      'Open a complete creator project with an ID, a version and 1 to 128 entries.');
+    return { title:data.project+' · v'+data.version, subtitle:'Galaxy project', editor:'definitions',
+      rows:[],issues:[],preview:`<strong>${data.entries.length} ${data.entries.length === 1 ? 'definition' : 'definitions'}</strong>` };
+  }
+  if ([maintenanceFormat,policyFormat,'outpost-galaxy-review/1'].includes(data.schema)
+      || data.review?.schema === 'outpost-galaxy-review/1')
+    throw new Error('Keep this release record private. Use the operator commands in Guides → Review and build a release. Open project.json here.');
   if (data.format === 'outpost-github-intake/1') {
     const record = savedReference(data);
     return { title: record.repository, subtitle: 'Saved GitHub reference', rows: [], issues: [], editor: 'import' };
   }
   if (Object.hasOwn(data, 'capability')) {
     const manifest = validateManifest(data);
-    const editor = ({ 'web.hud/1': 'hud', 'web.palette/1': 'palette' })[manifest.capability];
+    const preset = adapterFor(manifest.capability);
+    const editor = preset ? 'adapters' : ({ 'web.hud/1': 'hud', 'web.palette/1': 'palette', 'web.accent/1':'accent', [TYPOGRAPHY]: 'typography' })[manifest.capability];
     requireValue(editor, 'This standalone manifest needs a complete project file. Ask the creator for Export project.');
     return {
       title: manifest.id + ' · v' + manifest.version, subtitle: 'Standalone manifest',
       rows: [], issues: [], editor,
-      preview: editor === 'palette' ? colors(ctx, manifest) : setupDetails(ctx, { hud: manifest.features })
+      preview: preset ? `<strong>${ctx.esc(describeSetting(manifest))}</strong><p>${ctx.esc(preset.description)}</p>`
+        : editor === 'accent' ? accent(ctx,manifest)
+        : editor === 'palette' ? colors(ctx, manifest)
+        : editor === 'typography' ? typographyDetails(ctx, manifest) : setupDetails(ctx, { hud: manifest.features })
     };
   }
   if (data.kind === 'outpost-setup') return checkSetup(ctx.state.catalog, data);
@@ -394,10 +465,12 @@ function reportView(ctx, data, info) {
     return `<section class="box stack full wrap">
       <div class="eyebrow">${esc(subtitle)}</div><h2 tabindex="-1">${esc(title)}</h2>
       ${info.preview ?? ''}
-      <p>${git ? 'On GitHub intake, choose Open saved reference and select this file.' :
+      <p>${info.editor === 'definitions' ? 'Check the entries in Galaxy projects and continue editing. This file cannot change a live galaxy.' :
+        git ? 'On GitHub intake, choose Open saved reference and select this file.' :
         'Open these settings in the matching editor to add creator details before exporting a project.'}</p>
       <div class="actions">
-        <button class="btn primary" data-action="editor">${git ? 'Open GitHub intake' : info.editor === 'hud' ? 'Edit HUD' : 'Edit palette'}</button>
+        <button class="btn primary" data-action="editor">${info.editor === 'definitions' ? 'Check in Galaxy projects' : git ? 'Open GitHub intake' : info.editor === 'hud' ? 'Edit HUD'
+          : info.editor === 'typography' ? 'Edit text size' : info.editor === 'adapters' ? 'Edit setting' : info.editor === 'accent' ? 'Edit accent' : 'Edit palette'}</button>
         <button class="smallbtn soft" data-action="reset">Open something else</button>
       </div></section>`;
   }
@@ -439,6 +512,7 @@ function reportView(ctx, data, info) {
     </div>
     ${notes ? `<p class="wrap openNotes">${esc(notes)}</p>` : ''}
     ${valid && setup ? setupDetails(ctx, info) : ''}
+    ${valid && setup && data.schema === 2 && info.typography ? setupPins(ctx, data.items, false) : ''}
     <div class="list">${rows.map(row => releaseRow(ctx, row)).join('')}</div>
     ${info.license ? `<p class="wrap"><strong>License</strong> · ${esc(info.license)}</p>` : ''}
     ${info.source ? `<p class="wrap"><strong>Source</strong> · ${esc(info.source)}</p>` : ''}
@@ -545,8 +619,9 @@ function bindOpen(ctx, panel) {
     if (!data || !info || info.issues.length) return;
     const local = ctx.state.mode === 'local';
     if (action === 'editor' && info.editor) {
-      if (info.editor === 'hud' || info.editor === 'palette') ctx.creatorManifest = structuredClone(data);
-      return ctx.go(info.editor);
+      if (info.editor === 'definitions') ctx.creatorDefinition = JSON.stringify(data);
+      if (['hud', 'palette', 'accent', 'typography', 'adapters'].includes(info.editor)) ctx.creatorManifest = structuredClone(data);
+      return ctx.go(info.editor === 'adapters' ? 'adapters/new/' + data.capability : info.editor);
     }
     if (action === 'save') {
       const name = data.kind ?? 'outpost-project';
@@ -663,6 +738,7 @@ export function renderShare(ctx) {
       <div class="pair full"><h2 class="wrap">From ${esc(profile.name)}</h2>
         <span class="badge gold">${count} ${count === 1 ? 'release' : 'releases'}</span></div>
       ${setupDetails(ctx, result)}
+      ${result.typography ? setupPins(ctx, result.active, true) : ''}
       <div class="list">${result.active.map(row => releaseRow(ctx, row)).join('')}</div>
       ${local ? '<div class="callout attn full">This list includes a local project. Your friend needs that exact project release in their catalog to open the setup.</div>' : ''}
       ${count > 64 ? '<p class="callout info">This large setup opens as groups of up to 64 releases. Your friend can review the groups before adding them to Local imports.</p>' : ''}
@@ -699,6 +775,8 @@ export function bindShare(ctx) {
   const status = find('[data-status]'), warning = find('#share-warning');
   const profile = profileFor(ctx);
   const { active } = resolveProfile(ctx.state.catalog, profile);
+  // Only resolved releases go into the file and its fingerprints. A HUD
+  // required solely by a losing text setting stays out of the shared setup.
   const items = active.map(({ project, version }) => ({ project, version }));
   const winners = Object.fromEntries(Object.entries(profile.winners).filter(([, id]) => items.some(r => r.project === id)));
   let data, manifestSha256;

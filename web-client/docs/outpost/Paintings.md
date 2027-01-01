@@ -50,6 +50,8 @@ The editor reads no game files. The base hash below identifies the complete expe
 
 The similarly named 256 × 256 painting is a separate resource. This mapping excludes that variant. The placement references in the installed data establish shared use, but they cannot establish a live count of visible paintings.
 
+The native check reads the mounted source independently of the game's preload handles. If a preload prevents reliable verification, recheck the installation and restart with the original painting. If a later texture read fails, the library can show that failure separately from initial launch approval. Check the actual frame in the game.
+
 ## Mapping and file contracts
 
 The [mapping module](../../public/outpost/tools/painting-format.mjs) exports `PAINTING_MAP` revision 1. The opening's bounding width divided by height is 1.2038935237721258. Both coordinate systems start at the top left. The two triangles share the top-left to bottom-right diagonal.

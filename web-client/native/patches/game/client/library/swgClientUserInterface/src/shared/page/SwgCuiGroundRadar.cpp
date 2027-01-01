@@ -47,6 +47,7 @@
 #include "clientUserInterface/CuiWidgetGroundRadar.h"
 #include "clientUserInterface/CuiWorkspaceIcon.h"
 #include "clientUserInterface/WasmHud.h"
+#include "clientUserInterface/WasmPresentation.h"
 #include "sharedFoundation/FormattedString.h"
 #include "sharedGame/GroundZoneManager.h"
 #include "sharedGame/PlanetMapManager.h"
@@ -351,6 +352,7 @@ m_radarSkinLargeWidth  (0)
 	m_iconImage->Link ();
 
 	setIcon (icon);
+	WasmPresentation::radarIcon(*m_iconImage, *icon);
 
 	//-----------------------------------------------------------------
 
@@ -883,7 +885,9 @@ UIString const & SwgCuiGroundRadar::getTooltip(UIPoint const & p)
 
 					FormattedString<128> fs;
 					s_toolTip += Unicode::narrowToWide(fs.sprintf("\nLocation: %.0f, %.0f, %.0f", objectLocation.x, objectLocation.y, objectLocation.z));
-					s_toolTip += Unicode::narrowToWide(fs.sprintf("\nDistance: %.0fm", ceilf(std::max(0.0f, distanceToObject))));
+					float const metres = ceilf(std::max(0.0f, distanceToObject));
+					char const * const distance = WasmPresentation::distanceLabel(getPage(), "Distance", metres);
+					s_toolTip += Unicode::narrowToWide(fs.sprintf("\n%s: %.0fm", distance, metres));
 				}
 			}
 		}

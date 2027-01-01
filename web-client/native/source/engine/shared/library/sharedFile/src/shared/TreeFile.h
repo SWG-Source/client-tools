@@ -85,6 +85,10 @@ public:
 	static DLLEXPORT AbstractFile *open(const char *filename, AbstractFile::PriorityType, bool allowFail);
 
 #ifdef __EMSCRIPTEN__
+	// Inspect the effective resource without taking an outstanding game preload.
+	// Startup only, while the search order is fixed. Caller owns a successful read.
+	static AbstractFile *openForInspection(char const *fileName);
+
 	// Files come over a connection that carries several requests at once. Whoever knows the next files can name them here.
 	static bool          isPrefetching();                   // [SharedFile] prefetchFiles
 	static int           prefetch(const char *fileName);

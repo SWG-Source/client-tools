@@ -2,8 +2,9 @@ import { bindCapture, captureCover, captureInset, capturePanel } from './capture
 import { setViewQuery } from './view-link.mjs';
 import { bindShip, bindShipPosters, localShip, shipInspector, shipPoster, shipViewParams } from './ship.mjs';
 import { renderExhibit, bindExhibit, previewCover } from './preview.mjs';
-import { compareVersions } from '../model.mjs';
+import { compareVersions, dependencyIssue, TYPOGRAPHY, VITALS_TEXT } from '../model.mjs';
 import { resolveProfile } from '../resolve.mjs';
+import { adapterAt, adapterFor, describeSetting, familyOf, selection, supportsSettings } from '../adapters/index.mjs';
 import { compareTrending, downloadListing, hostedLink, renderSignals } from './community.mjs';
 import { bindGalaxyFiles, renderGalaxyFiles } from './galaxy.mjs';
 
@@ -12,7 +13,7 @@ const batchSize = 24;
 const view = { category: 'all', order: 'featured', saved: false, slide: 0, limit: batchSize, query: '' };
 const categories = [
   ['all', 'All'], ['preview', 'Previews'], ['hud', 'Ground HUD'], ['collection', 'Collections'], ['feature', 'Galaxy'],
-  ['painting', 'Paintings'], ['palette', 'Palettes'], ['accent', 'Accents']
+  ['typography', 'Text size'], ['adapter', 'Client adapters'], ['painting', 'Paintings'], ['palette', 'Palettes'], ['accent', 'Accents']
 ];
 const orders = [
   ['featured', 'Featured'], ['recent', 'Recently updated'], ['az', 'Name A to Z']
@@ -44,7 +45,47 @@ const isPalette = manifest => manifest.capability === 'web.palette/1';
 const isHud = manifest => manifest.capability === 'web.hud/1';
 export const isPainting = manifest => manifest?.capability === 'web.painting/1';
 export const paintingLabel = 'Tatooine style 02';
-export const targetLabel = target => target.replace('.Highlight', ' highlight');
+export const vitalsTarget = VITALS_TEXT;
+export const isTypography = m => m?.capability === TYPOGRAPHY;
+export const targetLabel = target => target === vitalsTarget ? 'vitals text size' :
+  adapterAt(target)?.title ?? target.replace('.Highlight', ' highlight');
+export const targetChoice = target => adapterAt(target) ? 'a setting for ' + targetLabel(target) : 'a ' + targetLabel(target);
+export const adapterAvailable = (boot, m) => {
+  const { adapter, bytes } = selection(m);
+  return supportsSettings(boot, [{ family:familyOf(adapter), bytes }]);
+};
+const adapterTerms = m => {
+  const adapter = adapterFor(m?.capability);
+  return adapter ? ['client adapters', selection(m).custom ? 'custom' : 'preset', m.capability, adapter.target,
+    describeSetting(m), adapter.description] : [];
+};
+// Match the resolver's full effect. Two identically sized settings can
+// introduce different HUD features through their required releases.
+export const typographyKey = m => JSON.stringify([m.step, m.overflow, Object.entries(m.requires)[0]]);
+// A text winner cannot override an exact dependency, even for a text
+// setting that would become inactive. Include direct HUD selections too.
+export function conflictingHuds(rows) {
+  const first = new Map(), conflicts = new Set();
+  function include(id, version) {
+    if (!first.has(id)) first.set(id, version);
+    else if (first.get(id) !== version) conflicts.add(id);
+  }
+  for (const row of rows) {
+    if (!isTypography(row)) continue;
+    const [[id, version]] = Object.entries(row.requires);
+    include(id, version);
+  }
+  for (const row of rows)
+    if (row && isHud(row) && first.has(row.id)) include(row.id, row.version);
+  return conflicts;
+}
+export function typographyLabel(m) {
+  const size = m.step === 'largest' ? 'Largest' : 'Larger';
+  const fallback = m.overflow === 'stock' ? 'original size if tight'
+    : m.step === 'largest' ? 'try larger, then original' : 'step down to original';
+  return `${size} vitals text · ${fallback}`;
+}
+const typographyTerms = ['ground hud health action vitals text size accessibility typography font larger'];
 const sceneName = scene => scene === 'ground' ? 'Ground' : 'Space';
 const latestRelease = project => project.releases.reduce((a, b) =>
   compareVersions(a.manifest.version, b.manifest.version) > 0 ? a : b);
@@ -55,6 +96,11 @@ const previewSubjects = (ctx, id) => ctx.state.localPreviews?.find(item => item.
 const flatPreview = subject => subject.kind === 'scene' || subject.kind === 'surface';
 
 function projectInfo(manifest) {
+  const preset = selection(manifest);
+  if (preset) return { category:'adapter', icon:'settings', label:preset.adapter.title, scope:preset.choice.label };
+  if (isTypography(manifest))
+    return { category: 'typography', icon: 'user', label: 'Text size',
+      scope: manifest.step === 'largest' ? 'Largest vitals text' : 'Larger vitals text' };
   if (isPainting(manifest))
     return { category: 'painting', icon: 'image', label: 'Painting', scope: paintingLabel };
   if (isHud(manifest)) {
@@ -172,7 +218,7 @@ function entries(catalog) {
   ]) {
     for (const obj of objects) rows.push({ kind, obj, meta: describe(kind, obj) });
   }
-  const rank = { preview: -1, hud: 0, collection: 1, feature: 2, painting: 3, palette: 4, accent: 5 };
+  const rank = { preview: -1, hud: 0, typography: 1, collection: 2, feature: 3, painting: 4, palette: 5, accent: 6, adapter: 7 };
   return rows.sort((a, b) => rank[a.meta.category] - rank[b.meta.category]);
 }
 
@@ -196,6 +242,11 @@ function searchText({ obj, kind, meta }, projects) {
       parts.push(notes, m.version, `v${m.version}`, m.capability, m.label, m.key, m.scene, m.field);
       if (isHud(m)) {
         parts.push(...hudTerms(m));
+      } else if (adapterFor(m.capability)) {
+        parts.push(...adapterTerms(m));
+      } else if (isTypography(m)) {
+        parts.push(...typographyTerms, m.target, m.step, m.overflow);
+        for (const [id, version] of Object.entries(m.requires)) parts.push(id, projects.get(id)?.title, version);
       } else if (isPainting(m)) {
         parts.push(...paintingTerms, m.targetId);
       } else if (isPalette(m)) {
@@ -215,6 +266,8 @@ function searchText({ obj, kind, meta }, projects) {
         parts.push(ref.project, ref.version, project?.title, project?.by);
         const manifest = releaseAt(project, ref.version)?.manifest;
         if (manifest && isHud(manifest)) parts.push(...hudTerms(manifest));
+        parts.push(...adapterTerms(manifest));
+        if (isTypography(manifest)) parts.push(...typographyTerms, manifest.step, manifest.overflow);
         if (isPainting(manifest)) parts.push(...paintingTerms, manifest.targetId);
       }
     }
@@ -233,6 +286,8 @@ function featured(rows, ctx) {
   const gallery = rows.find(row => row.kind === 'feature' && localShip(ctx, row.obj));
   const source = gallery || rows.find(row => row.kind === 'feature');
   const picks = [kit, rows.find(row => row.kind === 'preview'), ...projects];
+  const preset = rows.find(row => row.meta.category === 'adapter');
+  if (preset) picks.push(preset);
   return (gallery ? [gallery, ...picks] : [...picks, source]).filter(Boolean);
 }
 
@@ -458,7 +513,8 @@ function hudChanges({ esc, icon, state }, manifest) {
   <small>Each HUD mod works on its own. You can combine them in a profile, and shared readouts appear only once.</small>
   ${state.mode === 'local' && !state.boot.supportsHud
     ? '<p class="callout attn">You can save this mod in a profile. Applying it requires a Web Client build with HUD support.</p>' : ''}
-  <a class="smallbtn" href="#hud/${esc(manifest.id)}/${esc(manifest.version)}">${icon('pencil')} Customize HUD</a>`;
+  <a class="smallbtn" href="#hud/${esc(manifest.id)}/${esc(manifest.version)}">${icon('pencil')} Customize HUD</a>
+  ${manifest.features.includes('vitals') ? '<a class="smallbtn soft" href="#typography">Open vitals text editor</a>' : ''}`;
 }
 
 // The decoder maps the texture onto the known frame face. Never substitute
@@ -523,6 +579,45 @@ function paletteColors(ctx, manifest) {
     </table></div>`;
 }
 
+function typographyChanges({ state, esc, icon }, manifest) {
+  const [[id, version]] = Object.entries(manifest.requires);
+  const project = findProject(state.catalog, id);
+  const hud = releaseAt(project, version)?.manifest;
+  const available = !dependencyIssue(manifest, hud);
+  const extras = hud?.features?.filter(key => key !== 'vitals').map(key => hudLabels[key]) ?? [];
+  const fallback = manifest.step === 'largest' && manifest.overflow === 'step-down'
+    ? 'If either value would overlap or clip, both try the next smaller size before returning to the original size.'
+    : 'If either value would overlap or clip, both return to the original size.';
+  return `<p>Enlarge your health and action numbers together on the ground. Targets and space displays keep their usual size.</p>
+    <p>${fallback}</p>
+    <p>Requires <a href="#project/${esc(id)}/${esc(version)}">${esc(project?.title ?? id)} v${esc(version)}</a> for the readouts.
+      ${extras.length ? 'That release also adds ' + esc(extras.join(' and ')) + '.' : ''}</p>
+    ${!available ? '<p class="callout attn">The required HUD release with health and action is unavailable.</p>'
+      : state.mode === 'catalog' ? '<small>Open the required HUD release locally before importing this text size.</small>'
+      : !state.boot?.supportsHud || !state.boot?.supportsTypography
+        ? '<p class="callout attn">You can save this profile. Applying it needs a Web Client build with HUD and vitals text size support.</p>' : ''}
+    <a class="smallbtn" href="#typography/${esc(manifest.id)}/${esc(manifest.version)}">${icon('pencil')} Customize text size</a>`;
+}
+
+function adapterChanges({ state, esc, icon, link }, manifest) {
+  const { adapter, choice, custom } = selection(manifest);
+  const params = custom && adapter.custom.values(choice.value);
+  return `<p>${esc(adapter.description)}</p>
+    ${custom ? `<ul class="tight">${adapter.custom.controls.map(field => {
+      const value = params[field.name];
+      const label = field.kind === 'choice' ? field.choices.find(option => option.value === value).label :
+        field.kind === 'rgb' ? '#' + value : value;
+      return `<li>${esc(field.label)} · ${field.kind === 'rgb' ? swatch(value) : ''} ${esc(label)}</li>`;
+    }).join('')}</ul>` : ''}
+    <small>Matching settings share one effect. Choose between different settings in profile review.</small>
+    ${state.mode === 'local' && !adapterAvailable(state.boot, manifest)
+      ? '<p class="callout attn">Save the profile now. Applying this setting requires a compatible Web Client build.</p>' : ''}
+    <div class="actions">
+      <a class="smallbtn" href="#adapters/${esc(manifest.id)}/${esc(manifest.version)}">${icon('pencil')} Edit setting</a>
+      ${link('interfaces/' + manifest.capability, 'Interface requirements', 'smallbtn soft')}
+    </div>`;
+}
+
 function accentColors(ctx, manifest) {
   const { state, esc } = ctx;
   const [[id, version]] = Object.entries(manifest.requires);
@@ -560,6 +655,15 @@ function related(ctx, manifest) {
   const base = isPalette(manifest) ? [manifest.id, manifest.version] : Object.entries(manifest.requires)[0];
   for (const project of catalog.projects) {
     if (project.id === manifest.id) continue;
+    if (isTypography(manifest) || isHud(manifest)) {
+      const [id, version] = isHud(manifest) ? [manifest.id, manifest.version] : base;
+      const releases = project.releases.filter(({ manifest: m }) => isTypography(m) && m.requires[id] === version);
+      if (releases.length) {
+        const other = latestRelease({ releases }).manifest;
+        add(`project/${project.id}/${other.version}`, project, `${typographyLabel(other)} · v${other.version}`);
+      }
+      if (isTypography(manifest)) continue;
+    }
     if (isHud(manifest)) {
       const other = latestRelease(project).manifest;
       if (!isHud(other) || other.features.every(id => manifest.features.includes(id))) continue;
@@ -569,6 +673,10 @@ function related(ctx, manifest) {
       const other = latestRelease(project).manifest;
       if (!isPainting(other) || other.targetId !== manifest.targetId) continue;
       add(`project/${project.id}/${other.version}`, project, `Alternative for this frame · v${other.version}`, null, other);
+    } else if (adapterFor(manifest.capability)) {
+      const other = latestRelease(project).manifest;
+      if (other.capability !== manifest.capability) continue;
+      add(`project/${project.id}/${other.version}`, project, `${describeSetting(other)} · v${other.version}`);
     } else if (base) {
       const releases = project.releases.filter(({ manifest: other }) => other.requires[base[0]] === base[1]);
       if (!releases.length) continue;
@@ -605,10 +713,11 @@ function profileActions(ctx, manifest) {
   const { id, version } = manifest;
   const pin = profile.items.find(ref => ref.project === id);
   const [[dependency, needed] = []] = Object.entries(manifest.requires);
-  const palettePin = profile.items.find(ref => ref.project === dependency);
-  const joint = palettePin && palettePin.version !== needed;
+  const dependencyPin = profile.items.find(ref => ref.project === dependency);
+  const joint = dependencyPin && dependencyPin.version !== needed;
+  const dependencyOwner = isTypography(manifest) ? 'text size' : 'accent';
   // Exclude both editable pins to identify requirements we cannot change
-  // without editing a collection or another independent accent.
+  // without editing a collection or another dependent release.
   const others = profile.items.filter(ref => ref.project !== id && ref.project !== dependency);
   const { items: otherItems, providers } = resolveProfile(state.catalog, { ...profile, items: others, winners: {} });
   const shared = otherItems.find(ref => ref.project === id);
@@ -619,18 +728,22 @@ function profileActions(ctx, manifest) {
     messages.push(`Another selection includes ${link}.${pin ? ' Removing your separate choice keeps that version.' : ''}`);
   }
   const conflict = otherItems.find(ref => ref.project === dependency && ref.version !== needed);
-  if (conflict && pin?.version !== version) {
+  if (conflict) {
     const project = findProject(state.catalog, dependency);
     messages.push(`Another selection needs ${esc(project?.title || dependency)} v${esc(conflict.version)}.
-      This accent needs <a href="#project/${esc(dependency)}/${esc(needed)}">v${esc(needed)}</a>. Review the other selection first.`);
+      This ${dependencyOwner} needs <a href="#project/${esc(dependency)}/${esc(needed)}">v${esc(needed)}</a>.`);
+    messages.push(isTypography(manifest)
+      ? 'Choose a HUD version first. Review which selections would change or be removed before saving.'
+      : 'Review the other selection first.');
   }
   let action = '';
-  if (pin?.version !== version && !conflict && (!shared || shared.version === version)) {
-    if (joint) {
+  if (pin?.version !== version && (!conflict || isTypography(manifest)) && (!shared || shared.version === version)) {
+    if (conflict) action = 'Review HUD versions';
+    else if (joint) {
       action = 'Review both changes';
       const project = findProject(state.catalog, dependency);
-      messages.push(`This accent would also change your separate ${esc(project?.title || dependency)} selection
-        from v${esc(palettePin.version)} to <a href="#project/${esc(dependency)}/${esc(needed)}">v${esc(needed)}</a>.`);
+      messages.push(`This ${dependencyOwner} would also change your separate ${esc(project?.title || dependency)} selection
+        from v${esc(dependencyPin.version)} to <a href="#project/${esc(dependency)}/${esc(needed)}">v${esc(needed)}</a>.`);
     } else if (pin) action = compareVersions(version, pin.version) > 0 ? 'Review update' : 'Review earlier version';
     else action = shared ? 'Keep separately' : 'Add to profile';
   }
@@ -642,23 +755,42 @@ function profileActions(ctx, manifest) {
   const needsReview = !action && (!pin || conflict || (shared && shared.version !== version));
   const included = (pin?.version === version || shared?.version === version) &&
     (!pin || pin.version === version) && (!shared || shared.version === version);
-  const alternatives = isPainting(manifest) && otherItems.some(ref =>
-    ref.project !== id && isPainting(releaseAt(findProject(state.catalog, ref.project), ref.version)?.manifest));
-  const prefer = alternatives && included && profile.winners.painting !== id;
-  if (alternatives && (action || included)) {
-    const winner = profile.winners.painting;
+  const otherReleases = otherItems.filter(ref => ref.project !== id)
+    .map(ref => releaseAt(findProject(state.catalog, ref.project), ref.version)?.manifest);
+  const paintings = isPainting(manifest) && otherReleases.some(isPainting);
+  const styles = isTypography(manifest) ? otherReleases.filter(isTypography) : [];
+  const alternatives = styles.some(row => typographyKey(row) !== typographyKey(manifest));
+  const preset = selection(manifest);
+  const candidates = preset ? otherReleases.filter(m => m?.capability === manifest.capability) : [];
+  const winner = profile.winners[preset?.adapter.target ?? (isTypography(manifest) ? vitalsTarget : 'painting')];
+  const competing = candidates.some(m => selection(m).key !== preset.key);
+  const coalesced = styles.some(row => row.id === winner && typographyKey(row) === typographyKey(manifest)) ||
+    candidates.some(row => row.id === winner && selection(row).key === preset.key);
+  const prefer = (paintings || alternatives || competing) && included && !conflict && winner !== id && !coalesced;
+  if (candidates.length && (action || included)) {
+    messages.push(!competing ? 'Matching settings share one effect on your client.' :
+      winner ? `Your saved setting comes from ${esc(findProject(state.catalog, winner)?.title ?? winner)}. You can change it in review.`
+        : 'These projects request different settings. Choose one in review.');
+  }
+  if (paintings && (action || included)) {
     messages.push(winner
       ? `Your saved painting is ${esc(findProject(state.catalog, winner)?.title ?? winner)}. You can change it in review.`
       : 'These paintings use the same frame. Choose which one to display in review.');
   }
+  if (styles.length && !conflict && (action || included)) {
+    if (!alternatives) messages.push('These mods share one vitals text setting. You’ll see it once.');
+    else messages.push(winner
+      ? `Your saved vitals text choice is ${esc(findProject(state.catalog, winner)?.title ?? winner)}. You can change it in review.`
+      : 'Choose one text setting in review. HUD mods you selected separately stay active.');
+  }
   return `<div class="info full">
     <div class="notice">${icon('user')}<span>${esc(profile.name)} profile</span></div>
     ${messages.length ? `<p>${messages.join(' ')}</p>` : ''}
-    ${paths.length ? `<details><summary>Why this version?</summary>
+    ${paths.length ? `<details${conflict ? ' open' : ''}><summary>Why this version?</summary>
       <ul class="small tight">${paths.map(path => `<li>${esc(path)}</li>`).join('')}</ul></details>` : ''}
     ${prefer ? `<button type="button" class="btn primary full" data-catalog-pin="prefer">
-      ${icon('image')} Use this painting</button>` : ''}
-    ${action ? `<button type="button" class="btn ${prefer ? '' : 'primary'} full" data-catalog-pin="${joint ? 'pair' : 'set'}">
+      ${paintings ? icon('image') + ' Use this painting' : preset ? icon('settings') + ' Use this setting' : icon('user') + ' Use this text size'}</button>` : ''}
+    ${action ? `<button type="button" class="btn ${prefer ? '' : 'primary'} full" data-catalog-pin="${joint && !conflict ? 'pair' : 'set'}">
       ${icon(pin ? 'refresh' : 'plus')}${action}</button>` : ''}
     ${pin ? `<button type="button" class="btn full" data-catalog-pin="remove">
       ${icon('minus')}${shared ? 'Remove separate choice' : 'Review removal'}</button>` : ''}
@@ -666,8 +798,8 @@ function profileActions(ctx, manifest) {
   </div>`;
 }
 
-// Choosing a painting supplied by a collection never creates a separate pin.
-// Removing a personal pin keeps the same release from a collection or accent.
+// Choosing a collection's preferred effect never creates a separate pin.
+// Any remaining source can still supply a release after a pin is removed.
 function reviewPin(ctx, manifest, action) {
   const { state } = ctx;
   const profile = selectedProfile(state);
@@ -676,14 +808,16 @@ function reviewPin(ctx, manifest, action) {
   const { id, version } = manifest;
   const pin = draft.items.find(ref => ref.project === id);
   if (action === 'prefer' && isPainting(manifest)) draft.winners.painting = id;
+  else if (action === 'prefer' && adapterFor(manifest.capability)) draft.winners[adapterFor(manifest.capability).target] = id;
+  else if (action === 'prefer' && isTypography(manifest)) draft.winners[vitalsTarget] = id;
   else if (action === 'remove') draft.items = draft.items.filter(ref => ref.project !== id);
   else if (pin) pin.version = version;
   else draft.items.push({ project: id, version });
   if (action === 'pair') {
     const [[dependency, needed]] = Object.entries(manifest.requires);
-    const palettePin = draft.items.find(ref => ref.project === dependency);
-    if (!palettePin) throw new Error('This profile has changed. Reopen the accent to review it.');
-    palettePin.version = needed;
+    const dependencyPin = draft.items.find(ref => ref.project === dependency);
+    if (!dependencyPin) throw new Error('This profile has changed. Reopen the mod to review it.');
+    dependencyPin.version = needed;
   }
 
   // A palette itself may be the chosen original highlight. Preserve that
@@ -706,6 +840,8 @@ function projectPage(ctx, project, release) {
   const painting = isPainting(manifest);
   const screenshots = capturePanel(ctx, 'project', project, manifest.version);
   const changes = isHud(manifest) ? hudChanges(ctx, manifest)
+    : adapterFor(manifest.capability) ? adapterChanges(ctx, manifest)
+    : isTypography(manifest) ? typographyChanges(ctx, manifest)
     : painting ? paintingChanges(ctx)
     : isPalette(manifest) ? paletteColors(ctx, manifest) : accentColors(ctx, manifest);
   const download = `${painting ? `<small>Includes artwork from every release through v${esc(manifest.version)}. Share only if you have permission for all of it.</small>` : ''}
@@ -738,6 +874,8 @@ function projectPage(ctx, project, release) {
           ${!hosted ? download : ''}
           ${isPalette(manifest) ? `<a class="lnk row" href="#palette/${esc(project.id)}/${esc(manifest.version)}">
             ${icon('pencil')} Edit a copy in Studio</a>` : ''}
+          ${manifest.capability === 'web.accent/1' ? `<a class="lnk row" href="#accent/${esc(project.id)}/${esc(manifest.version)}">
+            ${icon('pencil')} Edit highlight color</a>` : ''}
         </section>
       </aside>
       <div class="stack catalog-info">

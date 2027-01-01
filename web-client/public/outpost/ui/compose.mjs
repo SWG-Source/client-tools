@@ -1,8 +1,9 @@
-import { compareVersions, stable, validateCollection, validateCollectionExport } from '../model.mjs';
+import { compareVersions, dependencyIssue, stable, validateCollection, validateCollectionExport } from '../model.mjs';
 import { resolveProfile } from '../resolve.mjs';
+import { adapterFor, describeSetting, selection } from '../adapters/index.mjs';
 import { shareCode } from './share.mjs';
 import {
-  bindPaintingThumbnails, isPainting, paintingLabel, paintingThumbnail, targetLabel
+  bindPaintingThumbnails, isPainting, isTypography, paintingLabel, paintingThumbnail, targetLabel, typographyKey, typographyLabel
 } from './catalog.mjs';
 
 const covers = {
@@ -81,14 +82,25 @@ function fromProfile({ catalog }, profile) {
     for (const ref of row.required) required.add(ref.project);
     for (const id of selection.choices) extras.add(id);
   }
-  // Inactive alternatives, the profile name and other personal settings stay private.
-  d.items = result.active.map(ref => ({
+  // Leave indirect HUD releases attached to their requesting text mods.
+  // A player declining the optional text mod should also lose its private
+  // dependency unless the HUD has an independent source in the profile.
+  const implicitHud = new Set();
+  for (const ref of result.active) {
+    const manifest = catalog.projects.find(p => p.id === ref.project)?.releases
+      .find(r => r.manifest.version === ref.version)?.manifest;
+    if (isTypography(manifest)) implicitHud.add(Object.keys(manifest.requires)[0]);
+  }
+  d.items = result.active.filter(ref => !implicitHud.has(ref.project) ||
+    required.has(ref.project) || extras.has(ref.project)).map(ref => ({
     ...pin(ref), extra: extras.has(ref.project) && !required.has(ref.project), checked: true
   }));
   if (d.items.length) {
     d.step = 1;
     d.art = catalog.projects.find(p => p.id === d.items[0].project).art;
     d.source = 'Copied the active mods and their exact versions. Your profile stays unchanged.';
+    if (implicitHud.size)
+      d.source += ' Each text size brings its required HUD. A HUD selected separately stays in this collection as its own mod.';
   } else d.source = 'This profile has no mods yet. Pick releases below to start a collection.';
   return d;
 }
@@ -187,13 +199,14 @@ function addTo(map, key, entry) {
   map.get(key).push(entry);
 }
 
-// Every v1 accent depends on one exact palette. Compare both direct pins
-// and the palette each accent would pull in, including unselected extras.
+// Check direct pins and the exact dependencies of every proposed extra.
 function inspect(state, d) {
   const projects = new Map(state.catalog.projects.map(project => [project.id, project]));
-  const name = id => projects.get(id)?.title ?? id;
+  const optionLabels = new Map(), presets = new Map();
+  const name = id => optionLabels.get(id) ?? projects.get(id)?.title ?? id;
   const credits = new Map(), dependencies = new Map(), palettes = new Map(), highlights = new Map();
-  const hud = new Map(), paintings = new Map();
+  const hud = new Map(), paintings = new Map(), sizes = new Map(), hudPins = new Map();
+  const release = ref => projects.get(ref.project)?.releases.find(row => row.manifest.version === ref.version)?.manifest;
   const overlaps = [], suggested = new Set();
   let error = '';
   for (const item of d.items) {
@@ -204,15 +217,29 @@ function inspect(state, d) {
       error = `${name(item.project)} v${item.version} is unavailable. Pick another release or remove it.`;
       continue;
     }
-    // HUD projects can be combined freely. Keep every pin and credit but
-    // count a shared feature only once in the recipient's preview.
+    const preset = selection(manifest);
+    if (preset) {
+      const { adapter, key } = preset;
+      if (!presets.has(adapter)) presets.set(adapter, new Map());
+      addTo(presets.get(adapter), key, item);
+      continue;
+    }
     if (manifest.capability === 'web.hud/1') {
-      for (const feature of manifest.features) {
-        const counts = hud.get(feature) ?? { offered: 0, selected: 0 };
-        counts.offered++;
-        if (chosen(item)) counts.selected++;
-        hud.set(feature, counts);
-      }
+      addTo(hudPins, item.project, { item, version: item.version, manifest });
+      continue;
+    }
+    if (isTypography(manifest)) {
+      const [[id, version]] = Object.entries(manifest.requires);
+      const base = { project: id, version };
+      dependencies.set(item.project, base);
+      credits.set(id + '@' + version, base);
+      const required = release(base);
+      const size = typographyKey(manifest);
+      optionLabels.set(size, `${typographyLabel(manifest)} · ${name(id)} v${version}`);
+      addTo(sizes, size, item);
+      if (!dependencyIssue(manifest, required))
+        addTo(hudPins, id, { item, version, manifest: required, size });
+      else error = `${name(item.project)} needs ${name(id)} v${version} with health and action readouts.`;
       continue;
     }
     let base = item;
@@ -235,18 +262,45 @@ function inspect(state, d) {
     addTo(palettes, base.project, { item, version: base.version });
   }
 
-  function overlap(label, groups, mismatch = false) {
+  function overlap(label, groups, mismatch = false, hudId = null) {
     const options = [...groups.entries()];
     if (options.length < 2) return;
     const selected = options.filter(([, items]) => items.some(chosen));
     const required = options.some(([, items]) => items.some(item => !item.extra));
     if (mismatch && (required || selected.length > 1)) {
-      error = 'Choose one version of each palette. Different versions can only be offered as separate extras.';
+      error = 'Choose one version of each required release. Different versions can only be offered as separate extras.';
     }
-    overlaps.push({ label, options, warning: selected.length > 1 || (required && mismatch), required, mismatch });
+    overlaps.push({ label, options, warning: selected.length > 1 || (required && mismatch), required, mismatch, hudId });
   }
 
   const alternatives = new Map();
+  const selectedSizes = [...sizes].filter(([, rows]) => rows.some(chosen));
+  // Include features guaranteed by every alternative and independent pins.
+  // Leave a losing dependency's extra features out of the promised preview.
+  for (const [id, rows] of hudPins) {
+    const byVersion = new Map();
+    for (const { item, version, manifest, size } of rows) {
+      addTo(byVersion, 'v' + version, item);
+      for (const key of manifest.features) {
+        const counts = hud.get(key) ?? { offered: 0, selected: 0, sizes: new Set() };
+        counts.offered++;
+        if (chosen(item)) {
+          if (size) counts.sizes.add(size);
+          else counts.selected++;
+        }
+        hud.set(key, counts);
+      }
+    }
+    overlap(name(id) + ' versions', byVersion, true, id);
+  }
+  for (const counts of hud.values()) {
+    if (selectedSizes.length && counts.sizes.size === selectedSizes.length) counts.selected++;
+  }
+  // Settle exact pins before recommending a size. A winner doesn't release
+  // another selected mod's requirement for a different HUD version.
+  const hudVersions = overlaps.filter(row => row.hudId);
+  const hudBlocked = hudVersions.some(row => row.warning);
+  if (!hudVersions.length) overlap('Vitals text size', sizes);
   for (const [id, rows] of palettes) {
     const byVersion = new Map();
     for (const { item, version } of rows) addTo(byVersion, 'v' + version, item);
@@ -255,17 +309,25 @@ function inspect(state, d) {
   }
   overlap('Palette', alternatives);
   overlap('Painting · ' + paintingLabel, paintings);
+  for (const [adapter, choices] of presets) {
+    for (const [key, rows] of choices)
+      optionLabels.set(key, selection(release(rows[0])).choice.label + ' · ' + rows.map(row => name(row.project)).join(', '));
+    overlap(adapter.title, choices);
+  }
   for (const [key, items] of highlights) {
     const scene = key.endsWith('/ground') ? 'Ground' : 'Space';
     overlap(scene + ' highlight', new Map(items.map(item => [item.project, [item]])));
   }
   const local = new Set(state.localIds);
   const needsLocal = [...credits.values()].some(row => local.has(row.project)) ||
-    d.base?.revisions.some(row => [...row.required, ...row.optional].some(ref => local.has(ref.project)));
-  return { projects, name, credits, dependencies, overlaps, error, needsLocal, hud, paintings };
+    d.base?.revisions.some(row => [...row.required, ...row.optional].some(ref =>
+      local.has(ref.project) || Object.keys(release(ref)?.requires ?? {}).some(id => local.has(id))));
+  return { projects, name, credits, dependencies, overlaps, error, needsLocal, hud, hudBlocked, paintings, sizes, selectedSizes, presets };
 }
 
-function benefits(manifest) {
+function benefits(manifest, esc) {
+  if (adapterFor(manifest.capability)) return `<div class="cpHudLabel small">${esc(describeSetting(manifest))}</div>`;
+  if (isTypography(manifest)) return `<div class="cpHudLabel small">${typographyLabel(manifest)}</div>`;
   if (isPainting(manifest)) return `<div class="cpPictureLabel small">Painting · ${paintingLabel}</div>`;
   if (manifest.capability === 'web.hud/1') {
     return `<div class="cpHudLabel small">${manifest.features.map(key => hudBenefits[key].label).join(' · ')}</div>`;
@@ -291,7 +353,11 @@ function catalogRows(ctx, d) {
   const list = state.catalog.projects.filter(project =>
     (!d.savedOnly || saved.has('project/' + project.id)) &&
     (!search || [project.title, project.by, project.id,
-      isPainting(project.releases[0].manifest) ? 'paintings artwork ' + paintingLabel : '']
+      ...project.releases.filter(r => adapterFor(r.manifest.capability)).map(r =>
+        'client adapters ' + r.manifest.capability + ' ' + describeSetting(r.manifest)),
+      isPainting(project.releases[0].manifest) ? 'paintings artwork ' + paintingLabel : '',
+      ...project.releases.filter(r => isTypography(r.manifest)).map(r =>
+        'health action ground HUD font size typography ' + typographyLabel(r.manifest))]
       .some(text => text.toLowerCase().includes(search))));
   if (!list.length) {
     if (search) return '<p>No releases match this search.</p>';
@@ -309,7 +375,7 @@ function catalogRows(ctx, d) {
       <div class="flex wrap">
         <a href="#project/${esc(p.id)}/${esc(version)}" class="featureTitle"><strong>${esc(p.title)}</strong></a>
         <div class="small">v${esc(version)} · ${esc(p.by)}</div>
-        ${release ? benefits(release.manifest) : '<small class="warm">Release unavailable</small>'}
+        ${release ? benefits(release.manifest, esc) : '<small class="warm">Release unavailable</small>'}
       </div>
       <button type="button" class="smallbtn cpAdd${picked ? ' following' : ''}" data-cp-pick="${esc(p.id)}"
         aria-pressed="${!!picked}" aria-label="${esc(action)}" title="${esc(action)}"
@@ -341,6 +407,7 @@ function entryRow({ esc, icon }, d, view, item) {
   const available = project ? versions(project) : [];
   const label = esc(view.name(id)), key = esc(id);
   const dep = view.dependencies.get(id);
+  const type = project?.releases.find(row => row.manifest.version === item.version)?.manifest;
   const base = dep && d.items.find(row => row.project === dep.project);
   const wrong = base && base.version !== dep.version;
   const pinned = available.includes(item.version);
@@ -354,25 +421,35 @@ function entryRow({ esc, icon }, d, view, item) {
       <strong>${label}</strong>
       <div class="small">${selection} · ${esc(project?.by ?? 'Unavailable')}</div>
       ${view.paintings.has(id) ? '<small>Painting · ' + paintingLabel + '</small>' : ''}
+      ${isTypography(type) ? `<small>${esc(typographyLabel(type))}</small>` : ''}
+      ${adapterFor(type?.capability) ? `<small>${esc(describeSetting(type))}</small>` : ''}
     </div>
     <label class="cpExtra"><input type="checkbox" data-cp-extra="${key}" aria-label="Make ${label} optional"
       ${item.extra ? 'checked' : ''} ${d.fixed ? 'disabled' : ''}>Extra</label>
     ${d.fixed ? '' : `<button class="tool" type="button" data-cp-drop="${key}" aria-label="Remove ${label}" title="Remove ${label}">${icon('close')}</button>`}
     ${dep ? `<div class="cpEdge small full wrap${wrong ? ' warm' : ''}">${icon('link')}
-      <div>Requires ${esc(view.name(dep.project))} v${esc(dep.version)}.${!base || base.extra ? ' Included with this accent.' : ''}
+      <div>Requires ${esc(view.name(dep.project))} v${esc(dep.version)}.${!base || base.extra ? ' Included with this mod.' : ''}
       ${!d.fixed && wrong ? `<button class="smallbtn tight" type="button" data-cp-match="${key}">Pin ${esc(view.name(dep.project))} v${esc(dep.version)}</button>` : ''}
       </div></div>` : ''}
   </div>`;
 }
 
 function advice({ esc }, d, view) {
-  return view.overlaps.map(({ label, options, warning, required, mismatch }, i) => {
-    const names = options.map(([id]) => esc(mismatch ? id : view.name(id)));
+  return view.overlaps.map(({ label, options, warning, required, mismatch, hudId }, i) => {
+    const names = options.map(([id, items]) => hudId
+      ? esc(id + ' · ' + items.map(item => view.name(item.project)).join(', '))
+      : esc(mismatch ? id : view.name(id)));
+    const guidance = hudId
+      ? required
+        ? 'Match the HUD versions or make every listed mod optional. Picking a text size cannot resolve a version mismatch.'
+        : 'Suggest only one HUD version at a time. Clear extras that require a different version.'
+      : mismatch ? 'Choose one version at a time.'
+        : warning && !d.fixed ? 'Keep your pick and offer the others as extras.'
+          : 'Players choose one in review.';
     return `<div class="callout info full wrap${warning ? ' attn' : ''}">
       <strong>${esc(label)}</strong>
       <span>${names.join(' · ')}</span>
-      <span>${mismatch ? 'Choose one version at a time.' : 'Only one can be active at a time.'}
-        ${warning && !d.fixed && !mismatch ? 'Keep your pick and offer the others as extras.' : 'Players can choose when they review.'}</span>
+      <span>${guidance}</span>
       ${d.fixed || (!warning && !required) ? '' : `<div class="row">
         ${mismatch || !warning ? '' : names.map((name, j) => `<button class="smallbtn" type="button" data-cp-prefer="${i}/${j}">Keep ${name}</button>`).join('')}
         <button class="smallbtn" type="button" data-cp-prefer="${i}/-1">Offer all as extras</button>
@@ -440,6 +517,28 @@ function paintingPreview({ esc }, view) {
   </div>`;
 }
 
+function typographyPreview({ esc }, { sizes, selectedSizes, name }) {
+  if (!sizes.size) return '';
+  const summary = !selectedSizes.length ? 'No text size selected by default.'
+    : selectedSizes.length === 1 ? name(selectedSizes[0][0]) : 'Players choose a text size and its HUD in profile review.';
+  return `<div class="cpHudPreview column full">
+    <strong>Health and action on the ground</strong><span>${esc(summary)}</span>
+    ${selectedSizes.length > 1 ? '<small>Only the chosen text setting adds its required HUD. Independent HUD selections stay active.</small>'
+      : selectedSizes[0]?.[1].filter(chosen).length > 1 ? '<small>Matching releases use the same text size once.</small>' : ''}
+  </div>`;
+}
+
+function presetPreview({ esc }, { presets, name }) {
+  if (!presets.size) return '';
+  return `<div class="cpHudPreview column full wrap"><strong>Client settings</strong>
+    <ul>${[...presets].map(([adapter, choices]) => {
+      const active = [...choices].filter(([, items]) => items.some(chosen));
+      const label = !active.length ? 'Optional · none suggested' :
+        active.length > 1 ? 'Players choose one setting in review' : name(active[0][0]);
+      return `<li>${esc(adapter.title)} · ${esc(label)}</li>`;
+    }).join('')}</ul></div>`;
+}
+
 function reviewPane(ctx, d, view, summary) {
   const { art, esc, icon, state } = ctx;
   const extras = d.items.filter(row => row.extra);
@@ -472,11 +571,14 @@ function reviewPane(ctx, d, view, summary) {
         ${extras.map(item => `<label class="cpExtra wrap"><input type="checkbox" data-cp-checked="${esc(item.project)}"
           ${item.checked ? 'checked' : ''}>${esc(view.name(item.project))}</label>`).join('')}
       </div>` : ''}
-      ${hudPreview(view.hud)}
+      ${view.hudBlocked ? '' : hudPreview(view.hud) + typographyPreview(ctx, view)}
+      ${presetPreview(ctx, view)}
       ${paintingPreview(ctx, view)}
     </div>
     <div class="stack full">
-      ${view.overlaps.some(row => row.warning) ? `<div class="callout attn full">Some mods overlap. Players may need to choose a winner.
+      ${view.overlaps.some(row => row.warning) ? `<div class="callout attn full">${view.hudBlocked
+        ? 'Resolve the HUD versions to preview your readouts and text size.'
+        : 'Some mods overlap. Review which ones players can choose.'}
         <button type="button" class="smallbtn cpNext tight" data-cp-step="1">Review choices</button></div>` : ''}
       ${credits(ctx, view)}
       <small class="warm wrap" data-cp-error role="status"></small>

@@ -46,6 +46,9 @@
 #include "sharedGame/SpaceStringIds.h"
 #include "sharedMathArchive/TransformArchive.h"
 #include "sharedMathArchive/VectorArchive.h"
+#include "sharedFoundation/NetworkIdArchive.h"
+#include "sharedMessageDispatch/Receiver.h"
+#include "sharedNetworkMessages/GenericValueTypeMessage.h"
 #include "sharedNetworkMessages/MessageQueueDataTransform.h"
 #include "sharedNetworkMessages/MessageQueueGenericValueType.h"
 #include "sharedNetworkMessages/MessageQueueTeleportAck.h"
@@ -182,6 +185,56 @@ void PlayerShipControllerNamespace::remove()
 // PUBLIC PlayerShipController
 // ======================================================================
 
+// An authenticated server announces the prediction mode after this
+// controller acknowledges the stock movement handshake. No local choice
+// can grant a different flight limit or issue a command to the server.
+struct PlayerShipController::FlightPrediction : public MessageDispatch::Receiver
+{
+	explicit FlightPrediction(ShipObject const * owner) : ship(owner), mask(0), pending(false), pose(), velocity(Vector::zero)
+	{
+		connectToMessage("OutpostFlightV1");
+		connectToMessage("OutpostFlightPoseV1");
+	}
+
+	virtual void receiveMessage(MessageDispatch::Emitter const &, MessageDispatch::MessageBase const &message)
+	{
+		if (!ship)
+			return;
+		if (message.isType("OutpostFlightPoseV1"))
+		{
+			if (!mask || ship != Game::getPlayerPilotedShip())
+				return;
+			typedef std::pair<NetworkId, std::pair<Transform, Vector> > Correction;
+			Archive::ReadIterator ri = dynamic_cast<GameNetworkMessage const &>(message).getByteStream().begin();
+			GenericValueTypeMessage<Correction> const update(ri);
+			Correction const & value = update.getValue();
+			if (value.first == ship->getNetworkId())
+			{
+				pose = value.second.first;
+				velocity = value.second.second;
+				pending = true;
+			}
+			return;
+		}
+		if (!message.isType("OutpostFlightV1"))
+			return;
+		Archive::ReadIterator ri = dynamic_cast<GameNetworkMessage const &>(message).getByteStream().begin();
+		GenericValueTypeMessage<std::pair<NetworkId, int32> > const update(ri);
+		if (update.getValue().first == ship->getNetworkId())
+		{
+			int32 const next = update.getValue().second;
+			mask = next >= 0 && next <= 3 ? next : 0;
+			pending = false;
+		}
+	}
+
+	ShipObject const * const ship;
+	int mask;
+	bool pending;
+	Transform pose;
+	Vector velocity;
+};
+
 PlayerShipController::PlayerShipController(ShipObject * const newOwner) :
 	ShipController(newOwner),
 	m_serverShipDynamicsModel(new ShipDynamicsModel),
@@ -213,7 +266,8 @@ PlayerShipController::PlayerShipController(ShipObject * const newOwner) :
 	m_throttleDeltaSliderPosition(0.0f),
 	m_throttleDeltaAxisPosition(0.0f),
 	m_sentAutoPilotEngagedMessage(false),
-	m_boosterWasActive(false)
+	m_boosterWasActive(false),
+	m_flightPrediction(new FlightPrediction(newOwner))
 {
 }
 
@@ -221,6 +275,7 @@ PlayerShipController::PlayerShipController(ShipObject * const newOwner) :
 
 PlayerShipController::~PlayerShipController()
 {
+	delete m_flightPrediction;
 	delete m_serverShipDynamicsModel;
 }
 
@@ -324,6 +379,23 @@ float PlayerShipController::realAlter(float const elapsedTime)
 	{
 		DEBUG_WARNING(true,("PlayerShipController::realAlter(): skipping rest of alter because owner is NULL, chaining up to parent class."));
 		return ShipController::realAlter(elapsedTime);
+	}
+
+	// Consume the latest authoritative correction once, before applying
+	// this frame's steering. Docking and a stock warp always take priority.
+	if (m_flightPrediction->pending)
+	{
+		m_flightPrediction->pending = false;
+		if (m_flightPrediction->mask && owner == Game::getPlayerPilotedShip() &&
+			owner->isInitialized() && owner->isInWorld() && !owner->hasCondition(TangibleObject::C_docking))
+		{
+			applyShipTransform(*owner, m_flightPrediction->pose);
+			m_shipDynamicsModel->setTransform(m_flightPrediction->pose);
+			m_shipDynamicsModel->setVelocity(m_flightPrediction->velocity);
+			m_serverShipDynamicsModel->setTransform(m_flightPrediction->pose);
+			m_serverShipDynamicsModel->setVelocity(m_flightPrediction->velocity);
+			CollisionWorld::objectWarped(owner);
+		}
 	}
 
 	//-- Fix lookAt target slot if it isn't valid
@@ -763,7 +835,9 @@ float PlayerShipController::realAlter(float const elapsedTime)
 	}
 	else
 	{
-		m_shipDynamicsModel->model(elapsedTime, yawPosition, pitchPosition, rollPosition, getThrottlePosition(), ClientShipObjectInterface(owner));
+		int const mode = owner == Game::getPlayerPilotedShip() ? m_flightPrediction->mask : 0;
+		m_shipDynamicsModel->modelFlight(elapsedTime, yawPosition, pitchPosition, rollPosition, getThrottlePosition(),
+			ClientShipObjectInterface(owner), (mode & 1) != 0, (mode & 2) != 0);
 		NOT_NULL(m_serverShipDynamicsModel);
 
 		m_serverShipDynamicsModel->setTransform(m_shipDynamicsModel->getTransform());
@@ -866,6 +940,9 @@ void PlayerShipController::handleNetUpdateTransform(MessageQueueDataTransform co
 {
 	Object * const owner = getOwner();
 	int const sequenceNumber = message.getSequenceNumber();
+	m_flightPrediction->pending = false;
+	if (sequenceNumber < 0)
+		m_flightPrediction->mask = 0;
 
 	if (owner && owner->isInitialized() && sequenceNumber >= 0)
 	{

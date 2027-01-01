@@ -51,10 +51,160 @@
 
 #include <cmath>
 #include <map>
+#include <emscripten/emscripten.h>
+#include "clientGame/OutpostLookout.h"
+#include "clientUserInterface/CuiDataDrivenPageManager.h"
+#include "sharedObject/NetworkIdManager.h"
+#include "sharedGame/SuiCommand.h"
+#include "sharedGame/SuiPageData.h"
 
 #ifdef SWG_NEXTGEN_GAMEFEEL_LINKED
 #include "../../../../../../../nextgen/Wave3Integration/GameFeelNextGenWire.h"
 #endif
+
+namespace OutpostLookout
+{
+    namespace
+    {
+        struct View
+        {
+            int page = -1;
+            ConstWatcher<Object> station;
+            ConstWatcher<Object> actor;
+            ConstWatcher<Object> room;
+            double expires = 0;
+            float reach = 0;
+            float radius = 0;
+            float yawLimit = 0;
+            float pitchLimit = 0;
+            float fov = 0;
+        };
+
+        View view;
+
+        // Only the fixed decimal fields sent by the lookout script. The server
+        // supplies limits, never an arbitrary transform or a world coordinate.
+        bool limits(Unicode::String const &line, int (&values)[6])
+        {
+            if (line.empty() || line.size() > 32) return false;
+            size_t index = 0;
+            int const lo[] = {1,1,1,1,10,1};
+            int const hi[] = {1600,6400,180,89,100,300};
+            for (int i = 0; i < 6; ++i)
+            {
+                if (index == line.size() || line[index] < '1' || line[index] > '9') return false;
+                int n = 0;
+                while (index < line.size() && line[index] >= '0' && line[index] <= '9')
+                {
+                    n = n * 10 + (line[index++] - '0');
+                    if (n > hi[i]) return false;
+                }
+                if (n < lo[i]) return false;
+                values[i] = n;
+                if (i < 5 && (index == line.size() || line[index++] != ',')) return false;
+            }
+            return index == line.size();
+        }
+
+        bool present()
+        {
+            Object const * const a = view.actor.getPointer();
+            Object const * const s = view.station.getPointer();
+            return a && s && view.page >= 0 && a == Game::getPlayer() && !Game::isSpace() &&
+                a->isInWorld() && s->isInWorld() && a->getParentCell() &&
+                a->getParentCell() == s->getParentCell() && !a->getParentCell()->isWorldCell() &&
+                view.room.getPointer() == &a->getParentCell()->getOwner() &&
+                (a->getPosition_w() - s->getPosition_w()).magnitudeSquared() <= view.reach * view.reach &&
+                emscripten_get_now() < view.expires;
+        }
+    }
+
+    void cancel()
+    {
+        view.page = -1;
+        view.station = 0;
+        view.actor = 0;
+        view.room = 0;
+    }
+
+    // A local zoom or camera switch must also release the server's station.
+    // Clear the handle before closing. The normal SUI close callback may be synchronous.
+    static void dismiss()
+    {
+        int const page = view.page;
+        cancel();
+        if (page >= 0) CuiDataDrivenPageManager::closePage(page);
+    }
+
+    static bool active() { return view.page >= 0; }
+
+    void closed(int pageId)
+    {
+        if (pageId == view.page) cancel();
+    }
+
+    void opened(SuiPageData const &page)
+    {
+        if (page.getPageName() != "Script.CountdownTimerBar" || page.getPageId() < 0 ||
+            !page.getAssociatedObjectId().isValid()) return;
+        bool selected = false;
+        int v[6] = {};
+        for (SuiCommand const &op : page.getCommands())
+        {
+            if (op.getType() != SuiCommand::SCT_setProperty || op.getTargetWidget() != "this") continue;
+            std::string name;
+            Unicode::String value;
+            op.getSetProperty(name,value);
+            if (name != "outpostLookoutV1") continue;
+            if (selected || !limits(value,v)) return;
+            selected = true;
+        }
+        if (!selected || !(page.getMaxRangeFromObject() > 0.0f) ||
+            std::fabs(page.getMaxRangeFromObject() - v[0] * 0.01f) > 0.001f) return;
+        Object const * const actor = Game::getPlayer();
+        Object const * const station = NetworkIdManager::getObjectById(page.getAssociatedObjectId());
+        if (!actor || !actor->getParentCell() || !station || actor == station) return;
+        if (view.page != page.getPageId()) dismiss();
+        view.actor = actor;
+        view.room = &actor->getParentCell()->getOwner();
+        view.station = station;
+        view.page = page.getPageId();
+        view.reach = v[0] * 0.01f;
+        view.radius = v[1] * 0.01f;
+        view.yawLimit = convertDegreesToRadians(static_cast<float>(v[2]));
+        view.pitchLimit = convertDegreesToRadians(static_cast<float>(v[3]));
+        view.fov = convertDegreesToRadians(static_cast<float>(v[4]));
+        view.expires = emscripten_get_now() + v[5] * 1000.0;
+        // First-frame validation also closes the page if loading was interrupted.
+    }
+
+    // Evaluate after the ordinary camera has found its pivot. Stay at that
+    // collision-aware eye point, in the actor's current cell. Retain no camera
+    // transform that could be reapplied after a scene change.
+    static bool frame(CreatureObject const *actor, Object const &camera, float &yawDelta, float &pitch, float &fov)
+    {
+        if (view.page < 0) return false;
+        if (!present() || !actor || actor != view.actor.getPointer() || actor->getState(States::RidingMount) ||
+            camera.getParentCell() != actor->getParentCell() ||
+            !((camera.getPosition_w() - view.station->getPosition_w()).magnitudeSquared() <= view.radius * view.radius))
+        {
+            dismiss();
+            return false;
+        }
+        float const center = view.station->getObjectFrameK_w().theta();
+        float const relative = camera.getObjectFrameK_w().theta() - center;
+        float const offset = std::atan2(std::sin(relative),std::cos(relative));
+        if (!std::isfinite(offset) || !std::isfinite(pitch))
+        {
+            dismiss();
+            return false;
+        }
+        yawDelta = clamp(-view.yawLimit,offset,view.yawLimit) - offset;
+        pitch = clamp(-view.pitchLimit,pitch,view.pitchLimit);
+        fov = view.fov;
+        return true;
+    }
+}
 
 //===================================================================
 
@@ -300,8 +450,21 @@ FreeChaseCamera::~FreeChaseCamera ()
 
 //-------------------------------------------------------------------
 
+void FreeChaseCamera::restoreLookoutView()
+{
+	if (m_lookoutAppliedFov > 0.0f && std::fabs(getHorizontalFieldOfView() - m_lookoutAppliedFov) < 0.0001f)
+		setHorizontalFieldOfView(m_lookoutOriginalFov);
+	m_lookoutOriginalFov = 0.0f;
+	m_lookoutAppliedFov = 0.0f;
+}
+
 void FreeChaseCamera::setActive (const bool active)
 {
+	if (!active && isActive())
+	{
+		OutpostLookout::dismiss();
+		restoreLookoutView();
+	}
 	if (active && !isActive () && m_target)
 		setTarget (m_target);
 
@@ -410,8 +573,12 @@ float FreeChaseCamera::alter (float elapsedTime)
 		return AlterResult::cms_alterNextFrame;
 	}
 
-	if (!m_target) 
+	if (!m_target)
+	{
+		OutpostLookout::dismiss();
+		restoreLookoutView();
 		return AlterResult::cms_alterNextFrame;
+	}
 
 	const bool useModeless = CuiPreferences::getUseModelessInterface();
 
@@ -498,6 +665,7 @@ float FreeChaseCamera::alter (float elapsedTime)
 		case CM_cameraZoom:
 		case CM_mouseWheel:
 			{
+				OutpostLookout::dismiss();
 				ms_currentSetting = CameraZoom::nextSetting(ms_currentSetting, m_numberOfSettings - 1, value, message == CM_mouseWheel);
 				
 				if (m_settings)
@@ -627,6 +795,7 @@ float FreeChaseCamera::alter (float elapsedTime)
 	}
 
 	m_currentZoom = linearInterpolate (m_currentZoom, m_zoom, FrameRule::blend (ms_cameraZoomSpeed));
+	bool viewing = false;
 	//-- move camera to the avatar's cell and position
 	{
 		const CellProperty* const targetCell = m_target->getParentCell ();
@@ -676,7 +845,7 @@ float FreeChaseCamera::alter (float elapsedTime)
 #endif
 
 		//-- pitch the camera
-		pitch_o (ms_pitch);
+		pitch_o(ms_pitch);
 	}
 
 	//-- don't show the m_target if zoom distance is less than first person distance
@@ -698,8 +867,31 @@ float FreeChaseCamera::alter (float elapsedTime)
 	}
 			
 	
+	// Bound the corrected eye, including any shoulder collision adjustment.
+	// Preserve the stock pitch, follow distance and the user's preferences.
+	if (OutpostLookout::active())
+	{
+		float yawDelta = 0.0f;
+		float pitch = ms_pitch;
+		float requestedFov = 0.0f;
+		viewing = OutpostLookout::frame(creatureObject,*this,yawDelta,pitch,requestedFov);
+		if (viewing)
+		{
+			pitch_o(-ms_pitch);
+			yaw_o(yawDelta);
+			pitch_o(pitch);
+			float const current = getHorizontalFieldOfView();
+			if (m_lookoutAppliedFov == 0.0f || std::fabs(current-m_lookoutAppliedFov) >= 0.0001f)
+				m_lookoutOriginalFov = current;
+			m_lookoutAppliedFov = std::min(m_lookoutOriginalFov,requestedFov);
+			if (current != m_lookoutAppliedFov) setHorizontalFieldOfView(m_lookoutAppliedFov);
+		}
+	}
+	if (!viewing && m_lookoutAppliedFov > 0.0f)
+		restoreLookoutView();
+
 	// Test the position this frame will render, including the simple camera's near-plane margin.
-	if (m_currentZoom >= scaledFirstPersonDistance && m_currentZoom > 0.f)
+	if (!viewing && m_currentZoom >= scaledFirstPersonDistance && m_currentZoom > 0.f)
 	{
 		CameraTransition::ZoomLimit zoom(m_currentZoom, ms_cameraSimpleCollision);
 		const Vector start_w = getPosition_w ();
@@ -737,7 +929,7 @@ float FreeChaseCamera::alter (float elapsedTime)
 		m_currentZoom = zoom.distance (shipObject != 0);
 	}
 
-	setFirstPerson (m_currentZoom < scaledFirstPersonDistance);
+	setFirstPerson (viewing || m_currentZoom < scaledFirstPersonDistance);
 	if (!m_firstPerson)
 		move_o (Vector::negativeUnitZ * m_currentZoom);
 
@@ -765,7 +957,18 @@ float FreeChaseCamera::alter (float elapsedTime)
 	DEBUG_REPORT_PRINT (ms_debugReport, ("far         = %1.2f\n", getFarPlane ()));
 #endif
 
-	IGNORE_RETURN (GameCamera::alter (elapsedTime));
+	if (viewing)
+	{
+		// Advance flash and camera-shake timers, but do not project their
+		// translation or jitter past the signed limits of a fixed instrument.
+		CellProperty const * const eyeCell = getParentCell();
+		Transform const boundedEye = getTransform_o2p();
+		IGNORE_RETURN (GameCamera::alter (elapsedTime));
+		if (eyeCell == getParentCell() && OutpostLookout::active())
+			setTransform_o2p(boundedEye);
+	}
+	else
+		IGNORE_RETURN (GameCamera::alter (elapsedTime));
 	return AlterResult::cms_alterNextFrame;
 }
 

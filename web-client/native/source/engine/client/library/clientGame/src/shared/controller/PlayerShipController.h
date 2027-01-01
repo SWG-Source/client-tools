@@ -136,6 +136,8 @@ private:
 	float m_throttleDeltaAxisPosition;
 	bool m_sentAutoPilotEngagedMessage;
 	bool m_boosterWasActive;
+	struct FlightPrediction;
+	FlightPrediction * const m_flightPrediction;
 };
 
 //======================================================================

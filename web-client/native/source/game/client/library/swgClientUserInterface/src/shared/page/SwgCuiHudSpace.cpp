@@ -12,6 +12,7 @@
 #include "clientGame/CreatureObject.h"
 #include "clientGame/Game.h"
 #include "clientGame/NebulaManagerClient.h"
+#include "clientGame/OutpostMissileFlight.h"
 #include "clientGame/ShipObject.h"
 #include "clientGame/ShipObjectEffects.h"
 #include "clientGame/ShipStation.h"
@@ -50,6 +51,7 @@ namespace SwgCuiHudSpaceNamespace
 	bool s_drawHudSpaceStateDrivenWidgets = false;
 
 	bool s_reticleVisible = true;
+	bool s_stockMissileWarning = false;
 }
 
 
@@ -74,6 +76,7 @@ SwgCuiHudSpace::SwgCuiHudSpace(UIPage & page) :
 	m_enterSpaceButton(NULL)
 { 
 	m_targetingEnabled = false;
+	s_stockMissileWarning = false;
 
 	DebugFlags::registerFlag(s_drawHudSpaceStateDrivenWidgets, "ClientUserInterface", "drawHudSpaceStateDrivenWidgets");
 
@@ -379,7 +382,16 @@ void SwgCuiHudSpace::update(float const updateDeltaSeconds)
 	}
 
 	//-- Do the missile lock blinky thing.
-	if (m_missileLockTimer.updateNoReset(updateDeltaSeconds) && m_missileLockWidget->IsVisible())
+	ShipObject const * const localShip = Game::getPlayerContainingShip();
+	bool const seekerWarning = OutpostMissileFlight::warned(localShip ? localShip->getNetworkId() : NetworkId::cms_invalid);
+	if (m_missileLockTimer.updateNoReset(updateDeltaSeconds)) s_stockMissileWarning = false;
+	if (seekerWarning && !m_missileLockWidget->IsVisible())
+	{
+		m_missileLockWidget->SetVisible(true);
+		m_missileLockWidget->CancelEffector(*m_missileLockEffector);
+		m_missileLockWidget->ExecuteEffector(*m_missileLockEffector);
+	}
+	if (!s_stockMissileWarning && !seekerWarning && m_missileLockWidget->IsVisible())
 	{
 		m_missileLockWidget->SetVisible(false);
 		m_missileLockWidget->CancelEffector(*m_missileLockEffector);
@@ -407,6 +419,7 @@ void SwgCuiHudSpace::onCreateMissileMessage(const CreateMissileMessage & createM
 	
 	if (playerShip && playerShip->getNetworkId() == createMissileMessage.getTarget() && m_missileLockTimer.isExpired())
 	{
+		s_stockMissileWarning = true;
 		m_missileLockTimer.reset();
 		m_missileLockWidget->SetVisible(true);
 		m_missileLockWidget->CancelEffector(*m_missileLockEffector);
