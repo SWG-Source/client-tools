@@ -1,0 +1,169 @@
+// The Python test supplies the native camera code. Only the engine boundaries are fakes.
+#if __has_include("CameraTransition.h")
+#include "CameraTransition.h"
+#endif
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <initializer_list>
+#include <utility>
+#include <vector>
+
+static int checks, failures;
+static void check(bool ok, const char *label)
+{
+    ++checks;
+    if (!ok) { ++failures; std::fprintf(stderr, "FAIL %s\n", label); }
+}
+
+enum { CM_spinCamera, CM_chaseCamera, CM_cameraYawMouse, CM_cameraPitchMouse, CM_cameraYaw,
+       CM_cameraPitch, CM_turn, CM_cameraZoom, CM_mouseWheel, CM_cameraLock, CM_cameraReset };
+struct Queue {
+    std::vector<std::pair<int, float>> events;
+    int getNumberOfMessages() const { return static_cast<int>(events.size()); }
+    void getMessage(int i, int *key, float *value) const {
+        *key = events[i].first;
+        *value = events[i].second;
+    }
+};
+namespace CuiPreferences {
+    bool modeless;
+    bool getUseModelessInterface() { return modeless; }
+}
+namespace CuiIoWin {
+    enum MouseLookState { Neutral, MouseLookState_Camera, MouseLookState_Move, MouseLookState_Avatar };
+    MouseLookState getMouseLookState() { return Neutral; }
+}
+struct Player {
+    float desired = 0.f, speed = 0.f;
+    void setDesiredYaw_w(float yaw, bool) { desired = yaw; }
+    float getCurrentSpeed() const { return speed; }
+};
+float linearInterpolate(float a, float b, float t) { return a + (b - a) * t; }
+struct FreeChaseCamera {
+    enum CameraMode { CM_free, CM_chase };
+    CameraMode ms_cameraMode = CM_chase;
+    bool m_spinning = false, m_firstPerson = false;
+    int ms_currentSetting = 2;
+    float m_yaw_w = 1.f, m_offsetYaw_w = .5f, visible = 0.f;
+    float ms_pitch = 0.f, m_zoom = 2.f;
+    Player player;
+    void setCameraMode(CameraMode m) { ms_cameraMode = m; }
+    void yaw_o(float angle) { visible = angle; }
+    void frame(Queue events, bool hasController = true);
+};
+@MODE@
+void FreeChaseCamera::frame(Queue events, bool hasController)
+{
+    Queue *m_queue = &events;
+    Player *playerCreatureController = hasController ? &player : nullptr;
+    const float PI = 3.14159265f, ms_spinYawPerSecond = 1.f, elapsedTime = 1.f / 60.f;
+    const float maximumYawThisFrame = 1.f, cs_cameraSnapBackSpeedModifier = 6.5f;
+    const bool isTurnStrafe = false;
+    const int m_numberOfSettings = 4;
+    float m_lastTurnRate = 0.f;
+    float currentSpeed = playerCreatureController ? playerCreatureController->getCurrentSpeed() : 0.f;
+    float settings[] = {0.f, 1.f, 2.f, 3.f};
+    float *m_settings = settings;
+    @START@
+    @INPUT@
+    @RENDER@
+}
+
+struct Vector {
+    float x, y, z;
+    static const Vector unitX, negativeUnitX, unitY, negativeUnitY, negativeUnitZ;
+    Vector operator*(float s) const { return {x * s, y * s, z * s}; }
+    Vector operator+(Vector v) const { return {x + v.x, y + v.y, z + v.z}; }
+    float magnitudeBetween(Vector v) const {
+        float dx = x - v.x, dy = y - v.y, dz = z - v.z;
+        return std::sqrt(dx * dx + dy * dy + dz * dz);
+    }
+    static Vector linearInterpolate(Vector a, Vector b, float t) { return a * (1.f - t) + b * t; }
+};
+const Vector Vector::unitX{1,0,0}, Vector::negativeUnitX{-1,0,0}, Vector::unitY{0,1,0},
+             Vector::negativeUnitY{0,-1,0}, Vector::negativeUnitZ{0,0,-1};
+Vector getPosition_w() { return {}; }
+Vector rotate_o2w(Vector v) { return v; }
+int getParentCell() { return 0; }
+struct CollisionInfo { Vector point; Vector getPoint() const { return point; } };
+namespace CollideParameters { const int cms_default = 0; }
+namespace ClientWorld {
+    const int CF_allCamera = 0;
+    std::array<float, 4> walls;
+    int rays;
+    bool collide(int, Vector start, Vector end, int, CollisionInfo &hit, int) {
+        const float obstacle = walls.at(rays++);
+        if (start.magnitudeBetween(end) < obstacle) return false;
+        hit.point = start + Vector::negativeUnitZ * obstacle;
+        return true;
+    }
+}
+float clamp(float low, float value, float high) { return std::clamp(value, low, high); }
+struct View {
+    bool m_firstPerson = false, m_colliding = false;
+    float moved = 0.f;
+    void setFirstPerson(bool first) { m_firstPerson = first; }
+    void move_o(Vector step) { moved = -step.z; }
+    void zoom(float m_currentZoom, [[maybe_unused]] float m_zoom, bool ms_cameraSimpleCollision, bool ship = false) {
+        const View *shipObject = ship ? this : nullptr;
+        const float scaledFirstPersonDistance = .5f;
+        m_colliding = false;
+        moved = 0.f;
+        ClientWorld::rays = 0;
+        @ZOOM@
+    }
+};
+
+int main()
+{
+    FreeChaseCamera a;
+    a.frame({{{CM_cameraLock, 1.f}, {CM_cameraYawMouse, .25f}, {CM_chaseCamera, 1.f}}});
+    check(a.visible == 1.75f && a.player.desired == 1.75f, "lock and chase toggle retain the angle immediately");
+    a.frame({});
+    check(a.visible == 1.75f && a.m_offsetYaw_w == 0.f, "next frame stays at the same angle");
+    FreeChaseCamera b;
+    b.frame({{{CM_cameraLock, 1.f}, {CM_cameraYawMouse, -.75f}}});
+    check(b.visible == .75f && b.player.desired == 1.f, "chase lock leaves player yaw alone");
+    b.frame({{{CM_chaseCamera, 1.f}}});
+    check(b.visible == .75f && b.player.desired == .75f, "negative offset enters free mode");
+    CuiPreferences::modeless = true;
+    a.frame({{{CM_chaseCamera, 1.f}, {CM_mouseWheel, 360.f}}});
+    check(a.ms_cameraMode == FreeChaseCamera::CM_free, "modeless play preserves free preference");
+    check(a.ms_currentSetting == 1 && a.m_zoom == 1.f, "native wheel keeps one step per event");
+
+    FreeChaseCamera modeless;
+    modeless.frame({}, false);
+    check(modeless.visible == 1.5f, "modeless ship without a player controller keeps its orbit");
+    modeless.frame({});
+    check(modeless.visible == 1.5f, "stationary avatar keeps its camera offset");
+    modeless.player.speed = 2.f;
+    modeless.frame({});
+    check(modeless.visible > 1.f && modeless.visible < 1.5f, "moving avatar eases back toward chase yaw");
+
+    View v;
+    ClientWorld::walls = {7, 8, 9, 10};
+    v.zoom(2, 10, true);
+    check(v.moved == 2 && !v.m_colliding, "distant wall cannot accelerate outward zoom");
+    v.zoom(8, 2, true);
+    check(v.moved == 6.75f && v.m_colliding, "inward zoom respects wall and clearance");
+    v.zoom(8, 2, true, true);
+    check(v.moved == 6.75f, "simple collision still applies to ships");
+    v.zoom(6.875f, 6.875f, true);
+    check(v.moved == 6.75f, "wall inside near-plane margin");
+    ClientWorld::walls = {6, 3, 5, 7};
+    v.zoom(8, 2, false);
+    check(v.moved == 3 && v.m_colliding && ClientWorld::rays == 4, "closest of four hits");
+    v.zoom(8, 2, false, true);
+    check(v.moved == 8 && v.m_colliding, "four-ray ship exemption");
+    v.zoom(2, 8, false);
+    check(v.moved == 2 && !v.m_colliding, "distant corner cannot accelerate outward zoom");
+    ClientWorld::walls[0] = .125f;
+    v.zoom(8, 10, true);
+    check(v.m_firstPerson && v.moved == 0, "wall puts camera in first person");
+    v.zoom(0, 8, true);
+    check(v.m_firstPerson && ClientWorld::rays == 0, "zero zoom stays in first person");
+    std::printf("camera transitions: %d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}
