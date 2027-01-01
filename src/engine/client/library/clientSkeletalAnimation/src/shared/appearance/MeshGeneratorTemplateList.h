@@ -45,6 +45,17 @@ public:
 
 private:
 
+	// The loader can fetch by name as the game thread drops its last reference.
+	// Protect the count and its registry entry with the same lock.
+	class ReferenceLock
+	{
+	public:
+		ReferenceLock();
+		~ReferenceLock();
+		ReferenceLock(ReferenceLock const &) = delete;
+		ReferenceLock &operator=(ReferenceLock const &) = delete;
+	};
+
 	static void                         stopTracking(const MeshGeneratorTemplate &meshGeneratorTemplate);
 	static const MeshGeneratorTemplate *fetch(const CrcString &filename, bool create);
 

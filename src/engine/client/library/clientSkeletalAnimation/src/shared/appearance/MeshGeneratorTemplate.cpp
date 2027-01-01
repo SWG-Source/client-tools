@@ -36,15 +36,18 @@ bool MeshGeneratorTemplate::hasOnlyNonCollidableShaderTemplates() const
 
 void MeshGeneratorTemplate::release() const
 {
-	--m_referenceCount;
-
-	if (m_referenceCount < 1)
 	{
-		DEBUG_WARNING(m_referenceCount < 0, ("MeshGeneratorTemplate: bad reference counting code [%d].\n", m_referenceCount));
+		MeshGeneratorTemplateList::ReferenceLock lock;
+		if (--m_referenceCount > 0)
+			return;
 
+		DEBUG_WARNING(m_referenceCount < 0, ("MeshGeneratorTemplate: bad reference counting code [%d].\n", m_referenceCount));
 		MeshGeneratorTemplateList::stopTracking(*this);
-		delete const_cast<MeshGeneratorTemplate*>(this);
 	}
+
+	// The loader can no longer fetch this template. Allow destruction to
+	// cancel pending work and release child meshes outside the registry lock.
+	delete const_cast<MeshGeneratorTemplate*>(this);
 }
 
 // ======================================================================

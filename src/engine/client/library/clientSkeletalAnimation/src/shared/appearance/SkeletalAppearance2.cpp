@@ -3568,15 +3568,13 @@ bool SkeletalAppearance2::areAllMeshGeneratorsReadyForDetailLevel(int lodIndex) 
 	//-- Check worn items.
 	if (m_wornAppearanceObjects)
 	{
-		for (WatcherObjectVectorVector::iterator objectIt = m_wornAppearanceObjects->begin(); objectIt != m_wornAppearanceObjects->end();)
+		for (WatcherObjectVectorVector::iterator objectIt = m_wornAppearanceObjects->begin(); objectIt != m_wornAppearanceObjects->end(); ++objectIt)
 		{
 			ObjectWatcher & watcher = (*objectIt).first;
 
 			//-- Get the skeletal appearance.
 			const Object *const object = watcher.getPointer();
-			if (!object)
-				objectIt = m_wornAppearanceObjects->erase(objectIt);
-			else
+			if (object)
 			{
 				Appearance const          *const baseAppearance = object->getAppearance();
 				SkeletalAppearance2 const *const appearance     = (baseAppearance != NULL) ? baseAppearance->asSkeletalAppearance2() : NULL;
@@ -3588,8 +3586,6 @@ bool SkeletalAppearance2::areAllMeshGeneratorsReadyForDetailLevel(int lodIndex) 
 					//-- Found one worn item that isn't ready yet to construct, so we're not yet ready.
 					return false;
 				}
-
-				++objectIt;
 			}
 		}
 	}
@@ -3706,16 +3702,12 @@ void SkeletalAppearance2::buildCompositeMesh(CompositeMesh &compositeMesh, int l
 	//-- For each wearable, add its MeshGenerator instances using the wearable's customization data.
 	if (m_wornAppearanceObjects)
 	{
-		for (WatcherObjectVectorVector::iterator objectIt = m_wornAppearanceObjects->begin(); objectIt != m_wornAppearanceObjects->end();)
+		for (WatcherObjectVectorVector::iterator objectIt = m_wornAppearanceObjects->begin(); objectIt != m_wornAppearanceObjects->end(); ++objectIt)
 		{
 			//-- Get the skeletal appearance.
 			ObjectWatcher & watcher = (*objectIt).first;
 			const Object *const object = watcher.getPointer();
-			if (!object)
-			{
-				objectIt = m_wornAppearanceObjects->erase(objectIt);
-			}
-			else
+			if (object)
 			{
 				const SkeletalAppearance2 *const appearance = safe_cast<const SkeletalAppearance2*>(object->getAppearance());
 				NOT_NULL(appearance);
@@ -3723,8 +3715,6 @@ void SkeletalAppearance2::buildCompositeMesh(CompositeMesh &compositeMesh, int l
 				//-- Incorporate wearable appearance's mesh data.
 				if(object->getShouldBakeIntoMesh())
 					appearance->buildCompositeMesh(compositeMesh, lodIndex);
-				
-				++objectIt;
 			}
 		}
 	}
@@ -3772,13 +3762,11 @@ void SkeletalAppearance2::addSkeletonSegments(Skeleton &skeleton, int lodIndex)
 	// get skeleton segments from wearables
 	if (m_wornAppearanceObjects)
 	{
-		for (WatcherObjectVectorVector::iterator it = m_wornAppearanceObjects->begin(); it != m_wornAppearanceObjects->end();)
+		for (WatcherObjectVectorVector::iterator it = m_wornAppearanceObjects->begin(); it != m_wornAppearanceObjects->end(); ++it)
 		{
 			ObjectWatcher & watcher = (*it).first;
 			const Object *const object = watcher.getPointer();
-			if (!object)
-				it = m_wornAppearanceObjects->erase(it);
-			else
+			if (object)
 			{
 				const SkeletalAppearance2 *appearance = safe_cast<const SkeletalAppearance2*>(object->getAppearance());
 				NOT_NULL(appearance);
@@ -3787,8 +3775,6 @@ void SkeletalAppearance2::addSkeletonSegments(Skeleton &skeleton, int lodIndex)
 				NOT_NULL(appearanceTemplate);
 
 				getAppearanceTemplateSkeletons(*appearanceTemplate, descriptorSet, descriptorVector);
-
-				++it;
 			}
 		}
 	}
@@ -3949,6 +3935,8 @@ int SkeletalAppearance2::calculateDisplayLodIndex(float diameterScreenFraction, 
 
 // ----------------------------------------------------------------------
 
+// Mesh readers skip expired watchers. Only this pass removes them so it can
+// invalidate the mesh and notify the owner once for the whole batch.
 void SkeletalAppearance2::removeDeletedWearables()
 {
 	if (m_wornAppearanceObjects)

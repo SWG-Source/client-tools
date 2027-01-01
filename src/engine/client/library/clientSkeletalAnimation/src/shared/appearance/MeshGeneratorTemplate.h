@@ -10,6 +10,7 @@
 
 // ==================================================================
 
+#include "clientSkeletalAnimation/MeshGeneratorTemplateList.h"
 #include "../../../../../../engine/shared/library/sharedFoundation/include/public/sharedFoundation/PersistentCrcString.h"
 
 class BasicMeshGeneratorTemplate;
@@ -101,6 +102,7 @@ private:
 
 inline void MeshGeneratorTemplate::fetch() const
 {
+	MeshGeneratorTemplateList::ReferenceLock lock;
 	++m_referenceCount;
 }
 
@@ -113,6 +115,7 @@ inline void MeshGeneratorTemplate::fetch() const
 
 inline int MeshGeneratorTemplate::getReferenceCount() const
 {
+	MeshGeneratorTemplateList::ReferenceLock lock;
 	return m_referenceCount;
 }
 
