@@ -1,0 +1,122 @@
+--- heron/MoviePlayer.cpp
++++ replacement/MoviePlayer.cpp
+@@ -1,7 +1,5 @@
+ #include "MovieDecoder.h"
+-#define WIN32_LEAN_AND_MEAN
+-#include <windows.h>
+-#include <mmsystem.h>
++#include "MovieAudio.h"
+ #include <chrono>
+ 
+ namespace Movie
+@@ -13,37 +11,17 @@
+         Source source;
+         Info info;
+         Decoder *decoder = nullptr;
+-        HWAVEOUT device = nullptr;
++        Output *device = nullptr;
+         int gain = 32768;
+         int frames = 0;
+         bool paused = false, ended = false, submitted = false;
+         Clock::time_point start, pauseTime;
+ 
+-        // Stable storage until waveOut returns each block. No callback can outlive a movie.
+-        struct Block
+-        {
+-            WAVEHDR header{};
+-            short samples[4096];
+-        };
+-        Block *blocks = nullptr;
+-        static constexpr int blockCount = 128;
+-        int cursor = 0;
+-
+         void openAudio()
+         {
+             if (!info.channels)
+                 return;
+-            WAVEFORMATEX fmt{};
+-            fmt.wFormatTag = WAVE_FORMAT_PCM;
+-            fmt.nChannels = static_cast<WORD>(info.channels);
+-            fmt.nSamplesPerSec = info.sampleRate;
+-            fmt.wBitsPerSample = 16;
+-            fmt.nBlockAlign = fmt.nChannels * 2;
+-            fmt.nAvgBytesPerSec = fmt.nSamplesPerSec * fmt.nBlockAlign;
+-            if (waveOutOpen(&device, WAVE_MAPPER, &fmt, 0, 0, CALLBACK_NULL) == MMSYSERR_NOERROR)
+-                blocks = new Block[blockCount];
+-            else
+-                device = nullptr;
++            device = openOutput(info.sampleRate, info.channels);
+         }
+ 
+         static void submit(void *ctx, const short *pcm, int count)
+@@ -51,38 +29,16 @@
+             Player &p = *static_cast<Player *>(ctx);
+             if (!p.device || count <= 0 || count > 4096)
+                 return;
+-            Block &b = p.blocks[p.cursor];
+-            WAVEHDR &h = b.header;
+-            if (h.dwFlags & WHDR_INQUEUE)
+-                return;
+-            if (!(h.dwFlags & WHDR_PREPARED))
+-            {
+-                h.lpData = reinterpret_cast<char *>(b.samples);
+-                h.dwBufferLength = sizeof(b.samples);
+-                if (waveOutPrepareHeader(p.device, &h, sizeof(h)) != MMSYSERR_NOERROR)
+-                    return;
+-            }
++            short samples[4096];
+             for (int i = 0; i < count; ++i)
+-                b.samples[i] = static_cast<short>(pcm[i] * p.gain / 32768);
+-            h.dwBufferLength = count * sizeof(short);
+-            if (waveOutWrite(p.device, &h, sizeof(h)) == MMSYSERR_NOERROR)
+-            {
++                samples[i] = static_cast<short>(pcm[i] * p.gain / 32768);
++            if (write(p.device, samples, count))
+                 p.submitted = true;
+-                p.cursor = (p.cursor + 1) % blockCount;
+-            }
+         }
+ 
+         ~Player()
+         {
+-            if (device)
+-            {
+-                waveOutReset(device);
+-                for (int i = 0; i < blockCount; ++i)
+-                    if (blocks[i].header.dwFlags & WHDR_PREPARED)
+-                        waveOutUnprepareHeader(device, &blocks[i].header, sizeof(WAVEHDR));
+-                waveOutClose(device);
+-            }
+-            delete[] blocks;
++            closeOutput(device);
+             close(decoder);
+         }
+     };
+@@ -117,15 +73,13 @@
+         if (paused)
+         {
+             p->pauseTime = Clock::now();
+-            if (p->device)
+-                waveOutPause(p->device);
++            pauseOutput(p->device);
+         }
+         else
+         {
+             if (p->frames)
+                 p->start += Clock::now() - p->pauseTime;
+-            if (p->device)
+-                waveOutRestart(p->device);
++            restartOutput(p->device);
+         }
+     }
+ 
+@@ -148,8 +102,7 @@
+                     p->ended = true;
+                     return false;
+                 }
+-                if (p->device)
+-                    waveOutReset(p->device);
++                resetOutput(p->device);
+                 close(p->decoder);
+                 p->decoder = open(p->source, p->info);
+                 p->frames = 0;

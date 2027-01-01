@@ -1,0 +1,166 @@
+html, body { margin: 0; height: 100%; overflow: clip; overscroll-behavior: none; background: #000; color: #ccc; color-scheme: dark; font: 14px system-ui, sans-serif; }
+body { display: flex; flex-direction: column; }
+/* The game takes input through #canvas. Direct presentation aligns #draw
+   with that rectangle. Startup feedback must never resize either canvas. */
+#stage { container-type: size; position: relative; width: 100%; height: 100vh; min-height: 0; }
+#canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#canvas:focus-visible { outline: 2px solid #f6c678; outline-offset: -2px; }
+/* The game and OS pointer share the same visible rectangle. Keep the
+   normal full-stage layout until the draw bridge reports its dimensions. */
+@supports (width: 1cqw) {
+  #canvas.fit-frame {
+    margin: auto;
+    width: min(100%, calc(100cqh * var(--frame-ratio)));
+    height: min(100%, calc(100cqw / var(--frame-ratio)));
+  }
+}
+@supports not (width: 1cqw) {
+  #canvas.fit-frame {
+    margin: auto;
+    aspect-ratio: var(--frame-ratio);
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+  }
+}
+#draw, #draw[hidden] { display: none; }
+/* The arrival art and its animated details share one crop. Neither game
+   canvas changes size, visibility or ownership during a scene change. */
+#arrival, .arrival-art, .arrival-art > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+#arrival { overflow: hidden; background: #03060b; color: #fff8ef; user-select: none; }
+.arrival-art > * { object-fit: cover; object-position: 62% 50%; pointer-events: none; }
+#arrival:is([data-painting="star-destroyer"],[data-painting="space-gcw"],[data-painting="corvette"]) .arrival-art > * {
+  object-fit: contain; object-position: center;
+}
+.arrival-caption {
+  --edge: clamp(1rem, 4vmin, 4rem);
+  position: absolute; bottom: 0; inset-inline: 0; display: flex; flex-wrap: wrap;
+  align-items: end; gap: 1rem; justify-content: space-between;
+  padding: 15vh max(var(--edge), env(safe-area-inset-right)) max(var(--edge), env(safe-area-inset-bottom)) max(var(--edge), env(safe-area-inset-left));
+  background: linear-gradient(transparent, #060a10c9 55%, #060a10f5);
+}
+.arrival-caption [role="status"] { text-shadow: 0 2px 6px #000; }
+.arrival-caption span { font-size: .85rem; color: #f6ce87; letter-spacing: .18em; text-transform: uppercase; }
+.arrival-caption strong { display: block; font-size: clamp(1.4rem, 4vmin, 3rem); line-height: 1.12; margin-top: .3rem; }
+.arrival-caption button { font: inherit; background: #090f17b8; color: inherit; border: 1px solid #d9d6ca88; border-radius: .4rem; padding: .65rem 1rem; cursor: pointer; }
+.arrival-caption button:is(:hover,:focus-visible) { border-color: #f6ce87; color: #f6ce87; }
+.arrival-caption progress { flex: 1 0 100%; height: .35rem; accent-color: #f6ce87; }
+@media (prefers-reduced-motion: reduce) {
+  .arrival-caption progress:not([value]) { visibility: hidden; }
+}
+@media (max-height: 280px) {
+  .arrival-caption { padding-top: .75rem; gap: .5rem; }
+  .arrival-caption strong { font-size: 1.1rem; }
+}
+
+#status { margin: 0; flex: none; max-height: 100%; line-height: 2em; padding: 0 max(.5em, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(.5em, env(safe-area-inset-left, 0px)); overflow: auto; overflow-wrap: anywhere; }
+#status.error { color: #f88; border-inline-start: 4px solid #f88; }
+#status button { font: inherit; line-height: 1.6; padding: 0 .8em; cursor: pointer; }
+#status a { color: inherit; margin-inline-start: .5em; }
+
+/* Keep the launch indicator outside the game's layout and hit area. Only
+   the small gold streak moves. There is no extra compositing pass in play. */
+#startup {
+  position: fixed; inset: 0; margin: auto; width: min(24rem, 92vw); height: fit-content;
+  color: #f5f5ef; text-align: center; user-select: none; pointer-events: none;
+}
+#stage:has(> #arrival:not([hidden])) ~ #startup,
+#status:not([hidden]) ~ #startup, #startup[hidden] { display: none; }
+#startup svg { display: block; margin: 0 auto 1.4rem; }
+#startup .wordmark { font-size: clamp(1.1rem, 4vw, 1.45rem); font-weight: 650; text-transform: uppercase; letter-spacing: .14em; }
+#startup .wordmark span { font-weight: 350; }
+#startup .track { width: 70%; height: 2px; margin: 1.3rem auto 1rem; background: #243243; border-radius: 2px; overflow: hidden; }
+#startup .track span {
+  display: block; width: 34%; height: 100%; margin-inline: auto;
+  background: linear-gradient(90deg, transparent, #f6ce87, transparent);
+}
+#startup [role="status"] { color: #c1cedb; font-size: clamp(.9rem, 1vw, 1.05rem); line-height: 1.5; }
+@media (prefers-reduced-motion: no-preference) {
+  #startup .track span { animation: passing 1.45s ease-in-out infinite; }
+  @keyframes passing { from { transform: translateX(-200%); } to { transform: translateX(200%); } }
+  #files button { transition: background-color 100ms, border-color 100ms; }
+}
+@media (max-height: 260px) {
+  #startup svg, #startup .wordmark { display: none; }
+}
+
+#files {
+  box-sizing: border-box;
+  padding: max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-top, 0px)) max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-right, 0px)) max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-bottom, 0px)) max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-left, 0px));
+  max-height: 94vh; max-height: 94dvh; overflow: auto; overscroll-behavior: contain;
+  color: #f5f5ef; background: #101c27; border: 1px solid #5d7387;
+  border-radius: 1rem; box-shadow: 0 1rem 4rem #0008; color-scheme: dark;
+}
+#files { width: min(44rem, 94vw); }
+#files::backdrop { background: radial-gradient(ellipse at top, #182f43, #070d14 80%); }
+#files .eyebrow { color: #f6c678; margin: 0 0 1rem; text-transform: uppercase; letter-spacing: .16em; font-size: .75rem; }
+#files h1 { margin: 0; font-size: 1.8rem; font-weight: 550; }
+#files-note { color: #c1cedb; line-height: 1.55; }
+#files button {
+  border: 1px solid #5d7387; border-radius: .6rem; font: inherit;
+  background: #182836; color: inherit; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#files > button { display: block; width: 100%; margin-top: .8rem; padding: .75rem 1rem; text-align: center; }
+#files label { display: block; margin-top: 1rem; color: #f5f5ef; font-weight: 550; }
+#profile-import-input { display: block; width: 100%; box-sizing: border-box; margin-top: .4rem; font: inherit; color: #c1cedb; }
+.swg-user-files { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #5d7387; }
+.swg-user-files-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.swg-user-files-header h2 { margin: 0; font-size: 1.15rem; font-weight: 550; }
+.swg-user-files-header button, .swg-user-files-preview button { padding: .4rem .75rem; }
+.swg-user-files-categories { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
+.swg-user-files-categories button { padding: .35rem .65rem; font-size: .85rem; }
+.swg-user-files-categories button[aria-pressed="true"], .swg-user-files-list button[aria-current="true"] { background: #2c4050; border-color: #f6c678; }
+.swg-user-files-categories button[aria-pressed="true"] { color: #f6c678; }
+.swg-user-files-status { margin: .65rem 0 .4rem; font-size: .85rem; color: #c1cedb; }
+.swg-user-files-list { list-style: none; margin: 0; padding: 4px; max-height: 12rem; overflow: auto; display: flex; flex-direction: column; gap: .35rem; }
+.swg-user-files-list button { display: block; width: 100%; text-align: left; padding: .5rem .75rem; font-size: .9rem; overflow-wrap: anywhere; }
+.swg-user-files-preview { margin-top: .75rem; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .5rem; }
+.swg-user-files-preview-meta { margin: 0; font-size: .85rem; color: #c1cedb; overflow-wrap: anywhere; }
+.swg-user-files-preview-content {
+  grid-column: 1 / -1; margin: 0; padding: .75rem; max-height: 14rem; overflow: auto;
+  border: 1px solid #5d7387; border-radius: .6rem; background: #070d14;
+  font: 12px/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.swg-user-files-preview-content:empty { display: none; }
+@media (hover: hover) {
+  #files button:enabled:hover { background: #253643; border-color: #f6c678; }
+}
+#files button:enabled:active { background: #2c4050; border-color: #f6c678; }
+#files button:focus-visible, #profile-import-input:focus-visible, .swg-user-files-preview-content:focus-visible, #perf-open:focus-visible, #perf button:focus-visible { outline: 2px solid #f6c678; outline-offset: 2px; }
+#files button:disabled, #profile-import-input:disabled { opacity: .65; cursor: default; }
+@media (max-height: 580px) {
+  #files { padding: max(1rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px)) max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px)); }
+  #files .eyebrow { margin-bottom: .5rem; }
+  #files h1 { font-size: 1.35rem; }
+  #files > button { padding: .55rem .8rem; margin-top: .6rem; }
+  .swg-user-files-list, .swg-user-files-preview-content { max-height: 9rem; }
+}
+/* Frame recorder (?perf=1): frame stats button and summary. */
+/* A thin tab on the right edge, half way down: the login, character and game screens keep their
+   buttons away from there at every window size. It takes clicks only inside its own small box. */
+#perf-open { position: fixed; right: 0; right: env(safe-area-inset-right, 0px); top: 50%; transform: translateY(-50%); writing-mode: vertical-rl;
+  font: 10px system-ui, sans-serif; line-height: 1; padding: .4rem .15rem; margin: 0; border: 0;
+  border-radius: 4px 0 0 4px; background: rgba(20, 30, 40, .55); color: #ccc; opacity: .45; cursor: pointer; }
+#perf-open:hover, #perf-open:focus-visible { opacity: 1; background: rgba(20, 30, 40, .92); }
+#perf-open:focus-visible { outline-offset: -2px; }
+#perf { box-sizing: border-box; max-width: min(44rem, 94vw); max-height: 94vh; max-height: 94dvh; overflow: auto; overscroll-behavior: contain; color-scheme: dark; }
+#perf pre { font: 12px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .75rem; }
+#perf button { margin-right: .5rem; }
+@media (prefers-contrast: more) {
+  #files, #files button, .swg-user-files, .swg-user-files-preview-content { border-color: #c1cedb; }
+  #perf-open { opacity: 1; background: #101c27; color: #f5f5ef; border: 1px solid #f5f5ef; }
+}
+@media (forced-colors: active) {
+  #canvas:focus-visible, #files button:focus-visible, #profile-import-input:focus-visible, .swg-user-files-preview-content:focus-visible, #perf-open:focus-visible, #perf button:focus-visible { outline-color: Highlight; }
+  #files::backdrop, #perf::backdrop { background: Canvas; }
+  #status.error { border-inline-start: 4px double CanvasText; }
+  #files button:disabled, #profile-import-input:disabled { opacity: 1; color: GrayText; border-color: GrayText; }
+  .swg-user-files-categories button[aria-pressed="true"], .swg-user-files-list button[aria-current="true"],
+  #files .swg-user-files-categories button[aria-pressed="true"], #files .swg-user-files-list button[aria-current="true"] { background: Highlight; color: HighlightText; border-color: Highlight; }
+  #perf-open { opacity: 1; border: 1px solid ButtonBorder; }
+}
+@media (forced-colors: active) and (hover: hover) {
+  #files button:enabled:hover { border-color: Highlight; }
+}

@@ -1,6 +1,10 @@
 # Client/Tools Repo
 This repository contains the source for the SWG Client as well as the tools that support certain aspects of development.
 
+## Win64 and Web Client source
+
+Use the [Win64 guide](docs/win64-native.md) to build the native client. The [Web Client](web-client/) builds in Linux or WSL2 from this checkout. Follow the [web build guide](web-client/native/README.md) from the web-client folder. Both clients can read the same patched game data.
+
 ## VS2026 Release Win32 client
 
 Follow the [VS2026 build and playtest guide](docs/vs2026-win32-test.md) for the game client. Use the build driver to select v145 and build the matching STLport library. See the [migration notes](docs/client-modernization.md) for scope and test results.
